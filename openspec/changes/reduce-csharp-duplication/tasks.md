@@ -20,3 +20,5 @@
 jscpd 5.4.3 with the committed configuration reported 5,966 duplicated lines out of 298,544 (1.998365%), down from 6,408 out of 298,868 (2.144090%). The comparison against the starting HEAD reported zero new clones. The scan passed after the melee refactor, so no pathfinder changes were needed.
 
 The Rider solution build passed. Focused tests passed in Security (82 passed, two existing skips), Game World (23 passed), and Game Scripts (36 passed). The .NET CLI ran the focused tests because the Rider test tool did not accept the supplied targets. The build continued to report existing package and analyzer warnings. git diff --check passed.
+
+The configured 2% threshold passed alongside the new-clone check. A separate temporary configuration with a 1.99% threshold rejected the same source scan with exit code 1.

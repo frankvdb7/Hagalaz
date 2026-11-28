@@ -5,6 +5,7 @@
   "mode": "weak",
   "reporters": ["console", "json", "sarif"],
   "failOnEmpty": true,
+  "threshold": 2,
   "similarity": 0.8,
   "ignore": [
     "**/bin/**",
