@@ -9,7 +9,7 @@ namespace Hagalaz.Cache.Abstractions
     /// </summary>
     /// <remarks>
     /// Same-instance writes are serialized with single-member reads and reference-table lookups. <see cref="ReplaceArchiveMember"/>
-    /// and <see cref="TryReplaceContainer"/> keep that boundary across the read, rebuild or comparison, and write. This does not make
+    /// and <see cref="TryReplaceContainer(int, int, byte[], IContainer)"/> keep that boundary across the read, rebuild or comparison, and write. This does not make
     /// <see cref="ReadArchive(int, int)"/>, <see cref="ReadContainer(int, int)"/>, or composed range and inspection
     /// workflows atomic with concurrent writes; they do not hold that exclusion across their complete read and decode sequence.
     /// Callers that require operation-wide consistency must coordinate those operations separately.
@@ -132,7 +132,7 @@ namespace Hagalaz.Cache.Abstractions
         /// <param name="fileId">The archive identifier.</param>
         /// <param name="archiveEntryId">The member identifier from the reference table.</param>
         /// <param name="replacement">The replacement member bytes.</param>
-        void ReplaceArchiveMember(int indexId, int fileId, int archiveEntryId, global::System.ReadOnlyMemory<byte> replacement);
+        void ReplaceArchiveMember(int indexId, int fileId, int archiveEntryId, System.ReadOnlyMemory<byte> replacement);
 
         /// <summary>Appends a persisted member copy after the last mapped member, allocating and writing under the cache write lock.</summary>
         /// <param name="indexId">The source and destination index.</param>

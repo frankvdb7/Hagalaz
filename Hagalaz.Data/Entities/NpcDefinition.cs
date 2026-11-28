@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class NpcDefinition
+    public class NpcDefinition
     {
         public NpcDefinition()
         {

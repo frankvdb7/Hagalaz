@@ -94,7 +94,7 @@ internal sealed class WorldReconnectConnectionHandler
                 return;
             }
 
-            if (!authentication.Succeeded || authentication.MasterId is not uint)
+            if (!authentication.Succeeded || authentication.MasterId is null)
             {
                 await SendResponseAsync(connection, handshakeProtocol, GetFailureResponse(authentication), cancellationToken);
                 return;

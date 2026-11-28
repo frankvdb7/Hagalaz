@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class CharactersContact
+    public class CharactersContact
     {
         public uint MasterId { get; set; }
         public uint ContactId { get; set; }

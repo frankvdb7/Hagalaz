@@ -97,8 +97,8 @@ namespace Hagalaz.Services.GameWorld.Store
 
         private class IndexSet
         {
-            private readonly HashSet<int> _indices = [];
-            private readonly HashSet<int> _usedIndices = [];
+            private readonly HashSet<int> _indices;
+            private readonly HashSet<int> _usedIndices;
 
             public IReadOnlyCollection<int> UsedIndices => _usedIndices;
 

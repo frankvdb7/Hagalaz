@@ -12,7 +12,7 @@ namespace Hagalaz.Cache.Abstractions.Logic.Codecs
         /// </summary>
         /// <param name="container">The container holding the raw, compressed archive data.</param>
         /// <param name="size">The number of member file entries expected in the archive.</param>
-        /// <returns>A decoded <see cref="Archive"/> with its member file entries populated.</returns>
+        /// <returns>A decoded <see cref="IArchive"/> with its member file entries populated.</returns>
         IArchive Decode(IContainer container, int size);
     }
 }

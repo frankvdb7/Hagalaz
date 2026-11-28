@@ -15,7 +15,7 @@ namespace Hagalaz.Services.JagGrab
         /// <summary>
         /// Initializes a new instance of the <see cref="Startup"/> class.
         /// </summary>
-        /// <param name="env">The env.</param>
+        /// <param name="configuration">The application configuration.</param>
         public Startup(IConfiguration configuration) => Configuration = configuration;
 
         /// <summary>
@@ -36,7 +36,6 @@ namespace Hagalaz.Services.JagGrab
         /// Configures the specified application.
         /// </summary>
         /// <param name="app">The application.</param>
-        /// <param name="connection">The connection.</param>
         public void Configure(IApplicationBuilder app)
         {
             app.UseHttpsRedirection();

@@ -21,7 +21,6 @@ namespace Hagalaz.Game.Common.Events.Character
         /// </summary>
         /// <param name="c">The c.</param>
         /// <param name="text">The text.</param>
-        /// <param name="effects">The effects.</param>
         public ChatAllowEvent(ICharacter c, string text) : base(c) => Text = text;
     }
 }

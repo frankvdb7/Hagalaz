@@ -41,7 +41,6 @@ namespace Raido.Server
         /// <param name="context"></param>
         /// <param name="serviceProvider"></param>
         /// <param name="hub"></param>
-        /// <param name="hubMethod"></param>
         /// <param name="hubMethodArguments"></param>
         internal RaidoHubInvocationContext(
             ObjectMethodExecutor objectMethodExecutor,

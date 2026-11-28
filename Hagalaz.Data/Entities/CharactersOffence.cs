@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class CharactersOffence
+    public class CharactersOffence
     {
         /// <summary>
         ///     Defines the type of offence of the account.

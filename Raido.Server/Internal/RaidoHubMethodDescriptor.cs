@@ -55,7 +55,7 @@ namespace Raido.Server.Internal
             // IServiceProviderIsService will special case IEnumerable<> and always return true
             // so, in this case checking the element type instead
             if (type.IsConstructedGenericType &&
-                type.GetGenericTypeDefinition() is Type genericDefinition &&
+                type.GetGenericTypeDefinition() is { } genericDefinition &&
                 genericDefinition == typeof(IEnumerable<>))
             {
                 return type.GenericTypeArguments[0];

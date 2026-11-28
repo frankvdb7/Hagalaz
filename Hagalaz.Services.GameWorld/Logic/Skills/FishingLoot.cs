@@ -1,4 +1,3 @@
-﻿using Hagalaz.Game.Abstractions.Logic.Loot;
 using Hagalaz.Game.Abstractions.Logic.Random;
 using Hagalaz.Game.Abstractions.Logic.Skills;
 

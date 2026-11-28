@@ -9,7 +9,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
     /// Owns coin-pouch rules and contributes pouch plus inventory storage to transactions. Publishes typed pouch changes
     /// after container publication.
     /// </summary>
-    public partial class MoneyPouchContainer : IMoneyPouchContainer, IItemTransactionSource, IItemContainerCompletionOwner,
+    public class MoneyPouchContainer : IMoneyPouchContainer, IItemTransactionSource, IItemContainerCompletionOwner,
         IHydratable<IReadOnlyList<HydratedItemDto>>,
         IDehydratable<IReadOnlyList<HydratedItemDto>>
     {

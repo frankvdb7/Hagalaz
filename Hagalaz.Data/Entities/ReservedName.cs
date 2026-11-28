@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class ReservedName
+    public class ReservedName
     {
         public string Name { get; set; } = null!;
     }

@@ -3,7 +3,6 @@ using System.Collections.Immutable;
 using System.Threading.Tasks;
 using OpenIddict.Server;
 using static OpenIddict.Server.OpenIddictServerEvents;
-using static Hagalaz.Services.Authorization.Identity.OpenIddictServerPocoEvents;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Hagalaz.Services.Authorization.Identity

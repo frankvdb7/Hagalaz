@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsCraftingSilverDefinition
+    public class SkillsCraftingSilverDefinition
     {
         public ushort ChildId { get; set; }
         public ushort MouldId { get; set; }

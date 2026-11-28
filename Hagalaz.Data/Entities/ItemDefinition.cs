@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class ItemDefinition
+    public class ItemDefinition
     {
         public ushort Id { get; set; }
         public string Name { get; set; } = null!;

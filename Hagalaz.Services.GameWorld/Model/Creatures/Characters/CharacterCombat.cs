@@ -46,6 +46,17 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// character.
         /// </summary>
         /// <param name="owner">The owner.</param>
+        /// <param name="entityService">Resolves entity handles for combat targets.</param>
+        /// <param name="animationBuilder">Builds combat animations.</param>
+        /// <param name="graphicBuilder">Builds combat graphics.</param>
+        /// <param name="projectileBuilder">Builds combat projectiles.</param>
+        /// <param name="mapRegionService">Provides map regions for combat rules.</param>
+        /// <param name="groundItemBuilder">Builds dropped ground items.</param>
+        /// <param name="hitSplatBuilder">Builds hit splats.</param>
+        /// <param name="projectilePathFinder">Checks projectile paths to targets.</param>
+        /// <param name="smartPathFinder">Finds movement paths during combat.</param>
+        /// <param name="combatOptions">The combat configuration.</param>
+        /// <param name="combatRules">The rules for creature combat.</param>
         public CharacterCombat(
             ICharacter owner,
             IEntityService entityService,
@@ -204,7 +215,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// <summary>
         /// Set's ( Attacks ) the specified target ('target')
         /// </summary>
-        /// <param name="target">Creature which should be attacked.</param>
+        /// <param name="targetHandle">The handle of the creature to attack.</param>
         /// <returns>
         /// If creature target was set sucessfully.
         /// </returns>
@@ -222,7 +233,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// <summary>
         /// Determines whether this instance [can set target] the specified target.
         /// </summary>
-        /// <param name="target">The target.</param>
+        /// <param name="targetHandle">The handle of the target creature.</param>
         /// <returns><c>true</c> if this instance [can set target] the specified target; otherwise, <c>false</c>.</returns>
         public override bool CanSetTarget(EntityHandle<ICreature> targetHandle)
         {

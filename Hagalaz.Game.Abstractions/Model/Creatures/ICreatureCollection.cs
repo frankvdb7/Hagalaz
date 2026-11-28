@@ -1,4 +1,3 @@
-﻿using System.Collections;
 using System.Collections.Generic;
 
 namespace Hagalaz.Game.Abstractions.Model.Creatures

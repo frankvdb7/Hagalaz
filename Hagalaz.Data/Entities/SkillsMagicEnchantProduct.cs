@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsMagicEnchantProduct
+    public class SkillsMagicEnchantProduct
     {
         public ushort ResourceId { get; set; }
         public ushort ProductId { get; set; }

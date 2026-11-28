@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class CharactersFarmingPatch
+    public class CharactersFarmingPatch
     {
         public uint MasterId { get; set; }
         public uint PatchId { get; set; }

@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsWoodcuttingTreeDefinition
+    public class SkillsWoodcuttingTreeDefinition
     {
         public uint TreeId { get; set; }
         public uint StumpId { get; set; }

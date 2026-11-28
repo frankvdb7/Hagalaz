@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class ItemCombine
+    public class ItemCombine
     {
         public ushort ReqItemId1 { get; set; }
         public ushort ReqItemId2 { get; set; }

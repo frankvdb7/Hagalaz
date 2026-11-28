@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class Quest
+    public class Quest
     {
         public Quest()
         {

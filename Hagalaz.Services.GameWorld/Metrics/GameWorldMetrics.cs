@@ -244,7 +244,7 @@ internal static class GameWorldMetrics
         var tags = new TagList { { "outcome", outcome } };
         DefinitionResolutions.Add(1, tags);
         DefinitionResolutionDuration.Record(durationSeconds, tags);
-        if (batchSize is int size)
+        if (batchSize is { } size)
         {
             DefinitionResolutionBatchSize.Record(size);
         }

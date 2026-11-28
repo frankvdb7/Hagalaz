@@ -118,9 +118,11 @@ namespace Hagalaz.Cache.Extensions.Tests
             store.SetupGet(current => current.IndexFileCount).Returns(255);
             byte[] containerBytes;
             using (var data = new MemoryStream([3, 4, 5]))
-            using (var container = new Container(data))
             {
-                containerBytes = container.Encode(false);
+                using (var container = new Container(data))
+                {
+                    containerBytes = container.Encode(false);
+                }
             }
             store.Setup(current => current.Read(0, 0)).Returns(() => new MemoryStream(containerBytes));
 

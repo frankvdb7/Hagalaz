@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class GameobjectLootItem
+    public class GameobjectLootItem
     {
         public uint Id { get; set; }
         public ushort GameobjectLootId { get; set; }

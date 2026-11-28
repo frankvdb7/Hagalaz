@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class Aspnetusertoken : IdentityUserToken<uint>
+    public class Aspnetusertoken : IdentityUserToken<uint>
     {
         public virtual Character User { get; set; } = null!;
     }

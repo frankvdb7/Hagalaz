@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class GameobjectLoot
+    public class GameobjectLoot
     {
         public GameobjectLoot()
         {

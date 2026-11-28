@@ -8,7 +8,7 @@ namespace Hagalaz.Cache.Logic
 {
     /// <summary>
     /// Contains extension methods providing business logic for <see cref="IItemType"/>.
-    /// This class centralizes item-related calculations and checks that were previously part of the <see cref="ItemType"/> class.
+    /// This class centralizes item-related calculations and checks that were previously part of the <see cref="Types.ItemType"/> class.
     /// </summary>
     public static class ItemTypeLogic
     {

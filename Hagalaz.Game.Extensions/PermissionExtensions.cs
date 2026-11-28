@@ -9,7 +9,7 @@ namespace Hagalaz.Game.Extensions
     {
         /// <summary>
         /// Checks if a given permission set includes a specific permission level or a higher one.
-        /// Since the permissions are flags and higher levels include lower ones, this is equivalent to <see cref="Enum.HasFlag"/>.
+        /// Since the permissions are flags and higher levels include lower ones, this is equivalent to <see cref="System.Enum.HasFlag"/>.
         /// </summary>
         /// <param name="this">The permission set to check.</param>
         /// <param name="permission">The permission level to check for.</param>

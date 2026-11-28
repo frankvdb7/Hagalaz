@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class Aspnetuserclaim : IdentityUserClaim<uint>
+    public class Aspnetuserclaim : IdentityUserClaim<uint>
     {
         public virtual Character User { get; set; } = null!;
     }

@@ -285,10 +285,12 @@ public sealed class ItemIconEndpointTests
         (width, height) = (image.Width, image.Height);
         var pixels = new Pixel[image.Width * image.Height];
         for (var y = 0; y < image.Height; y++)
-        for (var x = 0; x < image.Width; x++)
         {
-            var value = image[x, y];
-            pixels[y * image.Width + x] = new Pixel(value.A << 24 | value.R << 16 | value.G << 8 | value.B);
+            for (var x = 0; x < image.Width; x++)
+            {
+                var value = image[x, y];
+                pixels[y * image.Width + x] = new Pixel(value.A << 24 | value.R << 16 | value.G << 8 | value.B);
+            }
         }
         return pixels;
     }

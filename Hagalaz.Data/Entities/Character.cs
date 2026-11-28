@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Identity;
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class Character : IdentityUser<uint>
+    public class Character : IdentityUser<uint>
     {
         public Character()
         {

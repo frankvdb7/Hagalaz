@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class CharactersStatistic
+    public class CharactersStatistic
     {
         public uint MasterId { get; set; }
         public byte AttackLevel { get; set; }

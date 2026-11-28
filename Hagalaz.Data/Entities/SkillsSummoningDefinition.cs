@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsSummoningDefinition
+    public class SkillsSummoningDefinition
     {
         public ushort NpcId { get; set; }
         public ushort PouchId { get; set; }

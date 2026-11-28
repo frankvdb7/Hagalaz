@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class NpcStatistic
+    public class NpcStatistic
     {
         public ushort NpcId { get; set; }
         public ushort MaxLifepoints { get; set; }

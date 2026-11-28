@@ -123,7 +123,6 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Melee.Weapons
                                 .WithDamage(damage4)
                                 .WithMaxDamage(standardMax))
                             .FromSender(attacker);
-                        ;
 
                         if (soak4 != -1)
                         {

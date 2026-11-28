@@ -80,11 +80,13 @@ public class RealCacheCodecRoundTripTests
         var codec = provider.GetRequiredService<ITypeCodec<IAnimationFrameType>>();
         var mismatches = new List<int>();
         foreach (var (set, _) in cache.ReadReferenceTable(0).Entries)
-        foreach (var (member, bytes) in Members(cache, 0, set))
         {
-            var id = set << 16 | member;
-            using var encoded = codec.Encode(codec.Decode(id, new MemoryStream(bytes)));
-            if (!encoded.ToArray().AsSpan().SequenceEqual(bytes)) mismatches.Add(id);
+            foreach (var (member, bytes) in Members(cache, 0, set))
+            {
+                var id = set << 16 | member;
+                using var encoded = codec.Encode(codec.Decode(id, new MemoryStream(bytes)));
+                if (!encoded.ToArray().AsSpan().SequenceEqual(bytes)) mismatches.Add(id);
+            }
         }
         Assert.AreEqual(0, mismatches.Count, "Frames not byte-identical: " + string.Join(", ", mismatches.Take(20)));
     }

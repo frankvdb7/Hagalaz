@@ -175,6 +175,7 @@ namespace Hagalaz.Cache.Extensions
         /// Writes a "versioned" string, which is a standard null-terminated string prefixed by a version byte (which must be 0).
         /// </summary>
         /// <param name="stream">The memory stream.</param>
+        /// <param name="value">The string to write.</param>
         public static void WriteVString(this MemoryStream stream, string value)
         {
             stream.WriteByte(0);

@@ -180,8 +180,8 @@ namespace Raido.Server
                 if (!initialActivation)
                 {
                     if (_disposed || !_reconnectEnabled || _currentPhysicalConnection is not null ||
-                        _reconnectWaiter is not TaskCompletionSource<bool> waiter || waiter.Task.IsCompleted ||
-                        _detachedPhysicalConnection is not ConnectionContext currentDetachedConnection)
+                        _reconnectWaiter is not { } waiter || waiter.Task.IsCompleted ||
+                        _detachedPhysicalConnection is not { } currentDetachedConnection)
                     {
                         return false;
                     }
@@ -200,7 +200,7 @@ namespace Raido.Server
                 connectionClosedRegistration = replacement.ConnectionClosed.Register(
                     () => OnPhysicalConnectionClosed(replacement));
 
-                if (replacement.Features.Get<IConnectionLifetimeNotificationFeature>() is IConnectionLifetimeNotificationFeature lifetimeNotification)
+                if (replacement.Features.Get<IConnectionLifetimeNotificationFeature>() is { } lifetimeNotification)
                 {
                     closedRequestedRegistration = lifetimeNotification.ConnectionClosedRequested.Register(
                         () => OnConnectionClosedRequested(replacement));
@@ -736,7 +736,7 @@ namespace Raido.Server
                 lock (_stateLock)
                 {
                     return !_disposed && _reconnectEnabled && _currentPhysicalConnection is null &&
-                        _reconnectWaiter is TaskCompletionSource<bool> reconnectWaiter &&
+                        _reconnectWaiter is { } reconnectWaiter &&
                         !reconnectWaiter.Task.IsCompleted && _detachedPhysicalConnection is not null &&
                         !IsReconnectWindowExpiredLocked();
                 }
@@ -1010,7 +1010,7 @@ namespace Raido.Server
                 _pendingReconnectCompletion = null;
             }
 
-            if (reconnectCompletion is ReconnectCompletion completion)
+            if (reconnectCompletion is { } completion)
             {
                 RecordReconnectCompletion(
                     completion.Outcome,
@@ -1098,7 +1098,7 @@ namespace Raido.Server
 
         private void CopyLogicalFeatures(IFeatureCollection physicalFeatures)
         {
-            if (physicalFeatures.Get<IConnectionUserFeature>() is IConnectionUserFeature userFeature)
+            if (physicalFeatures.Get<IConnectionUserFeature>() is { } userFeature)
             {
                 _features.Set(userFeature);
             }

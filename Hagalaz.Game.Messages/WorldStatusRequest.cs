@@ -1,4 +1,4 @@
 ﻿namespace Hagalaz.Game.Messages
 {
-    public record WorldStatusRequest();
+    public record WorldStatusRequest;
 }

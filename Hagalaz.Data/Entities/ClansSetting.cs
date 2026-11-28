@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class ClansSetting
+    public class ClansSetting
     {
         public uint ClanId { get; set; }
         public ushort WorldId { get; set; }

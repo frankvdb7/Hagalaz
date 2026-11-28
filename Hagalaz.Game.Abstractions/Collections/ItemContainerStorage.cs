@@ -80,6 +80,7 @@ namespace Hagalaz.Game.Abstractions.Collections
         /// </summary>
         /// <param name="type">The storage behavior type for the container.</param>
         /// <param name="capacity">The maximum number of slots the container can hold.</param>
+        /// <param name="countToResetTo">The count to restore when removing an entire stack, or -1 to clear the slot.</param>
         public ItemContainerStorage(StorageType type, int capacity, int countToResetTo = -1)
         {
             Type = type;
@@ -94,6 +95,7 @@ namespace Hagalaz.Game.Abstractions.Collections
         /// <param name="type">The storage behavior type for the container.</param>
         /// <param name="items">The initial collection of items to populate the container with.</param>
         /// <param name="capacity">The maximum number of slots the container can hold.</param>
+        /// <param name="countToResetTo">The count to restore when removing an entire stack, or -1 to clear the slot.</param>
         public ItemContainerStorage(StorageType type, IEnumerable<IItem> items, int capacity, int countToResetTo = -1)
             : this(type, capacity, countToResetTo)
         {
@@ -580,6 +582,7 @@ namespace Hagalaz.Game.Abstractions.Collections
         /// </summary>
         /// <param name="slot">The zero-based index of the slot to add the item to.</param>
         /// <param name="item">The item to add.</param>
+        /// <param name="changedSlots">Receives the indices of slots changed by the addition.</param>
         /// <returns><c>true</c> if the item was successfully added; otherwise, <c>false</c>.</returns>
         public bool TryAdd(int slot, IItem item, out HashSet<int> changedSlots)
         {
@@ -604,6 +607,7 @@ namespace Hagalaz.Game.Abstractions.Collections
         /// Adds an item to the container. It will either stack with an existing item or be placed in the first available free slot.
         /// </summary>
         /// <param name="item">The item to add.</param>
+        /// <param name="changedSlots">Receives the indices of slots changed by the addition.</param>
         /// <returns><c>true</c> if the item was successfully added; otherwise, <c>false</c>.</returns>
         public bool TryAdd(IItem item, out HashSet<int> changedSlots)
         {
@@ -667,6 +671,7 @@ namespace Hagalaz.Game.Abstractions.Collections
         /// Adds a collection of items to this container.
         /// </summary>
         /// <param name="newItems">The collection of items to add.</param>
+        /// <param name="slotsToUpdate">Receives the indices of slots changed by the additions.</param>
         /// <returns><c>true</c> if all items were added successfully; otherwise, <c>false</c>.</returns>
         public bool TryAddRange(IEnumerable<IItem?> newItems, out HashSet<int> slotsToUpdate)
         {
@@ -807,6 +812,7 @@ namespace Hagalaz.Game.Abstractions.Collections
         /// </summary>
         /// <param name="item">The item to remove, including the amount to be removed.</param>
         /// <param name="preferredSlot">The preferred slot to remove from. If -1, any slot will be used.</param>
+        /// <param name="changedSlots">Receives the indices of slots changed by the removal.</param>
         /// <returns>The number of items actually removed.</returns>
         public int Remove(IItem item, int preferredSlot, out HashSet<int> changedSlots)
         {

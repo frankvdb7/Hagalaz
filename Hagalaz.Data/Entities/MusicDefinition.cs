@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class MusicDefinition
+    public class MusicDefinition
     {
         public MusicDefinition()
         {

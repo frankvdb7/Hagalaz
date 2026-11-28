@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsFishingSpotDefinition
+    public class SkillsFishingSpotDefinition
     {
         public SkillsFishingSpotDefinition()
         {

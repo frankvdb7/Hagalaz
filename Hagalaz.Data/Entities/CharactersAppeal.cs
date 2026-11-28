@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class CharactersAppeal
+    public class CharactersAppeal
     {
         public CharactersAppeal()
         {

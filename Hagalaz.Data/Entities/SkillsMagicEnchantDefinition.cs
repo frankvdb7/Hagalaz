@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsMagicEnchantDefinition
+    public class SkillsMagicEnchantDefinition
     {
         public SkillsMagicEnchantDefinition()
         {

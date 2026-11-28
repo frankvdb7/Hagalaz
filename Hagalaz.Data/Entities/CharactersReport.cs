@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class CharactersReport
+    public class CharactersReport
     {
         public uint Id { get; set; }
         public uint ReporterId { get; set; }

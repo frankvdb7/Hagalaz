@@ -2,7 +2,6 @@
 using System.Collections.Immutable;
 using System.Threading.Tasks;
 using OpenIddict.Server;
-using static Hagalaz.Services.Authorization.Identity.OpenIddictServerPocoEvents;
 
 namespace Hagalaz.Services.Authorization.Identity
 {

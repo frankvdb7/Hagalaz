@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class Blacklist
+    public class Blacklist
     {
         public uint Id { get; set; }
         public string IpAddress { get; set; } = null!;

@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class CharactersVariable
+    public class CharactersVariable
     {
         public uint MasterId { get; set; }
         public string Variable { get; set; } = null!;

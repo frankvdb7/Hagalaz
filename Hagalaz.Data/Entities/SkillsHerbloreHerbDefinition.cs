@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsHerbloreHerbDefinition
+    public class SkillsHerbloreHerbDefinition
     {
         public ushort GrimyItemId { get; set; }
         public ushort CleanItemId { get; set; }

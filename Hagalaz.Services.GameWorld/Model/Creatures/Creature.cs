@@ -25,7 +25,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures
     public abstract class Creature : ICreature, IEntityIdentity
     {
         private EntityHandle<ICreature> _handle;
-        private readonly ICreatureTaskService _taskService = default!;
+        private readonly ICreatureTaskService _taskService;
         private readonly CancellationTokenSource _taskCancellation = new();
         private readonly List<IHitSplat> _renderedHitSplats = new(sbyte.MaxValue);
         private readonly List<IHitBar> _renderedHitBars = new(sbyte.MaxValue);
@@ -33,7 +33,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures
         private readonly Queue<IGraphic> _queuedGraphics = new();
         private readonly CreatureStateCollection _stateCollection;
         private Dictionary<Type, List<EventHappened>> _registeredEventHandlers = new();
-        private readonly IServiceScope _serviceScope = default!;
+        private readonly IServiceScope _serviceScope;
         private IMapRegion? _region;
         /// <summary>
         ///     Gets or sets The unique client slot id given at creature entry.
