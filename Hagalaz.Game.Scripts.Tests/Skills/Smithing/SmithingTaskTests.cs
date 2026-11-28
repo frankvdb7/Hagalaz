@@ -1,6 +1,7 @@
 using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Game.Abstractions.Providers;
 using Hagalaz.Game.Abstractions.Services;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Scripts.Skills.Smithing;
 using NSubstitute;
 using static Hagalaz.Game.Scripts.Tests.SkillTaskTestSupport;
@@ -145,7 +146,15 @@ public sealed class SmithingTaskTests
     {
         return new SmeltTask(contextAccessor, itemBuilder, Substitute.For<IItemService>())
         {
-            Definition = new SmithingDefinition(barId, new SmeltingBarDefinition(ores, 1, 6.2), new ForgingBarDefinition()),
+            Definition = new SmithingDto
+            {
+                BarId = barId,
+                RequiredSmithingLevel = 1,
+                SmeltingExperience = 6.2,
+                ForgingExperience = 0,
+                RequiredOres = ores,
+                ForgingOptions = []
+            },
             TotalSmeltCount = 1
         };
     }
@@ -153,11 +162,24 @@ public sealed class SmithingTaskTests
     private static ForgeTask CreateForgeTask(ICharacterContextAccessor contextAccessor, TestItemBuilder itemBuilder,
         int requiredBars)
     {
-        var entry = new ForgingBarEntry(new ItemDto(1205), 1, requiredBars);
+        var entry = new SmithingForgingOptionDto
+        {
+            Position = 0,
+            Product = new ItemDto(1205),
+            RequiredSmithingLevel = 1,
+            RequiredBarCount = requiredBars
+        };
         return new ForgeTask(contextAccessor, Substitute.For<IItemService>(), itemBuilder)
         {
-            Definition = new SmithingDefinition(BronzeBar, new SmeltingBarDefinition([], 1, 0),
-                new ForgingBarDefinition(12.5, [entry])),
+            Definition = new SmithingDto
+            {
+                BarId = BronzeBar,
+                RequiredSmithingLevel = 1,
+                SmeltingExperience = 0,
+                ForgingExperience = 12.5,
+                RequiredOres = [],
+                ForgingOptions = [entry]
+            },
             ForgeDefinition = entry,
             TotalForgeCount = 1
         };

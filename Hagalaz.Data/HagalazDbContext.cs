@@ -99,6 +99,9 @@ namespace Hagalaz.Data
         public virtual DbSet<SkillsFletchingDefinition> SkillsFletchingDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsHerbloreHerbDefinition> SkillsHerbloreHerbDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsHerblorePotionDefinition> SkillsHerblorePotionDefinitions { get; set; } = null!;
+        public virtual DbSet<SkillsSmithingBarDefinition> SkillsSmithingBarDefinitions { get; set; } = null!;
+        public virtual DbSet<SkillsSmithingOreRequirement> SkillsSmithingOreRequirements { get; set; } = null!;
+        public virtual DbSet<SkillsSmithingForgingOption> SkillsSmithingForgingOptions { get; set; } = null!;
         public virtual DbSet<SkillsMagicCombatDefinition> SkillsMagicCombatDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMagicEnchantDefinition> SkillsMagicEnchantDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMagicEnchantProduct> SkillsMagicEnchantProducts { get; set; } = null!;
@@ -2800,6 +2803,47 @@ namespace Hagalaz.Data
                 entity.Property(e => e.SecondaryItemIds).HasMaxLength(255).HasColumnName("secondary_item_ids");
 
                 entity.Property(e => e.SecondaryItemCount).HasColumnType("tinyint(3) unsigned").HasColumnName("secondary_item_count").HasDefaultValueSql("'1'");
+            });
+
+            modelBuilder.Entity<SkillsSmithingBarDefinition>(entity =>
+            {
+                entity.HasKey(e => e.BarId).HasName("PRIMARY");
+
+                entity.ToTable("skills_smithing_bar_definitions");
+
+                entity.ForMySQLHasCharset("utf8").ForMySQLHasCollation("utf8_general_ci");
+
+                entity.Property(e => e.BarId).HasColumnType("smallint(6) unsigned").ValueGeneratedNever().HasColumnName("bar_id");
+                entity.Property(e => e.RequiredSmithingLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_smithing_level");
+                entity.Property(e => e.SmeltingExperience).HasPrecision(11, 2).HasColumnName("smelting_experience");
+                entity.Property(e => e.ForgingExperience).HasPrecision(11, 2).HasColumnName("forging_experience");
+
+                entity.HasMany(e => e.OreRequirements).WithOne(e => e.Bar).HasForeignKey(e => e.BarId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasMany(e => e.ForgingOptions).WithOne(e => e.Bar).HasForeignKey(e => e.BarId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<SkillsSmithingOreRequirement>(entity =>
+            {
+                entity.HasKey(e => new { e.BarId, e.Position }).HasName("PRIMARY");
+                entity.ToTable("skills_smithing_ore_requirements");
+                entity.ForMySQLHasCharset("utf8").ForMySQLHasCollation("utf8_general_ci");
+                entity.Property(e => e.BarId).HasColumnType("smallint(6) unsigned").HasColumnName("bar_id");
+                entity.Property(e => e.Position).HasColumnType("tinyint(3) unsigned").HasColumnName("position");
+                entity.Property(e => e.OreId).HasColumnType("smallint(6) unsigned").HasColumnName("ore_id");
+                entity.Property(e => e.OreCount).HasColumnType("smallint(6) unsigned").HasColumnName("ore_count");
+            });
+
+            modelBuilder.Entity<SkillsSmithingForgingOption>(entity =>
+            {
+                entity.HasKey(e => new { e.BarId, e.Position }).HasName("PRIMARY");
+                entity.ToTable("skills_smithing_forging_options");
+                entity.ForMySQLHasCharset("utf8").ForMySQLHasCollation("utf8_general_ci");
+                entity.Property(e => e.BarId).HasColumnType("smallint(6) unsigned").HasColumnName("bar_id");
+                entity.Property(e => e.Position).HasColumnType("tinyint(3) unsigned").HasColumnName("position");
+                entity.Property(e => e.ProductId).HasColumnType("smallint(6) unsigned").HasColumnName("product_id");
+                entity.Property(e => e.ProductCount).HasColumnType("smallint(6) unsigned").HasColumnName("product_count");
+                entity.Property(e => e.RequiredSmithingLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_smithing_level");
+                entity.Property(e => e.RequiredBarCount).HasColumnType("tinyint(3) unsigned").HasColumnName("required_bar_count");
             });
 
             modelBuilder.Entity<SkillsMagicCombatDefinition>(entity =>
