@@ -4,7 +4,12 @@ using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Scripts.Areas.AncientCaverns.GameObjects;
+using Hagalaz.Game.Scripts.Areas.Edgeville.GameObjects;
+using Hagalaz.Game.Scripts.Areas.KbdLair.GameObjects;
 using Hagalaz.Game.Scripts.Areas.SlayerTower.GameObjects;
+using Hagalaz.Game.Scripts.Areas.Wilderness.GameObjects;
+using Hagalaz.Game.Scripts.Minigames.Godwars.GameObjects;
+using Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.GameObjects;
 using Hagalaz.Game.Scripts.GameObjects.Ladders;
 using Hagalaz.Game.Scripts.Model.GameObjects;
 using NSubstitute;
@@ -96,6 +101,29 @@ public sealed class ClimbObjectTests
     }
 
     [TestMethod]
+    [DataRow(typeof(LadderToTrainingEnd), 2842, 9823, 0, 827)]
+    [DataRow(typeof(KbdWildLadder), 3069, 10257, 0, 827)]
+    [DataRow(typeof(CbCaveEntrance), 2885, 4372, 2, 827)]
+    [DataRow(typeof(CbCaveExit), 3214, 3782, 0, 827)]
+    [DataRow(typeof(LadderFromSummoningObelisk), 3078, 3493, 0, 828)]
+    [DataRow(typeof(Rope), 2916, 3746, 0, 828)]
+    [DataRow(typeof(CaveEntrance), 4461, 5181, 0, 827)]
+    public void FixedDestinationClimb_LocksAndAnimatesBeforeTeleporting(Type scriptType, int x, int y, int plane, int animation)
+    {
+        var world = new World(climbDown: true);
+        var script = (GameObjectScript)Activator.CreateInstance(scriptType)!;
+        script.Initialize(world.Owner);
+
+        script.OnCharacterClickPerform(world.Clicker, GameObjectClickType.Option1Click);
+
+        world.Clicker.Received(1).Interrupt(script);
+        world.Clicker.Movement.Received(1).Lock(true);
+        Assert.AreEqual(animation, world.Animations.Single());
+        Assert.AreEqual(0, world.Teleports.Count);
+        world.AssertTeleportAfterTwoTicks(x, y, plane, dimension: 0);
+    }
+
+    [TestMethod]
     public void IdsAreRegisteredPerObject()
     {
         CollectionAssert.AreEquivalent(new[] { 26982, 26983, 69499, 69502, 69504, 69505 }, Ids<LadderObjectScript>());
@@ -145,7 +173,7 @@ public sealed class ClimbObjectTests
             instance.OnCharacterClickPerform(Clicker, GameObjectClickType.Option1Click);
         }
 
-        public void AssertTeleportAfterTwoTicks(int x, int y, int plane)
+        public void AssertTeleportAfterTwoTicks(int x, int y, int plane, int dimension = Dimension)
         {
             var task = Tasks.Single();
             task.Tick();
@@ -156,7 +184,7 @@ public sealed class ClimbObjectTests
             Assert.AreEqual(x, location.X);
             Assert.AreEqual(y, location.Y);
             Assert.AreEqual(plane, location.Z);
-            Assert.AreEqual(Dimension, location.Dimension);
+            Assert.AreEqual(dimension, location.Dimension);
             Clicker.Movement.Received(1).Unlock(false);
         }
     }

@@ -5,6 +5,7 @@ using Hagalaz.Game.Abstractions.Model.Combat;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Items;
+using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Common.Events.Character;
 
 namespace Hagalaz.Game.Scripts.Model.Items
@@ -95,6 +96,22 @@ namespace Hagalaz.Game.Scripts.Model.Items
         /// <param name="victim">Victim creature.</param>
         /// <exception cref="System.NotImplementedException"></exception>
         public virtual void PerformSpecialAttack(IItem item, ICharacter attacker, ICreature victim) => throw new NotImplementedException();
+
+        private protected (IRsTaskHandle<AttackResult> Handle, int Damage) PerformMeleeSpecialAttack(IItem item, ICharacter attacker, ICreature victim)
+        {
+            RenderAttack(item, attacker, true);
+            var combat = (ICharacterCombat)attacker.Combat;
+            var damage = combat.GetMeleeDamage(victim, true);
+            var maxDamage = combat.GetMeleeMaxHit(victim, false);
+            var handle = attacker.Combat.PerformAttack(new AttackParams
+            {
+                Damage = damage,
+                MaxDamage = maxDamage,
+                DamageType = DamageType.FullMelee,
+                Target = victim.Handle,
+            });
+            return (handle, damage);
+        }
 
         /// <summary>
         /// Render's weapon attack.

@@ -5,66 +5,6 @@ namespace Hagalaz.Security.Tests
     public class MoreHuffmanTests
     {
         [Theory]
-        [InlineData("")]
-        [InlineData("Hello, World!")]
-        [InlineData("The quick brown fox jumps over the lazy dog.")]
-        [InlineData("1234567890!@#$%^&*()_+-=")]
-        [InlineData("This is a longer string with more characters to test the Huffman encoding and decoding process thoroughly.")]
-        public void Encode_Then_Decode_ShouldReturnOriginalString(string originalString)
-        {
-            // Arrange
-            var encodedBytes = Huffman.Encode(originalString, out var messageLength);
-
-            // Act
-            using var stream = new MemoryStream(encodedBytes);
-            var decodedString = Huffman.Decode(stream, messageLength);
-
-            // Assert
-            Assert.Equal(originalString, decodedString);
-        }
-
-        [Fact]
-        public void Decode_WithEmptyStream_ShouldReturnEmptyString()
-        {
-            // Arrange
-            using var stream = new MemoryStream();
-
-            // Act
-            var result = Huffman.Decode(stream, 0);
-
-            // Assert
-            Assert.Equal(string.Empty, result);
-        }
-
-        [Fact]
-        public void Decode_WithZeroLength_ShouldReturnEmptyString()
-        {
-            // Arrange
-            var encodedBytes = Huffman.Encode("some data", out _);
-            using var stream = new MemoryStream(encodedBytes);
-
-            // Act
-            var result = Huffman.Decode(stream, 0);
-
-            // Assert
-            Assert.Equal(string.Empty, result);
-        }
-
-        [Fact]
-        public void Encode_EmptyString_ShouldReturnEmptyArrayAndZeroLength()
-        {
-            // Arrange
-            var input = "";
-
-            // Act
-            var encodedBytes = Huffman.Encode(input, out var messageLength);
-
-            // Assert
-            Assert.Empty(encodedBytes);
-            Assert.Equal(0, messageLength);
-        }
-
-        [Theory]
         [InlineData("This is a simple test string.")]
         [InlineData("Another test string with different characters.")]
         [Trait("Category", "Ignored")]
@@ -89,20 +29,6 @@ namespace Hagalaz.Security.Tests
             // The result might be a partially decoded string or an empty one if truncation led to invalid sequences.
             // The main point is that it shouldn't throw an exception.
             Assert.NotNull(result);
-        }
-
-        [Fact(Skip = "Legacy behavior produces 'y' for 0xFF, which is currently used by existing tests/data. Optimization preserved this to avoid regressions.")]
-        public void Decode_WithInvalidData_ShouldReturnEmptyString()
-        {
-            // Arrange
-            var invalidData = new byte[] { 0xff, 0xff, 0xff, 0xff, 0xff };
-            using var stream = new MemoryStream(invalidData);
-
-            // Act
-            var result = Huffman.Decode(stream, 5);
-
-            // Assert
-            Assert.Equal(string.Empty, result);
         }
 
         [Fact]

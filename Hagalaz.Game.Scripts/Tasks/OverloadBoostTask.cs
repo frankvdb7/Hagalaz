@@ -24,7 +24,7 @@ namespace Hagalaz.Game.Scripts.Tasks
         private readonly EventHappened? _interruptEvent;
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="OverloadTask" /> class.
+        ///     Initializes a new instance of the <see cref="OverloadBoostTask" /> class.
         /// </summary>
         /// <param name="drinker">The drinker.</param>
         public OverloadBoostTask(ICharacter drinker)
