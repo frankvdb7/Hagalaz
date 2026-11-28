@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class GameEvent
+    public class GameEvent
     {
         public ushort Id { get; set; }
         public string Name { get; set; } = null!;

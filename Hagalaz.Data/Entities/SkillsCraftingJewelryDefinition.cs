@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsCraftingJewelryDefinition
+    public class SkillsCraftingJewelryDefinition
     {
         public ushort ChildId { get; set; }
         public string Type { get; set; } = null!;

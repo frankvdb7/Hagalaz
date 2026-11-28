@@ -75,12 +75,16 @@ public sealed class MapRenderDecoderTests
         Assert.Equal([0x0102, 0x0102, 0x0102], firstLight.Rows);
         using var semantic = new MemoryStream();
         foreach (var p in terrain)
-        for (var tile = 0; tile < 4096; tile++)
-        foreach (var value in new[] { p.Heights[tile], p.Flags[tile], p.Underlays[tile], p.Overlays[tile], p.OverlayShapes[tile], p.OverlayRotations[tile] })
         {
-            var bytes = new byte[4];
-            BinaryPrimitives.WriteInt32BigEndian(bytes, value);
-            semantic.Write(bytes);
+            for (var tile = 0; tile < 4096; tile++)
+            {
+                foreach (var value in new[] { p.Heights[tile], p.Flags[tile], p.Underlays[tile], p.Overlays[tile], p.OverlayShapes[tile], p.OverlayRotations[tile] })
+                {
+                    var bytes = new byte[4];
+                    BinaryPrimitives.WriteInt32BigEndian(bytes, value);
+                    semantic.Write(bytes);
+                }
+            }
         }
         // Captured by calling GameClient Class274.readLandscapeData, not by this decoder.
         Assert.Equal("bafd725f7085f1f8ffe9349d523c9704b007dd8de1a7900c536c6623d51baceb", Convert.ToHexStringLower(SHA256.HashData(semantic.ToArray())));

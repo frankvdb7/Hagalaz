@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class World
+    public class World
     {
         public ushort Id { get; set; }
         public string Name { get; set; } = null!;

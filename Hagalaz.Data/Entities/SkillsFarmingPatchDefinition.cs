@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsFarmingPatchDefinition
+    public class SkillsFarmingPatchDefinition
     {
         public SkillsFarmingPatchDefinition()
         {

@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsMiningOreDefinition
+    public class SkillsMiningOreDefinition
     {
         public SkillsMiningOreDefinition()
         {

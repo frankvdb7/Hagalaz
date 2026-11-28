@@ -162,7 +162,7 @@ namespace Hagalaz.Cache.Logic.Codecs
             {
                 for (var i = 0; i < obj.Opcode190To195Payloads.Length; i++)
                 {
-                    if (obj.Opcode190To195Payloads[i] is ushort payload)
+                    if (obj.Opcode190To195Payloads[i] is { } payload)
                     {
                         writer.WriteByte((byte)(190 + i));
                         writer.WriteShort(payload);

@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsSlayerMasterDefinition
+    public class SkillsSlayerMasterDefinition
     {
         public SkillsSlayerMasterDefinition()
         {

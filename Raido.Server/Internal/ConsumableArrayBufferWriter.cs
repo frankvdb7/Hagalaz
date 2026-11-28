@@ -13,7 +13,7 @@ namespace Raido.Server.Internal
         private const int DefaultInitialBufferSize = 256;
 
         /// <summary>
-        /// Creates an instance of an <see cref="ConsumableArrayBufferWriter{byte}"/>, in which data can be written to,
+        /// Creates an instance of an <see cref="ConsumableArrayBufferWriter"/>, in which data can be written to,
         /// with the default initial capacity.
         /// </summary>
         public ConsumableArrayBufferWriter()
@@ -24,7 +24,7 @@ namespace Raido.Server.Internal
         }
 
         /// <summary>
-        /// Creates an instance of an <see cref="ConsumableArrayBufferWriter{byte}"/>, in which data can be written to,
+        /// Creates an instance of an <see cref="ConsumableArrayBufferWriter"/>, in which data can be written to,
         /// with an initial capacity specified.
         /// </summary>
         /// <param name="initialCapacity">The minimum capacity with which to initialize the underlying buffer.</param>
@@ -70,7 +70,7 @@ namespace Raido.Server.Internal
         /// Clears the data written to the underlying buffer.
         /// </summary>
         /// <remarks>
-        /// You must clear the <see cref="ConsumedArrayBufferWriter{byte}"/> before trying to re-use it.
+        /// You must clear the <see cref="ConsumableArrayBufferWriter"/> before trying to re-use it.
         /// </remarks>
         public void Clear()
         {
@@ -104,7 +104,7 @@ namespace Raido.Server.Internal
         }
 
         /// <summary>
-        /// Notifies <see cref="ConsumableArrayBufferWriter{byte}"/> that <paramref name="count"/> amount of data was consumed from the output <see cref="Span{byte}"/>/<see cref="Memory{byte}"/ and can be overwritten>
+        /// Marks the first <paramref name="count"/> bytes of the output as consumed so they can be overwritten.
         /// </summary>
         /// <exception cref="ArgumentException">
         /// Thrown when <paramref name="count"/> is negative.

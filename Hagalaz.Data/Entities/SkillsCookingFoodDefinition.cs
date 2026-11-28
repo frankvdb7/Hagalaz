@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsCookingFoodDefinition
+    public class SkillsCookingFoodDefinition
     {
         public ushort ItemId { get; set; }
         public byte HealAmount { get; set; }

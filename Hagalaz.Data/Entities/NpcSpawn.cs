@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class NpcSpawn
+    public class NpcSpawn
     {
         public uint SpawnId { get; set; }
         public ushort NpcId { get; set; }

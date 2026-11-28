@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class NpcBonuses
+    public class NpcBonuses
     {
         public ushort NpcId { get; set; }
         public short AttackStab { get; set; }

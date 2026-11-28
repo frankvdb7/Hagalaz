@@ -21,7 +21,6 @@ namespace Hagalaz.Game.Scripts.Skills.Crafting
         public SpinTask(ICharacterContextAccessor characterContextAccessor, IItemService itemService, IItemBuilder itemBuilder)
         {
             Performer = characterContextAccessor.Context.Character;
-            ;
             TickActionMethod = PerformTickImpl;
             _interruptEvent = Performer.RegisterEventHandler<CreatureInterruptedEvent>(_ =>
             {

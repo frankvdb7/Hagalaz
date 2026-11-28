@@ -17,7 +17,7 @@ namespace Hagalaz.Game.Features.Clans
         /// <summary>
         /// The national flag
         /// </summary>
-        private int _nationalFlag = 0;
+        private int _nationalFlag;
         /// <summary>
         /// The world identifier
         /// </summary>
@@ -25,7 +25,7 @@ namespace Hagalaz.Game.Features.Clans
         /// <summary>
         /// The clan time
         /// </summary>
-        private bool _clanTime = false;
+        private bool _clanTime;
         /// <summary>
         /// The time zone
         /// </summary>
@@ -45,11 +45,11 @@ namespace Hagalaz.Game.Features.Clans
         /// <summary>
         /// The mottif top
         /// </summary>
-        private byte _mottifTop = 0;
+        private byte _mottifTop;
         /// <summary>
         /// The mottif bottom
         /// </summary>
-        private byte _mottifBottom = 0;
+        private byte _mottifBottom;
         /// <summary>
         /// The left top mottif colour
         /// </summary>
@@ -343,14 +343,6 @@ namespace Hagalaz.Game.Features.Clans
         //    return true;
         //}
 
-        /// <summary>
-        /// Updates the ISqlDataObject in the database via the client.
-        /// </summary>
-        /// <param name="client">The client to execute query on.</param>
-        /// <returns>
-        /// Returns true if the client has successfully updated the object.
-        /// </returns>
-        /// <exception cref="System.NotImplementedException"></exception>
         //public bool Update(ISqlDatabaseClient client)
         //{
         //    StringBuilder settings = new StringBuilder("UPDATE clans_settings SET ")
@@ -375,27 +367,27 @@ namespace Hagalaz.Game.Features.Clans
         //    return true;
         //}
 
-        /// <summary>
-        /// Deletes the ISqlDataObject from the database via the client.
-        /// </summary>
-        /// <param name="client">The client to execute query on.</param>
-        /// <returns>
-        /// Returns true if the client has successfully deleted the object.
-        /// </returns>
-        /// <exception cref="System.NotImplementedException"></exception>
+        // <summary>
+        // Deletes the ISqlDataObject from the database via the client.
+        // </summary>
+        // <param name="client">The client to execute query on.</param>
+        // <returns>
+        // Returns true if the client has successfully deleted the object.
+        // </returns>
+        // <exception cref="System.NotImplementedException"></exception>
         //public bool Delete(ISqlDatabaseClient client)
         //{
         //    throw new NotImplementedException();
         //}
 
-        /// <summary>
-        /// Loads the ISqlDataObject in the database via the client. Async loading is not allowed.
-        /// </summary>
-        /// <param name="client">The client to execute query on.</param>
-        /// <returns>
-        /// Returns true if the client has successfully loaded the object.
-        /// </returns>
-        /// <exception cref="System.NotImplementedException"></exception>
+        // <summary>
+        // Loads the ISqlDataObject in the database via the client. Async loading is not allowed.
+        // </summary>
+        // <param name="client">The client to execute query on.</param>
+        // <returns>
+        // Returns true if the client has successfully loaded the object.
+        // </returns>
+        // <exception cref="System.NotImplementedException"></exception>
         //public bool Load(ISqlDatabaseClient client)
         //{
         //    DataRow data = client.ReadDataRow("SELECT * FROM clans_settings WHERE clan_id=@clan_id LIMIT 1;");

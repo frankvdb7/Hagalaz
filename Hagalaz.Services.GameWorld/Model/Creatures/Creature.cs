@@ -25,7 +25,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures
     public abstract class Creature : ICreature, IEntityIdentity
     {
         private EntityHandle<ICreature> _handle;
-        private readonly ICreatureTaskService _taskService = default!;
+        private readonly ICreatureTaskService _taskService;
         private readonly CancellationTokenSource _taskCancellation = new();
         private readonly List<IHitSplat> _renderedHitSplats = new(sbyte.MaxValue);
         private readonly List<IHitBar> _renderedHitBars = new(sbyte.MaxValue);

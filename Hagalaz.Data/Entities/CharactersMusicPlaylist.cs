@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class CharactersMusicPlaylist
+    public class CharactersMusicPlaylist
     {
         public uint MasterId { get; set; }
         public byte PlaylistToggled { get; set; }

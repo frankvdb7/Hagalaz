@@ -15,7 +15,6 @@ namespace Hagalaz.Tasks.Extensions
 //    await task.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 //}
 //    }
-    /// </summary>
 
     public static class TaskExtensions
     {

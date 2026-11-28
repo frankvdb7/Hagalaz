@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsFishingFishDefinition
+    public class SkillsFishingFishDefinition
     {
         public ushort ItemId { get; set; }
         public byte RequiredLevel { get; set; }

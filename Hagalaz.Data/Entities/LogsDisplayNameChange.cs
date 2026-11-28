@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class LogsDisplayNameChange
+    public class LogsDisplayNameChange
     {
         public ulong Id { get; set; }
         public uint MasterId { get; set; }

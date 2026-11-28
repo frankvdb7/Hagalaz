@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsWoodcuttingHatchetDefinition
+    public class SkillsWoodcuttingHatchetDefinition
     {
         public string Type { get; set; } = null!;
         public ushort ItemId { get; set; }

@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class ClansMember
+    public class ClansMember
     {
         public uint MasterId { get; set; }
         public uint ClanId { get; set; }

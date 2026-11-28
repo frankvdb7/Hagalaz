@@ -682,8 +682,10 @@ public sealed class MapRenderEndpointTests
         Assert.IsNull(neighbor.Atmosphere);
         Assert.IsNull(neighbor.PointLights);
         for (var plane = 0; plane < 4; plane++)
-        for (var y = 0; y <= 64; y++)
-            Assert.AreEqual(neighbor.Planes[plane].CornerHeights[y], region.Planes[plane].CornerHeights[64 * 65 + y]);
+        {
+            for (var y = 0; y <= 64; y++)
+                Assert.AreEqual(neighbor.Planes[plane].CornerHeights[y], region.Planes[plane].CornerHeights[64 * 65 + y]);
+        }
     }
 
     [TestMethod]

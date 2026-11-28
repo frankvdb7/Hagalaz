@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsCraftingPotteryDefinition
+    public class SkillsCraftingPotteryDefinition
     {
         public ushort FormedProductId { get; set; }
         public ushort BakedProductId { get; set; }

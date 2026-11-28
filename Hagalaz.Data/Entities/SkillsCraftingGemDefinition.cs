@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsCraftingGemDefinition
+    public class SkillsCraftingGemDefinition
     {
         public ushort ResourceId { get; set; }
         public ushort ProductId { get; set; }

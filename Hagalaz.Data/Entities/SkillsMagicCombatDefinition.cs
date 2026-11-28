@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsMagicCombatDefinition
+    public class SkillsMagicCombatDefinition
     {
         public ushort ButtonId { get; set; }
         public string SpellBook { get; set; } = null!;

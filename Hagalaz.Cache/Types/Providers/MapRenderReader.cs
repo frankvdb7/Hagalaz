@@ -54,10 +54,12 @@ public sealed class MapRenderReader(ICacheAPI cache, IRegionMapArchive maps)
                 cancellationToken.ThrowIfCancellationRequested();
                 var heights = new int?[65 * 65];
                 for (var tx = 0; tx <= 64; tx++)
-                for (var ty = 0; ty <= 64; ty++)
                 {
-                    var source = tx < 64 ? ty < 64 ? terrain : north : ty < 64 ? east : corner;
-                    heights[tx * 65 + ty] = source?[z].Heights[(tx % 64) * 64 + ty % 64];
+                    for (var ty = 0; ty <= 64; ty++)
+                    {
+                        var source = tx < 64 ? ty < 64 ? terrain : north : ty < 64 ? east : corner;
+                        heights[tx * 65 + ty] = source?[z].Heights[(tx % 64) * 64 + ty % 64];
+                    }
                 }
                 var p = terrain[z];
                 planes.Add(new MapRenderPlane(heights, p.Flags, p.Underlays, p.Overlays, p.OverlayShapes, p.OverlayRotations));
@@ -107,10 +109,12 @@ public sealed class MapRenderReader(ICacheAPI cache, IRegionMapArchive maps)
         var corner = x < 255 && y < 255 ? ReadUnderwaterTerrain(id + 257, warnings, cancellationToken) : null;
         var heights = new int?[65 * 65];
         for (var tx = 0; tx <= 64; tx++)
-        for (var ty = 0; ty <= 64; ty++)
         {
-            var source = tx < 64 ? ty < 64 ? underwater : north : ty < 64 ? east : corner;
-            heights[tx * 65 + ty] = surface.CornerHeights[tx * 65 + ty] + (source?.Heights[(tx % 64) * 64 + ty % 64] ?? 0);
+            for (var ty = 0; ty <= 64; ty++)
+            {
+                var source = tx < 64 ? ty < 64 ? underwater : north : ty < 64 ? east : corner;
+                heights[tx * 65 + ty] = surface.CornerHeights[tx * 65 + ty] + (source?.Heights[(tx % 64) * 64 + ty % 64] ?? 0);
+            }
         }
         return new MapRenderPlane(heights, underwater.Flags, underwater.Underlays, underwater.Overlays, underwater.OverlayShapes, underwater.OverlayRotations);
     }

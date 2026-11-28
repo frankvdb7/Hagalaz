@@ -70,14 +70,18 @@ public sealed class ClientFont
     private static void DrawGlyph(int[] pixels, int width, int height, Glyph glyph, int x, int y, int color, int scale, int originX, int originY)
     {
         for (var gy = 0; gy < glyph.Height; gy++)
-        for (var gx = 0; gx < glyph.Width; gx++)
         {
-            if (!glyph.Mask[gy * glyph.Width + gx]) continue;
-            for (var sy = 0; sy < scale; sy++)
-            for (var sx = 0; sx < scale; sx++)
+            for (var gx = 0; gx < glyph.Width; gx++)
             {
-                int px = originX + (x + gx) * scale + sx, py = originY + (y + gy) * scale + sy;
-                if (px >= 0 && py >= 0 && px < width && py < height) pixels[py * width + px] = color;
+                if (!glyph.Mask[gy * glyph.Width + gx]) continue;
+                for (var sy = 0; sy < scale; sy++)
+                {
+                    for (var sx = 0; sx < scale; sx++)
+                    {
+                        int px = originX + (x + gx) * scale + sx, py = originY + (y + gy) * scale + sy;
+                        if (px >= 0 && py >= 0 && px < width && py < height) pixels[py * width + px] = color;
+                    }
+                }
             }
         }
     }

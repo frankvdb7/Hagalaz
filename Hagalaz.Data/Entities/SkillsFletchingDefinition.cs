@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsFletchingDefinition
+    public class SkillsFletchingDefinition
     {
         public ushort ResourceId { get; set; }
         public ushort ToolId { get; set; }

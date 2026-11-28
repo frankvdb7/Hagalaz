@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsPrayerDefinition
+    public class SkillsPrayerDefinition
     {
         public ushort ItemId { get; set; }
         public decimal Experience { get; set; }

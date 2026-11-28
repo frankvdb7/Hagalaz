@@ -32,6 +32,7 @@ namespace Raido.Server.Extensions
         /// <summary>
         /// Adds an <see cref="IRaidoHubFilter"/> type to the <see cref="RaidoOptions"/> that will be resolved via DI or type activated.
         /// </summary>
+        /// <typeparam name="THub">The hub type that uses the filter.</typeparam>
         /// <typeparam name="TFilter">The <see cref="IRaidoHubFilter"/> type that will be added to the options.</typeparam>
         /// <param name="options">The options to add a filter to.</param>
         public static void AddFilter<THub, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)]TFilter>(this RaidoHubOptions<THub> options) 

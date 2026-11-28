@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class MinigamesTzhaarCaveWave
+    public class MinigamesTzhaarCaveWave
     {
         public uint WaveId { get; set; }
         public ushort NpcId { get; set; }

@@ -87,7 +87,6 @@ namespace Hagalaz.Game.Scripts.Widgets.CharacterName
         /// <summary>
         ///     Send's set name packet.
         /// </summary>
-        /// <param name="name"></param>
         private void SendSetName(string _) => _nameSetCallback = Owner.RegisterEventHandler<NameSetFinishedEvent>(NameSetFinished);
 
         //adapter.SendPacketAsync(new SetCharacterDetailsRequestPacketComposer(Owner.Session.Id, new CharacterDetailsDto() { DisplayName = name })).Wait();

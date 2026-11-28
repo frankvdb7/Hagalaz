@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class CharactersSlayerTask
+    public class CharactersSlayerTask
     {
         public uint MasterId { get; set; }
         public ushort SlayerTaskId { get; set; }

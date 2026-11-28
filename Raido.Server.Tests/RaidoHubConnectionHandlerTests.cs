@@ -31,7 +31,7 @@ namespace Raido.Server.Tests
 
         public bool TryParseMessage(in ReadOnlySequence<byte> input, ref SequencePosition consumed, ref SequencePosition examined, [MaybeNullWhen(false)] out RaidoMessage message)
         {
-            if (ParseException is Exception exception)
+            if (ParseException is { } exception)
             {
                 throw exception;
             }

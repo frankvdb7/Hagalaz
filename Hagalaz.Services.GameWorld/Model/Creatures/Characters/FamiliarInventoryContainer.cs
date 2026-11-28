@@ -8,7 +8,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
     /// <summary>
     /// 
     /// </summary>
-    public partial class FamiliarInventoryContainer : IFamiliarInventoryContainer, IItemTransactionSource,
+    public class FamiliarInventoryContainer : IFamiliarInventoryContainer, IItemTransactionSource,
         IItemContainerCompletionOwner,
         IHydratable<IReadOnlyList<HydratedItem>>, IDehydratable<IReadOnlyList<HydratedItem>>
     {

@@ -288,13 +288,21 @@ public static class ItemIconRenderer
     {
         var result = new int[pixels.Length];
         for (int y = 0, index = 0; y < height; y++)
-        for (var x = 0; x < width; x++, index++)
         {
-            var value = pixels[index];
-            if (value == 0 && ((x > 0 && pixels[index - 1] != 0) || (y > 0 && pixels[index - width] != 0)
-                               || (x < width - 1 && pixels[index + 1] != 0) || (y < height - 1 && pixels[index + width] != 0)))
-                value = color;
-            result[index] = value;
+            for (var x = 0; x < width; x++, index++)
+            {
+                var value = pixels[index];
+                if (value != 0)
+                {
+                    result[index] = value;
+                    continue;
+                }
+
+                var hasPreviousNeighbor = (x > 0 && pixels[index - 1] != 0) || (y > 0 && pixels[index - width] != 0);
+                var touchesOutline = hasPreviousNeighbor || (x < width - 1 && pixels[index + 1] != 0)
+                    || (y < height - 1 && pixels[index + width] != 0);
+                result[index] = touchesOutline ? color : 0;
+            }
         }
         return result;
     }
@@ -362,52 +370,54 @@ public static class ItemIconRenderer
         var maxY = Math.Min(height - 1, (int)MathF.Ceiling(MathF.Max(y0, MathF.Max(y1, y2))));
         float iz0 = 1 / z0, iz1 = 1 / z1, iz2 = 1 / z2;
         for (var py = minY; py <= maxY; py++)
-        for (var px = minX; px <= maxX; px++)
         {
-            float sx = px + 0.5f, sy = py + 0.5f;
-            var w0 = ((x1 - sx) * (y2 - sy) - (x2 - sx) * (y1 - sy)) / area;
-            var w1 = ((x2 - sx) * (y0 - sy) - (x0 - sx) * (y2 - sy)) / area;
-            var w2 = 1 - w0 - w1;
-            if (w0 < 0 || w1 < 0 || w2 < 0) continue;
-            var inverseDepth = w0 * iz0 + w1 * iz1 + w2 * iz2;
-            var z = 1 / inverseDepth;
-            var index = py * width + px;
-            if (z >= depth[index]) continue;
+            for (var px = minX; px <= maxX; px++)
+            {
+                float sx = px + 0.5f, sy = py + 0.5f;
+                var w0 = ((x1 - sx) * (y2 - sy) - (x2 - sx) * (y1 - sy)) / area;
+                var w1 = ((x2 - sx) * (y0 - sy) - (x0 - sx) * (y2 - sy)) / area;
+                var w2 = 1 - w0 - w1;
+                if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+                var inverseDepth = w0 * iz0 + w1 * iz1 + w2 * iz2;
+                var z = 1 / inverseDepth;
+                var index = py * width + px;
+                if (z >= depth[index]) continue;
 
-            float r = 0, g = 0, bl = 0;
-            for (var corner = 0; corner < 3; corner++)
-            {
-                var weight = corner == 0 ? w0 : corner == 1 ? w1 : w2;
-                r += (colors[corner] >> 16 & 255) * weight;
-                g += (colors[corner] >> 8 & 255) * weight;
-                bl += (colors[corner] & 255) * weight;
-            }
-            if (texture is not null)
-            {
-                var faceUvs = model.FaceTextureUvs!;
-                var offset = face * 6;
-                var u = (w0 * faceUvs[offset] * iz0 + w1 * faceUvs[offset + 2] * iz1 + w2 * faceUvs[offset + 4] * iz2) / inverseDepth;
-                var v = (w0 * faceUvs[offset + 1] * iz0 + w1 * faceUvs[offset + 3] * iz1 + w2 * faceUvs[offset + 5] * iz2) / inverseDepth;
-                var tx = Wrap((int)MathF.Floor(u * texture.Width), texture.Width);
-                var ty = Wrap((int)MathF.Floor(v * texture.Height), texture.Height);
-                var texel = texture.Argb[ty * texture.Width + tx];
-                // Cut-out alpha: transparent texels leave the pixel untouched.
-                if ((texel >>> 24) < 128) continue;
-                r = r * (texel >> 16 & 255) / 255;
-                g = g * (texel >> 8 & 255) / 255;
-                bl = bl * (texel & 255) / 255;
-            }
+                float r = 0, g = 0, bl = 0;
+                for (var corner = 0; corner < 3; corner++)
+                {
+                    var weight = corner == 0 ? w0 : corner == 1 ? w1 : w2;
+                    r += (colors[corner] >> 16 & 255) * weight;
+                    g += (colors[corner] >> 8 & 255) * weight;
+                    bl += (colors[corner] & 255) * weight;
+                }
+                if (texture is not null)
+                {
+                    var faceUvs = model.FaceTextureUvs!;
+                    var offset = face * 6;
+                    var u = (w0 * faceUvs[offset] * iz0 + w1 * faceUvs[offset + 2] * iz1 + w2 * faceUvs[offset + 4] * iz2) / inverseDepth;
+                    var v = (w0 * faceUvs[offset + 1] * iz0 + w1 * faceUvs[offset + 3] * iz1 + w2 * faceUvs[offset + 5] * iz2) / inverseDepth;
+                    var tx = Wrap((int)MathF.Floor(u * texture.Width), texture.Width);
+                    var ty = Wrap((int)MathF.Floor(v * texture.Height), texture.Height);
+                    var texel = texture.Argb[ty * texture.Width + tx];
+                    // Cut-out alpha: transparent texels leave the pixel untouched.
+                    if ((texel >>> 24) < 128) continue;
+                    r = r * (texel >> 16 & 255) / 255;
+                    g = g * (texel >> 8 & 255) / 255;
+                    bl = bl * (texel & 255) / 255;
+                }
 
-            var color = ToRgb(r, g, bl);
-            if (opacity < 1)
-            {
-                var existing = pixels[index];
-                color = ToRgb((color >> 16 & 255) * opacity + (existing >> 16 & 255) * (1 - opacity),
-                    (color >> 8 & 255) * opacity + (existing >> 8 & 255) * (1 - opacity),
-                    (color & 255) * opacity + (existing & 255) * (1 - opacity));
+                var color = ToRgb(r, g, bl);
+                if (opacity < 1)
+                {
+                    var existing = pixels[index];
+                    color = ToRgb((color >> 16 & 255) * opacity + (existing >> 16 & 255) * (1 - opacity),
+                        (color >> 8 & 255) * opacity + (existing >> 8 & 255) * (1 - opacity),
+                        (color & 255) * opacity + (existing & 255) * (1 - opacity));
+                }
+                pixels[index] = color | unchecked((int)0xFF000000);
+                if (writeDepth) depth[index] = z;
             }
-            pixels[index] = color | unchecked((int)0xFF000000);
-            if (writeDepth) depth[index] = z;
         }
     }
 

@@ -435,11 +435,6 @@ namespace Hagalaz.Utilities
             return ["", strSource];
         }
 
-        /// <summary>
-        /// Formats an integer as a string with thousands separators.
-        /// </summary>
-        /// <param name="value">The integer value to format.</param>
-        /// <returns>A formatted string representation of the number (e.g., "1,234,567").</returns>
         private static int CountSegments(ReadOnlySpan<char> span, char separator)
         {
             if (span.IsEmpty) return 0;
@@ -447,6 +442,9 @@ namespace Hagalaz.Utilities
             return span.Count(separator) + 1;
         }
 
+        /// <summary>Formats an integer with thousands separators.</summary>
+        /// <param name="value">The integer to format.</param>
+        /// <returns>The formatted number.</returns>
         public static string FormatNumber(int value) => value.ToString("#,###,##0", CultureInfo.InvariantCulture);
         [GeneratedRegex("^(([^<>()[\\]\\\\.,;:\\s@\"]+(\\.[^<>()[\\]\\\\.,;:\\s@\"]+)*)|(\".+\"))@((\\[[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\])|(([a-zA-Z\\-0-9]+\\.)+[a-zA-Z]{2,}))$", RegexOptions.IgnoreCase, "nl-NL")]
         private static partial Regex MyRegex();

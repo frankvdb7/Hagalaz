@@ -1129,8 +1129,10 @@ public sealed class ItemContainerTransferTests
         var destinationLock = Synchronization(destination).SynchronizationLock;
 
         lock (sourceLock)
-        lock (destinationLock)
-            Assert.ThrowsExactly<InvalidOperationException>(() => source.TryTransferTo(destination, item, 1));
+        {
+            lock (destinationLock)
+                Assert.ThrowsExactly<InvalidOperationException>(() => source.TryTransferTo(destination, item, 1));
+        }
 
         Assert.AreSame(item, source[0]);
         Assert.IsNull(destination[0]);

@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class MusicLocation
+    public class MusicLocation
     {
         public ushort MusicId { get; set; }
         public uint RegionId { get; set; }

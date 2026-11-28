@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Identity;
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class Aspnetrole : IdentityRole<uint>
+    public class Aspnetrole : IdentityRole<uint>
     {
         public Aspnetrole()
         {

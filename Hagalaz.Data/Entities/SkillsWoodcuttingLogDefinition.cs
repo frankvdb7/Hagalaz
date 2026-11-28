@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsWoodcuttingLogDefinition
+    public class SkillsWoodcuttingLogDefinition
     {
         public SkillsWoodcuttingLogDefinition()
         {

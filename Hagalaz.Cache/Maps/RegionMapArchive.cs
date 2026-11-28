@@ -312,10 +312,12 @@ public sealed class RegionMapArchive(ICacheAPI cache) : IRegionMapArchive
         if (!stored.AsSpan(MapTerrainPatcher.TerrainEnd(stored)).SequenceEqual(patched.AsSpan(MapTerrainPatcher.TerrainEnd(patched)))) return false;
         var changed = changes.GroupBy(change => (change.Plane, change.X * 64 + change.Y)).ToDictionary(group => group.Key, group => group.Last());
         for (var plane = 0; plane < before.Length; plane++)
-        for (var tile = 0; tile < before[plane].Heights.Length; tile++)
         {
-            changed.TryGetValue((plane, tile), out var change);
-            if (!TileIsExact(before, after, plane, tile, change)) return false;
+            for (var tile = 0; tile < before[plane].Heights.Length; tile++)
+            {
+                changed.TryGetValue((plane, tile), out var change);
+                if (!TileIsExact(before, after, plane, tile, change)) return false;
+            }
         }
         return true;
     }

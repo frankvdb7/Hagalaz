@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class GameobjectSpawn
+    public class GameobjectSpawn
     {
         public int SpawnId { get; set; }
         public uint GameobjectId { get; set; }

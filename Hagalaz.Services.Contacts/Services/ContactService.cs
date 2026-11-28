@@ -7,8 +7,6 @@ using Hagalaz.Services.Common.Model;
 using Hagalaz.Services.Contacts.Data;
 using Hagalaz.Services.Contacts.Store;
 using Hagalaz.Text.Json;
-using ContactDto = Hagalaz.Services.Contacts.Services.Model.ContactDto;
-using ContactSettingsDto = Hagalaz.Services.Contacts.Services.Model.ContactSettingsDto;
 
 namespace Hagalaz.Services.Contacts.Services
 {

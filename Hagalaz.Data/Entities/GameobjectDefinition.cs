@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class GameobjectDefinition
+    public class GameobjectDefinition
     {
         public uint GameobjectId { get; set; }
         public string Name { get; set; } = null!;

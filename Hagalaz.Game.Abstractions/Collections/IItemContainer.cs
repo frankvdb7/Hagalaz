@@ -24,9 +24,9 @@ public interface IItemContainer : IReadOnlyItemContainer, IItemTransactional
     /// Registered domain owners complete committed changes automatically. Ownerless containers retain pull-based
     /// tracking through their change tracker.
     /// </summary>
-    /// <exception cref="ArgumentNullException">The destination or item is null.</exception>
-    /// <exception cref="ArgumentException">The destination is not a supported transaction source or does not contribute exactly one storage boundary.</exception>
-    /// <exception cref="InvalidOperationException">The storages are only partially enlisted or belong to different transactions.</exception>
+    /// <exception cref="System.ArgumentNullException">The destination or item is null.</exception>
+    /// <exception cref="System.ArgumentException">The destination is not a supported transaction source or does not contribute exactly one storage boundary.</exception>
+    /// <exception cref="System.InvalidOperationException">The storages are only partially enlisted or belong to different transactions.</exception>
     /// <returns><see langword="true"/> when the transfer succeeds; otherwise, no transfer is performed.</returns>
     bool TryTransferTo(IItemContainer destination, IItem item, int count,
         int preferredSourceSlot = -1, int destinationSlot = -1, IItem? destinationItem = null);

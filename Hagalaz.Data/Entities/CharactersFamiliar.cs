@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class CharactersFamiliar
+    public class CharactersFamiliar
     {
         public uint MasterId { get; set; }
         public ushort FamiliarId { get; set; }

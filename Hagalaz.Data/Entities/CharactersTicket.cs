@@ -5,7 +5,7 @@ namespace Hagalaz.Data.Entities
     /// <summary>
     /// Player System
     /// </summary>
-    public partial class CharactersTicket
+    public class CharactersTicket
     {
         public uint Id { get; set; }
         public uint MasterId { get; set; }

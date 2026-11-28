@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsFishingSpotNpcDefinition
+    public class SkillsFishingSpotNpcDefinition
     {
         public uint SpotId { get; set; }
         public ushort NpcId { get; set; }

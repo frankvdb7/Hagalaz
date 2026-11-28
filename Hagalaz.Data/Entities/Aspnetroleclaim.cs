@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class Aspnetroleclaim : IdentityRoleClaim<uint>
+    public class Aspnetroleclaim : IdentityRoleClaim<uint>
     {
         public virtual Aspnetrole Role { get; set; } = null!;
     }

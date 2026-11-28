@@ -9,7 +9,7 @@ namespace Hagalaz.Services.GameWorld.Logic.Shops
     /// <summary>
     /// Class ShopStockContainer
     /// </summary>
-    public partial class ShopStockContainer : IShopStockContainer, IItemContainerCompletionOwner
+    public class ShopStockContainer : IShopStockContainer, IItemContainerCompletionOwner
     {
         /// <summary>
         /// Wether this shop container is a sample container.

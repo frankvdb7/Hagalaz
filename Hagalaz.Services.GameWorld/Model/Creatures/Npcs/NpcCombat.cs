@@ -41,6 +41,16 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Npcs
         /// NPC.
         /// </summary>
         /// <param name="owner"></param>
+        /// <param name="entityService">Resolves entity handles for combat targets.</param>
+        /// <param name="npcService">Provides NPC definitions and data.</param>
+        /// <param name="lootService">Provides loot definitions.</param>
+        /// <param name="lootGenerator">Generates NPC loot drops.</param>
+        /// <param name="groundItemBuilder">Builds dropped ground items.</param>
+        /// <param name="projectilePathFinder">Checks projectile paths to targets.</param>
+        /// <param name="smartPathFinder">Finds movement paths during combat.</param>
+        /// <param name="combatOptions">The combat configuration.</param>
+        /// <param name="hitSplatBuilder">Builds hit splats.</param>
+        /// <param name="combatRules">The rules for creature combat.</param>
         public NpcCombat(
             INpc owner,
             IEntityService entityService,
@@ -209,7 +219,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Npcs
         /// <summary>
         /// Set's ( Attacks ) the specified target ('target')
         /// </summary>
-        /// <param name="target">Creature which should be attacked.</param>
+        /// <param name="targetHandle">The handle of the creature to attack.</param>
         /// <returns>
         /// If creature target was set sucessfully.
         /// </returns>

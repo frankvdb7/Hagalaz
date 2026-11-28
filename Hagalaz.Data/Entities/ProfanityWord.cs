@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class ProfanityWord
+    public class ProfanityWord
     {
         public string Word { get; set; } = null!;
     }

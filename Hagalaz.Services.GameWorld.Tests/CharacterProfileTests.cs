@@ -177,7 +177,7 @@ namespace Hagalaz.Services.GameWorld.Tests
             var profile = new Profile(_jsonOptions);
             profile.Hydrate(new HydratedProfileDto { JsonData = _json });
 
-            ; var result = profile.GetObject<ADto>("a");
+            var result = profile.GetObject<ADto>("a");
             var expected = new ADto { B = 1, C = new CDto { D = 2 } };
             Assert.AreEqual(expected, result);
         }

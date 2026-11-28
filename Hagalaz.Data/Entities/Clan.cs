@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class Clan
+    public class Clan
     {
         public Clan()
         {

@@ -143,12 +143,14 @@ public sealed class MapTerrainPatcherTests
         Assert.Equal(stored.Length, patched.Length);
         Assert.Equal(1, stored.Zip(patched).Count(pair => pair.First != pair.Second));
         for (var plane = 0; plane < 4; plane++)
-        for (var other = 0; other < 4096; other++)
         {
-            Assert.Equal(plane == 0 && other == tile ? 4 : before[plane].Flags[other], after[plane].Flags[other]);
-            Assert.Equal(before[plane].Heights[other], after[plane].Heights[other]);
-            Assert.Equal(before[plane].Underlays[other], after[plane].Underlays[other]);
-            Assert.Equal(before[plane].Overlays[other], after[plane].Overlays[other]);
+            for (var other = 0; other < 4096; other++)
+            {
+                Assert.Equal(plane == 0 && other == tile ? 4 : before[plane].Flags[other], after[plane].Flags[other]);
+                Assert.Equal(before[plane].Heights[other], after[plane].Heights[other]);
+                Assert.Equal(before[plane].Underlays[other], after[plane].Underlays[other]);
+                Assert.Equal(before[plane].Overlays[other], after[plane].Overlays[other]);
+            }
         }
     }
 

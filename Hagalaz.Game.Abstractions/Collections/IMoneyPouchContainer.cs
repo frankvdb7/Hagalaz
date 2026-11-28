@@ -33,7 +33,7 @@ namespace Hagalaz.Game.Abstractions.Collections
         /// already belongs to the same active current-thread transaction, this operation participates in that
         /// caller-owned transaction and does not commit it. When only part of the required storage is enlisted, or
         /// required storage belongs to different transactions, this operation throws
-        /// <see cref="InvalidOperationException"/> before mutation.
+        /// <see cref="System.InvalidOperationException"/> before mutation.
         /// </remarks>
         bool Add(int count);
 
@@ -85,7 +85,7 @@ namespace Hagalaz.Game.Abstractions.Collections
         /// already belongs to the same active current-thread transaction, this operation participates in that
         /// caller-owned transaction and does not commit it. When only part of the required storage is enlisted, or
         /// required storage belongs to different transactions, this operation throws
-        /// <see cref="InvalidOperationException"/> before mutation.
+        /// <see cref="System.InvalidOperationException"/> before mutation.
         /// </remarks>
         bool TryRemoveExact(int count);
     }

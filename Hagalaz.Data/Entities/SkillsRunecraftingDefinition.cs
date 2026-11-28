@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsRunecraftingDefinition
+    public class SkillsRunecraftingDefinition
     {
         public uint AltarId { get; set; }
         public uint RuinId { get; set; }

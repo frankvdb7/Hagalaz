@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsCraftingSpinDefinition
+    public class SkillsCraftingSpinDefinition
     {
         public ushort ResourceId { get; set; }
         public ushort ProductId { get; set; }

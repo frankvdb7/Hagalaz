@@ -40,7 +40,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// <summary>
         /// Contains character scripts.
         /// </summary>
-        private readonly Dictionary<Type, ICharacterScript> _scripts = default!;
+        private readonly Dictionary<Type, ICharacterScript> _scripts;
 
         /// <summary>
         /// Contains character option handlers.

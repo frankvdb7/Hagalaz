@@ -15,6 +15,7 @@ namespace Hagalaz.Game.Abstractions.Services
         /// </summary>
         /// <param name="character">The character cleaning the herb.</param>
         /// <param name="item">The grimy herb item.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
         /// <returns>A task that represents the asynchronous operation.</returns>
         Task TryCleanHerb(
             ICharacter character,

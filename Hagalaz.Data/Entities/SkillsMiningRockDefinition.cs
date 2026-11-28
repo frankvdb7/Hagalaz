@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class SkillsMiningRockDefinition
+    public class SkillsMiningRockDefinition
     {
         public uint RockId { get; set; }
         public uint ExhaustRockId { get; set; }

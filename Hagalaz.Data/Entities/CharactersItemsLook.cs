@@ -1,6 +1,6 @@
 ﻿namespace Hagalaz.Data.Entities
 {
-    public partial class CharactersItemsLook
+    public class CharactersItemsLook
     {
         public uint MasterId { get; set; }
         public ushort ItemId { get; set; }

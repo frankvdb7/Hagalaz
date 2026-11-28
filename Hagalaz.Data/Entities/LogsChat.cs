@@ -2,7 +2,7 @@
 
 namespace Hagalaz.Data.Entities
 {
-    public partial class LogsChat
+    public class LogsChat
     {
         public ulong Id { get; set; }
         public uint MasterId { get; set; }

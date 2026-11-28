@@ -7,7 +7,6 @@ namespace Hagalaz.Services.JagGrab.Network
     /// <summary>
     /// Handles JAGGRAB fileserver connection requests.
     /// </summary>
-    /// <seealso cref="ConnectionAdapterBase" />
     public class ConnectionHandler
     {
         #region Fields
@@ -50,10 +49,6 @@ namespace Hagalaz.Services.JagGrab.Network
         //}
 
 
-        /// <summary>
-        /// A connection is dropped.
-        /// </summary>
-        /// <param name="channel">The client to drop.</param>
         //public void ConnectionClosed(ISocketChannel channel)
         //{
         //    lock (CurrentConnections)

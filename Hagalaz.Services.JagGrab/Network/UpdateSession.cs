@@ -25,9 +25,7 @@ namespace Hagalaz.Services.JagGrab.Network
         /// <summary>
         /// Constructs a new <code>UpdateSession</code> object.
         /// </summary>
-        /// <param name="client">The client being served.</param>
         /// <param name="requestHandler">The request handler.</param>
-        /// <param name="connectionHandler">The connection handler.</param>
         /// <param name="logger">The logger.</param>
         public UpdateSession(RequestHandler requestHandler, ILogger<UpdateSession> logger)
         {
