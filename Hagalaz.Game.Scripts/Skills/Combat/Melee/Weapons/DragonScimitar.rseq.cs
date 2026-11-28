@@ -25,18 +25,7 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Melee.Weapons
         /// <param name="victim">Victim creature.</param>
         public override void PerformSpecialAttack(IItem item, ICharacter attacker, ICreature victim)
         {
-            RenderAttack(item, attacker, true);
-
-            var combat = (ICharacterCombat)attacker.Combat;
-            var damage = combat.GetMeleeDamage(victim, true);
-            var damageMax = combat.GetMeleeMaxHit(victim, false);
-            attacker.Combat.PerformAttack(new AttackParams()
-            {
-                Damage = damage,
-                MaxDamage = damageMax,
-                DamageType = DamageType.FullMelee,
-                Target = victim.Handle
-            });
+            PerformMeleeSpecialAttack(item, attacker, victim);
 
             if (victim is not ICharacter vic)
             {

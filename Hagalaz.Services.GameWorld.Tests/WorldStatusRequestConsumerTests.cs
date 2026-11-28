@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using AutoMapper;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services;
@@ -8,7 +7,6 @@ using Hagalaz.Services.GameWorld.Data;
 using Hagalaz.Services.GameWorld.Network.Consumers;
 using Hagalaz.Services.GameWorld.Services;
 using MassTransit;
-using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 
@@ -104,51 +102,5 @@ public sealed class WorldStatusRequestConsumerTests
         context.CancellationToken.Returns(CancellationToken.None);
         context.RespondAsync(Arg.Any<WorldOnlineMessage>()).Returns(Task.CompletedTask);
         return context;
-    }
-
-    private sealed class TestAsyncEnumerable<T> : EnumerableQuery<T>, IAsyncEnumerable<T>, IQueryable<T>
-    {
-        public TestAsyncEnumerable(IEnumerable<T> enumerable) : base(enumerable) { }
-        public TestAsyncEnumerable(Expression expression) : base(expression) { }
-
-        public IAsyncEnumerator<T> GetAsyncEnumerator(CancellationToken cancellationToken = default) =>
-            new TestAsyncEnumerator<T>(((IEnumerable<T>)this).GetEnumerator());
-
-        IQueryProvider IQueryable.Provider => new TestAsyncQueryProvider<T>(this);
-    }
-
-    private sealed class TestAsyncEnumerator<T>(IEnumerator<T> inner) : IAsyncEnumerator<T>
-    {
-        public T Current => inner.Current;
-        public ValueTask<bool> MoveNextAsync() => new(inner.MoveNext());
-        public ValueTask DisposeAsync()
-        {
-            inner.Dispose();
-            return ValueTask.CompletedTask;
-        }
-    }
-
-    private sealed class TestAsyncQueryProvider<TEntity>(IQueryProvider inner) : IAsyncQueryProvider
-    {
-        public IQueryable CreateQuery(Expression expression)
-        {
-            var elementType = expression.Type.GetGenericArguments()[0];
-            var queryType = typeof(TestAsyncEnumerable<>).MakeGenericType(elementType);
-            return (IQueryable)Activator.CreateInstance(queryType, expression)!;
-        }
-
-        public IQueryable<TElement> CreateQuery<TElement>(Expression expression) => new TestAsyncEnumerable<TElement>(expression);
-        public object? Execute(Expression expression) => inner.Execute(expression);
-        public TResult Execute<TResult>(Expression expression) => inner.Execute<TResult>(expression);
-
-        public TResult ExecuteAsync<TResult>(Expression expression, CancellationToken cancellationToken = default)
-        {
-            var resultType = typeof(TResult).GetGenericArguments()[0];
-            var executionResult = inner.Execute(expression);
-            return (TResult)typeof(Task)
-                .GetMethod(nameof(Task.FromResult))!
-                .MakeGenericMethod(resultType)
-                .Invoke(null, [executionResult])!;
-        }
     }
 }

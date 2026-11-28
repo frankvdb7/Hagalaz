@@ -1,5 +1,4 @@
 using Hagalaz.Game.Abstractions.Model;
-using Hagalaz.Game.Abstractions.Model.Combat;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Items;
@@ -22,20 +21,7 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Melee.Weapons
         /// <param name="victim">Victim creature.</param>
         public override void PerformSpecialAttack(IItem item, ICharacter attacker, ICreature victim)
         {
-            RenderAttack(item, attacker, true);
-
-            var combat = (ICharacterCombat)attacker.Combat;
-
-            var damage = combat.GetMeleeDamage(victim, true);
-            var maxDamage = combat.GetMeleeMaxHit(victim, false);
-
-            attacker.Combat.PerformAttack(new AttackParams()
-            {
-                Damage = damage,
-                DamageType = DamageType.FullMelee,
-                MaxDamage = maxDamage,
-                Target = victim.Handle
-            });
+            PerformMeleeSpecialAttack(item, attacker, victim);
         }
 
         /// <summary>

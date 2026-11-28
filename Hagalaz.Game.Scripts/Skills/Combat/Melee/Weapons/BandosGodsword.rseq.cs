@@ -22,19 +22,7 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Melee.Weapons
         /// <param name="victim">Victim creature.</param>
         public override void PerformSpecialAttack(IItem item, ICharacter attacker, ICreature victim)
         {
-            RenderAttack(item, attacker, true);
-            var combat = (ICharacterCombat)attacker.Combat;
-
-            var damage = combat.GetMeleeDamage(victim, true);
-            var maxDamage = combat.GetMeleeMaxHit(victim, false);
-
-            var handle = attacker.Combat.PerformAttack(new AttackParams()
-            {
-                Damage = damage,
-                MaxDamage = maxDamage,
-                DamageType = DamageType.FullMelee,
-                Target = victim.Handle
-            });
+            var (handle, _) = PerformMeleeSpecialAttack(item, attacker, victim);
 
             if (victim is ICharacter vic)
             {

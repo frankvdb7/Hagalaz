@@ -5,6 +5,7 @@ using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Model.Items;
+using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Common.Events.Character;
 using Hagalaz.Game.Common.Tasks;
 using Hagalaz.Game.Resources;
@@ -20,6 +21,18 @@ namespace Hagalaz.Game.Scripts.Model.GameObjects
         /// Contains owner object.
         /// </summary>
         protected IGameObject Owner { get; private set; } = default!;
+
+        private protected void ClimbTo(ICharacter clicker, ILocation destination, int animationId)
+        {
+            clicker.Interrupt(this);
+            clicker.Movement.Lock(true);
+            clicker.QueueAnimation(Animation.Create(animationId));
+            clicker.QueueTask(new RsTask(() =>
+            {
+                clicker.Movement.Teleport(Teleport.Create(destination));
+                clicker.Movement.Unlock(false);
+            }, 2));
+        }
 
         /// <summary>
         /// Get's called when owner is found.
