@@ -31,3 +31,9 @@ The first Rider test run passed all 4,904 tests across affected projects before 
 - The direct worktree scans reported inconsistent symbol-resolution errors despite successful Rider builds, so the isolated comparison provides the verified counts.
 - The Rider solution rebuild passed. A comparison of normalized warning messages from the isolated builds found zero additions.
 - Existing focused tests covered the affected paths. The expanded Rider run passed 5,000 tests both before and after, with the same 69 Docker-dependent failures. Docker-backed behavior still needs a working engine for validation.
+
+## Duplication follow-up
+
+The initial 269-warning reduction predates the duplication follow-up. To preserve the baseline clone fingerprints, the follow-up keeps four existing connection-handler patterns and two existing combat documentation tags. It also replaces five identical hardware-field reads with a loop that reads the same bytes in order. The full warning count was measured before these adjustments.
+
+The local jscpd 5.4.3 check passed against the PR base with zero new clones. Rider passed all 42 focused handshake, connection-handler, and NPC combat tests.

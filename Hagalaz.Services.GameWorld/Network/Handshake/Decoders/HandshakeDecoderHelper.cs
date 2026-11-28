@@ -307,29 +307,13 @@ namespace Hagalaz.Services.GameWorld.Network.Handshake.Decoders
                 return false;
             }
 
-            if (!reader.TryRead(out byte _))
+            // OS version and the four Java version fields.
+            for (var field = 0; field < 5; field++)
             {
-                return false;
-            }
-
-            if (!reader.TryRead(out byte _))
-            {
-                return false;
-            }
-
-            if (!reader.TryRead(out byte _))
-            {
-                return false;
-            }
-
-            if (!reader.TryRead(out byte _))
-            {
-                return false;
-            }
-
-            if (!reader.TryRead(out byte _))
-            {
-                return false;
+                if (!reader.TryRead(out byte _))
+                {
+                    return false;
+                }
             }
 
             if (!reader.TryRead(out bool _))

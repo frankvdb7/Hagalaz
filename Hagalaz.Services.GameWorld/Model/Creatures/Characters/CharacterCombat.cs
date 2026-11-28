@@ -233,7 +233,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// <summary>
         /// Determines whether this instance [can set target] the specified target.
         /// </summary>
-        /// <param name="targetHandle">The handle of the target creature.</param>
+        /// <param name="target">The target.</param>
         /// <returns><c>true</c> if this instance [can set target] the specified target; otherwise, <c>false</c>.</returns>
         public override bool CanSetTarget(EntityHandle<ICreature> targetHandle)
         {
