@@ -84,7 +84,8 @@ public class RealCacheCodecRoundTripTests
             foreach (var (member, bytes) in Members(cache, 0, set))
             {
                 var id = set << 16 | member;
-                using var encoded = codec.Encode(codec.Decode(id, new MemoryStream(bytes)));
+                using var input = new MemoryStream(bytes);
+                using var encoded = codec.Encode(codec.Decode(id, input));
                 if (!encoded.ToArray().AsSpan().SequenceEqual(bytes)) mismatches.Add(id);
             }
         }

@@ -292,10 +292,16 @@ public static class ItemIconRenderer
             for (var x = 0; x < width; x++, index++)
             {
                 var value = pixels[index];
-                if (value == 0 && ((x > 0 && pixels[index - 1] != 0) || (y > 0 && pixels[index - width] != 0)
-                                   || (x < width - 1 && pixels[index + 1] != 0) || (y < height - 1 && pixels[index + width] != 0)))
-                    value = color;
-                result[index] = value;
+                if (value != 0)
+                {
+                    result[index] = value;
+                    continue;
+                }
+
+                var hasPreviousNeighbor = (x > 0 && pixels[index - 1] != 0) || (y > 0 && pixels[index - width] != 0);
+                var touchesOutline = hasPreviousNeighbor || (x < width - 1 && pixels[index + 1] != 0)
+                    || (y < height - 1 && pixels[index + width] != 0);
+                result[index] = touchesOutline ? color : 0;
             }
         }
         return result;

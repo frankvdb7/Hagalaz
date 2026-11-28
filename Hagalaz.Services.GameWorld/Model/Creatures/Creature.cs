@@ -33,7 +33,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures
         private readonly Queue<IGraphic> _queuedGraphics = new();
         private readonly CreatureStateCollection _stateCollection;
         private Dictionary<Type, List<EventHappened>> _registeredEventHandlers = new();
-        private readonly IServiceScope _serviceScope;
+        private readonly IServiceScope _serviceScope = default!;
         private IMapRegion? _region;
         /// <summary>
         ///     Gets or sets The unique client slot id given at creature entry.

@@ -190,17 +190,15 @@ namespace Hagalaz.Cache
 
                 var (container, archive) = ReadArchiveData(indexId, fileId, tableEntry);
                 using (container)
+                using (archive)
                 {
-                    using (archive)
-                    {
-                        var entries = archive.Entries ?? throw new InvalidDataException("Archive entries are not available.");
-                        entries[childEntry.Index].Dispose();
-                        entries[childEntry.Index] = new MemoryStream(replacement.ToArray());
+                    var entries = archive.Entries ?? throw new InvalidDataException("Archive entries are not available.");
+                    entries[childEntry.Index].Dispose();
+                    entries[childEntry.Index] = new MemoryStream(replacement.ToArray());
 
-                        using var archiveData = _archiveEncoder.Encode(archive);
-                        using var updatedContainer = new Container(container.CompressionType, archiveData, container.Version);
-                        WriteAndInvalidateUnderLock(indexId, fileId, updatedContainer);
-                    }
+                    using var archiveData = _archiveEncoder.Encode(archive);
+                    using var updatedContainer = new Container(container.CompressionType, archiveData, container.Version);
+                    WriteAndInvalidateUnderLock(indexId, fileId, updatedContainer);
                 }
             }
             finally

@@ -58,7 +58,7 @@ namespace Hagalaz.Game.Scripts.Npcs.Bosses
         /// <summary>
         ///     The path finder
         /// </summary>
-        private IPathFinder _pathFinder;
+        private readonly IPathFinder _pathFinder;
 
         private readonly IProjectileBuilder _projectileBuilder;
         private readonly IMapRegionService _mapRegionService;
