@@ -2,9 +2,9 @@ namespace Hagalaz.Data.Entities;
 
 public class SkillsSmithingOreRequirement
 {
-    public ushort BarId { get; set; }
-    public byte Position { get; set; }
-    public ushort OreId { get; set; }
-    public ushort OreCount { get; set; }
-    public SkillsSmithingBarDefinition Bar { get; set; } = null!;
+    public virtual ushort BarId { get; set; }
+    public virtual byte Position { get; set; }
+    public virtual ushort OreId { get; set; }
+    public virtual ushort OreCount { get; set; }
+    public virtual SkillsSmithingBarDefinition Bar { get; set; } = null!;
 }
