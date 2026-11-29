@@ -1,4 +1,5 @@
 using Hagalaz.Game.Abstractions.Builders.Item;
+using Hagalaz.Game.Abstractions.Logic.Random;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Events;
@@ -16,13 +17,15 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
     public class SmeltTask : RsTickTask
     {
         private readonly IItemBuilder _itemBuilder;
+        private readonly IRandomProvider _randomProvider;
 
-        public SmeltTask(ICharacterContextAccessor characterContextAccessor, IItemBuilder itemBuilder, IItemService itemService)
+        public SmeltTask(ICharacterContextAccessor characterContextAccessor, IItemBuilder itemBuilder, IItemService itemService, IRandomProvider randomProvider)
         {
             _itemBuilder = itemBuilder;
             Performer = characterContextAccessor.Context.Character;
             TickActionMethod = PerformTickImpl;
             _itemService = itemService;
+            _randomProvider = randomProvider;
             _interruptEvent = Performer.RegisterEventHandler<CreatureInterruptedEvent>(_ =>
             {
                 Cancel();
@@ -146,7 +149,7 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
             // iron ore
             if (Definition.BarId == 2351)
             {
-                return IsIronSmeltSuccessful(Performer.Statistics.GetSkillLevel(StatisticsConstants.Smithing), RandomStatic.Generator.Next(100));
+                return IsIronSmeltSuccessful(Performer.Statistics.GetSkillLevel(StatisticsConstants.Smithing), _randomProvider.Next(100));
             }
 
             return true;

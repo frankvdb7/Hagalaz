@@ -15,6 +15,7 @@ namespace Hagalaz.Data.Migrations
                 columns: table => new
                 {
                     bar_id = table.Column<ushort>(type: "smallint(6) unsigned", nullable: false),
+                    display_order = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
                     required_smithing_level = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
                     smelting_experience = table.Column<decimal>(type: "decimal(11,2)", precision: 11, scale: 2, nullable: false),
                     forging_experience = table.Column<decimal>(type: "decimal(11,2)", precision: 11, scale: 2, nullable: false)

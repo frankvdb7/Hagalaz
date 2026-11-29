@@ -37,7 +37,7 @@ public sealed class SmithingService : ISmithingService, IStartupService
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
-        var readModel = definitions.Select(bar => new SmithingDto
+        var readModel = definitions.OrderBy(bar => bar.DisplayOrder).ThenBy(bar => bar.BarId).Select(bar => new SmithingDto
         {
             BarId = bar.BarId,
             RequiredSmithingLevel = bar.RequiredSmithingLevel,

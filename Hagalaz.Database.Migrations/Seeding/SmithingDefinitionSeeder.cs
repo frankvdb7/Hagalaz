@@ -75,11 +75,18 @@ public sealed class SmithingDefinitionSeeder : IGameWorldSeeder
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
         var existingBarIds = await _context.SkillsSmithingBarDefinitions.Select(bar => bar.BarId).ToHashSetAsync(cancellationToken);
-        foreach (var bar in _bars.Where(bar => !existingBarIds.Contains(bar.Id)))
+        for (var displayOrder = 0; displayOrder < _bars.Length; displayOrder++)
         {
+            var bar = _bars[displayOrder];
+            if (existingBarIds.Contains(bar.Id))
+            {
+                continue;
+            }
+
             _context.SkillsSmithingBarDefinitions.Add(new SkillsSmithingBarDefinition
             {
                 BarId = bar.Id,
+                DisplayOrder = (byte)displayOrder,
                 RequiredSmithingLevel = bar.RequiredLevel,
                 SmeltingExperience = bar.SmeltingExperience,
                 ForgingExperience = bar.ForgingExperience,

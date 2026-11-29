@@ -70,7 +70,7 @@ public static class Smithing
     public static void Smelt(ICharacter character)
     {
         var smithingService = character.ServiceProvider.GetRequiredService<ISmithingService>();
-        var products = new HashSet<int>();
+        var products = new List<int>();
         foreach (var definition in smithingService.FindAll())
         {
             var hasResources = false;

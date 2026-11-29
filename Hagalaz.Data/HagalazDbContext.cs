@@ -2814,6 +2814,7 @@ namespace Hagalaz.Data
                 entity.ForMySQLHasCharset("utf8").ForMySQLHasCollation("utf8_general_ci");
 
                 entity.Property(e => e.BarId).HasColumnType("smallint(6) unsigned").ValueGeneratedNever().HasColumnName("bar_id");
+                entity.Property(e => e.DisplayOrder).HasColumnType("tinyint(3) unsigned").HasColumnName("display_order");
                 entity.Property(e => e.RequiredSmithingLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_smithing_level");
                 entity.Property(e => e.SmeltingExperience).HasPrecision(11, 2).HasColumnName("smelting_experience");
                 entity.Property(e => e.ForgingExperience).HasPrecision(11, 2).HasColumnName("forging_experience");

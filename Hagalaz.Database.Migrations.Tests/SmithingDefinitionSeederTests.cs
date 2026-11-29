@@ -35,9 +35,13 @@ public sealed class SmithingDefinitionSeederTests
         await SeedAsync();
 
         await using var context = CreateContext();
-        Assert.HasCount(13, await context.SkillsSmithingBarDefinitions.AsNoTracking().ToListAsync());
+        var bars = await context.SkillsSmithingBarDefinitions.AsNoTracking().OrderBy(bar => bar.DisplayOrder).ToListAsync();
+        Assert.HasCount(13, bars);
         Assert.HasCount(18, await context.SkillsSmithingOreRequirements.AsNoTracking().ToListAsync());
         Assert.HasCount(116, await context.SkillsSmithingForgingOptions.AsNoTracking().ToListAsync());
+        CollectionAssert.AreEqual(
+            new ushort[] { 2349, 9467, 2351, 2355, 2353, 2357, 2359, 2361, 2363, 21783, 21784, 21785, 21786 },
+            bars.Select(bar => bar.BarId).ToArray());
     }
 
     [TestMethod]

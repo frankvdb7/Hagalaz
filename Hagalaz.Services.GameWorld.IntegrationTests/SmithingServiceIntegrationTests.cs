@@ -30,6 +30,7 @@ public sealed class SmithingServiceIntegrationTests
         context.SkillsSmithingBarDefinitions.Add(new SkillsSmithingBarDefinition
         {
             BarId = 60001,
+            DisplayOrder = 2,
             RequiredSmithingLevel = 30,
             SmeltingExperience = 17.5m,
             ForgingExperience = 37m,
@@ -43,6 +44,16 @@ public sealed class SmithingServiceIntegrationTests
                 new SkillsSmithingForgingOption { BarId = 60001, Position = 1, ProductId = null, ProductCount = 0 },
                 new SkillsSmithingForgingOption { BarId = 60001, Position = 0, ProductId = 1207, ProductCount = 1, RequiredSmithingLevel = 30, RequiredBarCount = 1 }
             ]
+        });
+        context.SkillsSmithingBarDefinitions.Add(new SkillsSmithingBarDefinition
+        {
+            BarId = 60002,
+            DisplayOrder = 1,
+            RequiredSmithingLevel = 1,
+            SmeltingExperience = 8m,
+            ForgingExperience = 17m,
+            OreRequirements = [new SkillsSmithingOreRequirement { BarId = 60002, Position = 0, OreId = 668, OreCount = 1 }],
+            ForgingOptions = []
         });
         await context.SaveChangesAsync();
     }
@@ -96,8 +107,11 @@ public sealed class SmithingServiceIntegrationTests
         Assert.AreEqual(1, definition.ForgingOptions[1].Position);
         Assert.AreEqual(0, definition.ForgingOptions[1].Product.Id);
         Assert.AreEqual(0, definition.ForgingOptions[1].Product.Count);
-        Assert.IsNull(service.FindByBarId(60002));
-        Assert.AreSame(definition, service.FindAll().Single());
+        Assert.AreEqual(2, service.FindAll().Count);
+        Assert.AreEqual(60002, service.FindAll()[0].BarId);
+        Assert.AreEqual(60001, service.FindAll()[1].BarId);
+        Assert.IsNull(service.FindByBarId(60003));
+        Assert.AreSame(definition, service.FindAll()[1]);
     }
 
     private static ServiceProvider CreateServiceProvider()

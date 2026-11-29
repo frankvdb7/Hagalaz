@@ -4789,6 +4789,10 @@ namespace Hagalaz.Data.Migrations
                         .HasColumnType("smallint(6) unsigned")
                         .HasColumnName("bar_id");
 
+                    b.Property<byte>("DisplayOrder")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("display_order");
+
                     b.Property<decimal>("ForgingExperience")
                         .HasPrecision(11, 2)
                         .HasColumnType("decimal(11,2)")
