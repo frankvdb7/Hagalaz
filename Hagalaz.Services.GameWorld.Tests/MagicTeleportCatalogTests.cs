@@ -102,6 +102,31 @@ public sealed class MagicTeleportCatalogTests
     }
 
     [TestMethod]
+    public void CreateReadModel_RejectsReservedLunarButton()
+    {
+        var definitions = MagicTeleportDefinitionSeeder.CreateDefinitions();
+        definitions.Single(definition => definition.SpellBook == SkillsMagicTeleportBook.StandartBook && definition.ButtonId == 37).SpellBook = SkillsMagicTeleportBook.LunarBook;
+
+        var exception = Assert.Throws<InvalidOperationException>(() => MagicTeleportCatalog.CreateReadModel(definitions));
+
+        StringAssert.Contains(exception.Message, "LunarBook");
+        StringAssert.Contains(exception.Message, "37");
+        StringAssert.Contains(exception.Message, "Vengeance");
+    }
+
+    [TestMethod]
+    public void CreateReadModel_RejectsBooksNotDispatchedBySpellBookTab()
+    {
+        var definitions = MagicTeleportDefinitionSeeder.CreateDefinitions();
+        definitions.Single(definition => definition.SpellBook == SkillsMagicTeleportBook.StandartBook && definition.ButtonId == 37).SpellBook = SkillsMagicTeleportBook.DungeoneeringBook;
+
+        var exception = Assert.Throws<InvalidOperationException>(() => MagicTeleportCatalog.CreateReadModel(definitions));
+
+        StringAssert.Contains(exception.Message, "DungeoneeringBook");
+        StringAssert.Contains(exception.Message, "unsupported spellbook");
+    }
+
+    [TestMethod]
     [DataRow(SkillsMagicTeleportBook.StandartBook, (short)37, (ushort)0, (ushort)2840, (byte)0, (ushort)5, (byte)10, 19.0, "563,555,556", "1,1,1")]
     [DataRow(SkillsMagicTeleportBook.StandartBook, (short)37, (ushort)2413, (ushort)2840, (byte)4, (ushort)5, (byte)10, 19.0, "563,555,556", "1,1,1")]
     [DataRow(SkillsMagicTeleportBook.StandartBook, (short)37, (ushort)2413, (ushort)2840, (byte)0, (ushort)5, (byte)100, 19.0, "563,555,556", "1,1,1")]

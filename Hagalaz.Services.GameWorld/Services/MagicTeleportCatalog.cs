@@ -43,9 +43,9 @@ public sealed class MagicTeleportCatalog(IServiceProvider serviceProvider) : ITe
 
     private static TeleportSpellDto MapAndValidate(SkillsMagicTeleportDefinition entity)
     {
-        if (!Enum.IsDefined(entity.SpellBook))
+        if (entity.SpellBook is not (SkillsMagicTeleportBook.StandartBook or SkillsMagicTeleportBook.AncientBook or SkillsMagicTeleportBook.LunarBook))
         {
-            throw new InvalidOperationException($"Invalid teleport spellbook '{entity.SpellBook}' for button '{entity.ButtonId}'.");
+            throw Invalid(entity, (MagicBook)entity.SpellBook, "unsupported spellbook");
         }
 
         var spellBook = (MagicBook)entity.SpellBook;
@@ -53,6 +53,11 @@ public sealed class MagicTeleportCatalog(IServiceProvider serviceProvider) : ITe
         if (entity.ButtonId <= 0)
         {
             throw Invalid(entity, spellBook, "button identity");
+        }
+
+        if (spellBook == MagicBook.LunarBook && entity.ButtonId == 37)
+        {
+            throw Invalid(entity, spellBook, "button 37 is reserved for Vengeance");
         }
 
         if (entity.CoordX is 0 or > 16383 || entity.CoordY is 0 or > 16383 || entity.CoordZ > 3)

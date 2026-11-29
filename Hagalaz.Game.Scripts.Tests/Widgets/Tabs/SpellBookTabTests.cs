@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Hagalaz.Game.Abstractions.Model.Widgets;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Builders.Item;
@@ -5,6 +6,9 @@ using Hagalaz.Game.Abstractions.Builders.Projectile;
 using Hagalaz.Game.Abstractions.Mediator;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model;
+using Hagalaz.Game.Abstractions.Model.Events;
+using Hagalaz.Game.Abstractions.Model.Maps;
+using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Abstractions.Providers;
 using Hagalaz.Game.Abstractions.Services;
@@ -12,6 +16,7 @@ using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Scripts.Skills.Combat.Magic;
 using Hagalaz.Game.Scripts.Skills.Magic.TeleportSpells;
 using Hagalaz.Game.Scripts.Widgets.Tabs;
+using Hagalaz.Game.Common;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 
@@ -113,6 +118,89 @@ public sealed class SpellBookTabTests
         Assert.AreEqual(1, teleports.Normal.Count);
         Assert.AreEqual(1, teleports.Ancient.Count);
         Assert.AreEqual(1, teleports.Lunar.Count);
+    }
+
+    [TestMethod]
+    [DataRow(MagicBook.StandardBook)]
+    [DataRow(MagicBook.AncientBook)]
+    [DataRow(MagicBook.LunarBook)]
+    public void OnOpen_TeleportClickExecutesConfiguredCastAndCompletion(MagicBook book)
+    {
+        var (x, y, level, experience, runes, counts) = book switch
+        {
+            MagicBook.StandardBook => (3213, 3428, 25, 35d, new[] { RuneType.Law, RuneType.Fire, RuneType.Air }, new[] { 1, 1, 3 }),
+            MagicBook.AncientBook => (3097, 9869, 54, 64d, new[] { RuneType.Law, RuneType.Fire, RuneType.Air }, new[] { 2, 1, 1 }),
+            MagicBook.LunarBook => (2613, 3381, 85, 89d, new[] { RuneType.Astral, RuneType.Law, RuneType.Water }, new[] { 3, 3, 8 }),
+            _ => throw new ArgumentOutOfRangeException(nameof(book), book, null)
+        };
+        var definition = new TeleportSpellDto
+        {
+            ButtonId = 40,
+            SpellBook = book,
+            CoordX = (ushort)x,
+            CoordY = (ushort)y,
+            CoordZ = 0,
+            Distance = 0,
+            RequiredLevel = (byte)level,
+            Experience = experience,
+            RequiredRunes = runes.ToImmutableArray(),
+            RequiredRuneCounts = counts.ToImmutableArray()
+        };
+        var fixture = OpenSpellBook(book, [definition]);
+        var areaScript = Substitute.For<IAreaScript>();
+        areaScript.CanDoStandardTeleport(fixture.Character).Returns(true);
+        var area = Substitute.For<IArea>();
+        area.Script.Returns(areaScript);
+        fixture.Character.Area.Returns(area);
+        fixture.Character.EventManager.SendEvent(Arg.Any<IEvent>()).Returns(true);
+        var mapRegionService = Substitute.For<IMapRegionService>();
+        using var characterServices = new ServiceCollection().AddSingleton(mapRegionService).BuildServiceProvider();
+        fixture.Character.ServiceProvider.Returns(characterServices);
+
+        fixture.Character.Magic.CheckMagicLevel(level).Returns(false);
+        Assert.IsTrue(fixture.ClickHandlers[40](40, ComponentClickType.LeftClick, 0, 0));
+        Assert.AreEqual(0, fixture.QueuedTasks.Count);
+        fixture.Character.Magic.DidNotReceive().RemoveRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>());
+
+        fixture.Character.Magic.CheckMagicLevel(level).Returns(true);
+        fixture.Character.Magic.CheckRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>()).Returns(false);
+        Assert.IsTrue(fixture.ClickHandlers[40](40, ComponentClickType.LeftClick, 0, 0));
+        Assert.AreEqual(0, fixture.QueuedTasks.Count);
+        fixture.Character.Magic.DidNotReceive().RemoveRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>());
+
+        fixture.Character.Magic.CheckRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>()).Returns(true);
+        Assert.IsTrue(fixture.ClickHandlers[40](40, ComponentClickType.LeftClick, 0, 0));
+        Assert.AreEqual(2, fixture.QueuedTasks.Count);
+        fixture.Character.Magic.Received(1).RemoveRunes(
+            Arg.Is<RuneType[]>(actualRunes => actualRunes.SequenceEqual(runes)),
+            Arg.Is<int[]>(actualCounts => actualCounts.SequenceEqual(counts)));
+
+        for (var tick = 0; tick < 3; tick++)
+        {
+            foreach (var task in fixture.QueuedTasks)
+            {
+                task.Tick();
+            }
+        }
+
+        fixture.Character.Movement.DidNotReceive().Teleport(Arg.Any<ITeleport>());
+        fixture.Character.Statistics.DidNotReceive().AddExperience(StatisticsConstants.Magic, experience);
+
+        foreach (var task in fixture.QueuedTasks)
+        {
+            task.Tick();
+        }
+
+        fixture.Character.Movement.Received(1).Teleport(Arg.Is<ITeleport>(teleport =>
+            teleport.Location.X == x && teleport.Location.Y == y && teleport.Location.Z == 0));
+        fixture.Character.Statistics.DidNotReceive().AddExperience(StatisticsConstants.Magic, experience);
+
+        foreach (var task in fixture.QueuedTasks)
+        {
+            task.Tick();
+        }
+
+        fixture.Character.Statistics.Received(1).AddExperience(StatisticsConstants.Magic, experience);
     }
 
     [TestMethod]
@@ -261,15 +349,20 @@ public sealed class SpellBookTabTests
     }
 
     private sealed record OpenedSpellBook(
-        ICharacter Character, Dictionary<int, OnComponentClick> ClickHandlers, Dictionary<int, OnComponentUsedOnCreature> UseOnCreatureHandlers);
+        ICharacter Character,
+        Dictionary<int, OnComponentClick> ClickHandlers,
+        Dictionary<int, OnComponentUsedOnCreature> UseOnCreatureHandlers,
+        List<ITaskItem> QueuedTasks);
 
     /// <summary>
     ///     Opens the real tab for a character on the given book with Ancient rows 20-39 and standard rows that collide on some of those buttons.
     ///     Each row carries a distinct level so the test can tell which row a handler selected.
     /// </summary>
-    private static OpenedSpellBook OpenSpellBook(MagicBook book)
+    private static OpenedSpellBook OpenSpellBook(MagicBook book, IReadOnlyList<TeleportSpellDto>? teleportDefinitions = null)
     {
         var character = Substitute.For<ICharacter>();
+        var queuedTasks = new List<ITaskItem>();
+        character.When(caster => caster.QueueTask(Arg.Any<ITaskItem>())).Do(call => queuedTasks.Add(call.Arg<ITaskItem>()));
         character.Profile.GetValue(Arg.Any<string>(), Arg.Any<MagicBook>()).Returns(book);
         character.Magic.CheckMagicLevel(Arg.Any<int>()).Returns(true);
         character.Magic.CheckRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>()).Returns(true);
@@ -290,11 +383,11 @@ public sealed class SpellBookTabTests
         widget.When(w => w.AttachUseOnCreatureHandler(Arg.Any<int>(), Arg.Any<OnComponentUsedOnCreature>()))
             .Do(call => useOnCreatureHandlers[call.ArgAt<int>(0)] = call.ArgAt<OnComponentUsedOnCreature>(1));
 
-        using var provider = CreateProvider(accessor, catalog);
+        using var provider = CreateProvider(accessor, catalog, teleportDefinitions);
         var tab = provider.GetRequiredService<SpellBookTab>();
         tab.Initialize(widget);
         tab.OnOpen();
-        return new OpenedSpellBook(character, clickHandlers, useOnCreatureHandlers);
+        return new OpenedSpellBook(character, clickHandlers, useOnCreatureHandlers, queuedTasks);
     }
 
     private static CombatSpellDto CreateDefinition(int buttonId, MagicBook book, int level) => new()
@@ -309,7 +402,10 @@ public sealed class SpellBookTabTests
     private static CombatSpellDto[] CreateDefinitions() =>
         Enumerable.Range(20, 20).Select(buttonId => new CombatSpellDto { ButtonId = buttonId, SpellBook = MagicBook.AncientBook, RequiredLevel = buttonId }).ToArray();
 
-    private static ServiceProvider CreateProvider(ICharacterContextAccessor? accessor = null, ICombatSpellCatalog? catalog = null)
+    private static ServiceProvider CreateProvider(
+        ICharacterContextAccessor? accessor = null,
+        ICombatSpellCatalog? catalog = null,
+        IReadOnlyList<TeleportSpellDto>? teleportDefinitions = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton(_ => accessor ?? Substitute.For<ICharacterContextAccessor>());
@@ -319,7 +415,7 @@ public sealed class SpellBookTabTests
         services.AddSingleton<ITeleportSpellCatalog>(_ =>
         {
             var teleportCatalog = Substitute.For<ITeleportSpellCatalog>();
-            teleportCatalog.Teleports.Returns(Array.Empty<TeleportSpellDto>());
+            teleportCatalog.Teleports.Returns(teleportDefinitions ?? Array.Empty<TeleportSpellDto>());
             return teleportCatalog;
         });
         services.AddSingleton(_ => Substitute.For<IItemBuilder>());

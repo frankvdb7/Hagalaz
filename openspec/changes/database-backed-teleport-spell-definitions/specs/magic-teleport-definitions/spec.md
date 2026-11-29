@@ -28,6 +28,14 @@ The system SHALL expose the valid teleport definitions present in the database a
 - **WHEN** a spellbook/button definition is not present in the database
 - **THEN** that teleport is not exposed, and the catalog does not fail because other definitions remain configured
 
+#### Scenario: A persisted definition conflicts with a book-owned spell
+- **WHEN** the database configures Lunar teleport button 37, which is owned by Vengeance
+- **THEN** catalog loading fails with that spellbook and button identity instead of allowing the teleport handler to shadow Vengeance
+
+#### Scenario: A persisted definition uses an undispatched spellbook
+- **WHEN** the database contains a Dungeoneering teleport row
+- **THEN** catalog loading fails and reports the unsupported spellbook rather than silently dropping the definition
+
 ### Requirement: Teleport execution preserves existing gameplay behavior
 The system SHALL retain existing ordinary teleport requirement checks, rune consumption, destination selection, restrictions, interruption handling, movement, animation, and XP behavior, and SHALL keep special and home teleports outside the ordinary spellbook definitions.
 
