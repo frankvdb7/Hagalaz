@@ -6,6 +6,9 @@ describe("LauncherService", () => {
     let service: LauncherService;
 
     beforeEach(() => {
+        TestBed.configureTestingModule({
+            providers: [LauncherService],
+        });
         service = TestBed.inject(LauncherService);
     });
 
