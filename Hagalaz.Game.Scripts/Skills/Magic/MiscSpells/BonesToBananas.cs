@@ -28,26 +28,13 @@ namespace Hagalaz.Game.Scripts.Skills.Magic.MiscSpells
         /// <returns></returns>
         public bool Cast()
         {
-            if (!CheckRequirements(_caster))
+            if (!BonesConversion.CheckRequirements(_caster, _definition))
             {
                 return false;
             }
 
-            RemoveRequirements(_caster);
+            BonesConversion.RemoveRequirements(_caster, _definition);
             return BonesConversion.TryConvert(_caster, _itemBuilder, 1963, _definition.BaseExperience);
         }
-
-        /// <summary>
-        ///     Checks the requirements.
-        /// </summary>
-        /// <param name="caster">The caster.</param>
-        /// <returns></returns>
-        private bool CheckRequirements(ICharacter caster) => caster.Magic.CheckMagicLevel(_definition.RequiredLevel) && caster.Magic.CheckRunes(_definition.RequiredRunes, _definition.RequiredRuneCounts);
-
-        /// <summary>
-        ///     Removes the requirements.
-        /// </summary>
-        /// <param name="caster">The caster.</param>
-        private void RemoveRequirements(ICharacter caster) => caster.Magic.RemoveRunes(_definition.RequiredRunes, _definition.RequiredRuneCounts);
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Frozen;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -85,8 +86,8 @@ public sealed class MagicMiscSpellCatalog(IServiceProvider serviceProvider) : IM
             Id = id,
             RequiredLevel = entity.RequiredLevel,
             BaseExperience = (double)entity.BaseExperience,
-            RequiredRunes = runeIds.Select(runeId => (RuneType)runeId).ToArray(),
-            RequiredRuneCounts = runeCounts
+            RequiredRunes = runeIds.Select(runeId => (RuneType)runeId).ToImmutableArray(),
+            RequiredRuneCounts = runeCounts.ToImmutableArray()
         };
     }
 

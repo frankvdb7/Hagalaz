@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Hagalaz.Game.Abstractions.Builders.Item;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -22,8 +23,11 @@ internal static class AlchemyOperations
         double experience)
     {
         if (caster.HasState<AlchingState>()) return false;
-        if (!caster.Magic.CheckMagicLevel(definition.RequiredLevel) ||
-            !caster.Magic.CheckRunes(definition.RequiredRunes, definition.RequiredRuneCounts)) return false;
+        if (!caster.Magic.CheckMagicLevel(definition.RequiredLevel)) return false;
+
+        var requiredRunes = definition.RequiredRunes.ToArray();
+        var requiredRuneCounts = definition.RequiredRuneCounts.ToArray();
+        if (!caster.Magic.CheckRunes(requiredRunes, requiredRuneCounts)) return false;
 
         var slot = caster.Inventory.Items.GetInstanceSlot(item);
         if (slot == -1) return false;
@@ -31,7 +35,7 @@ internal static class AlchemyOperations
         // Runes, the source item and the coin payout commit together or not at all.
         using (var transaction = ItemContainerTransaction.Begin(caster.MoneyPouch))
         {
-            caster.Magic.RemoveRunes(definition.RequiredRunes, definition.RequiredRuneCounts);
+            caster.Magic.RemoveRunes(requiredRunes, requiredRuneCounts);
             if (caster.Inventory.Items[slot] is not { } remaining || remaining.Id != item.Id ||
                 !caster.Inventory.TryRemoveItemExact(itemBuilder.Create().WithId(item.Id).WithCount(1).Build(), slot) ||
                 !TryPay(caster, itemBuilder, coinAmount))

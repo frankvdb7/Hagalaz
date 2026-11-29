@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Hagalaz.Game.Abstractions.Builders.Item;
 using Hagalaz.Game.Abstractions.Features.States;
 using Hagalaz.Game.Abstractions.Features.States.Effects;
@@ -33,6 +34,8 @@ public sealed class SpellCastRegressionTests
             ? new[] { RuneType.Nature, RuneType.Water, RuneType.Earth }
             : new[] { RuneType.Earth, RuneType.Water, RuneType.Nature };
         var expectedAmounts = expectedRuneAmounts.Split(',').Select(int.Parse).ToArray();
+        RuneType[] removedRunes = [];
+        int[] removedAmounts = [];
         magic.CheckMagicLevel(level).Returns(_ => { calls.Add("level"); return true; });
         magic.CheckRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>()).Returns(call =>
         {
@@ -42,7 +45,12 @@ public sealed class SpellCastRegressionTests
             Assert.AreEqual(2, inventory.Items.GetCountById(526));
             return true;
         });
-        magic.When(x => x.RemoveRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>())).Do(_ => calls.Add("remove"));
+        magic.When(x => x.RemoveRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>())).Do(call =>
+        {
+            calls.Add("remove");
+            removedRunes = call.ArgAt<RuneType[]>(0);
+            removedAmounts = call.ArgAt<int[]>(1);
+        });
         var context = Substitute.For<ICharacterContext>(); context.Character.Returns(character);
         var accessor = Substitute.For<ICharacterContextAccessor>(); accessor.Context.Returns(context);
         Func<bool> cast = peaches ? new BonesToPeaches(CreateItemBuilder(), accessor, CreateCatalog()).Cast : new BonesToBananas(CreateItemBuilder(), accessor, CreateCatalog()).Cast;
@@ -50,6 +58,8 @@ public sealed class SpellCastRegressionTests
         Assert.IsTrue(cast());
 
         CollectionAssert.AreEqual(new[] { "level", "runes", "remove" }, calls);
+        CollectionAssert.AreEqual(expectedRunes, removedRunes);
+        CollectionAssert.AreEqual(expectedAmounts, removedAmounts);
         Assert.AreEqual(2, inventory.Items.GetCountById(productId));
         character.Statistics.Received(1).AddExperience(StatisticsConstants.Magic, xpPerBone * 2);
     }
@@ -140,6 +150,10 @@ public sealed class SpellCastRegressionTests
         if (high) definition.HighAlchemyValue.Returns(value); else definition.LowAlchemyValue.Returns(value);
         ((MagicItem)source).SetDefinition(definition); inventory.SetItem(0, source);
         var character = CreateAlchemyCharacter(inventory, out var states);
+        var expectedRunes = new[] { RuneType.Fire, RuneType.Nature };
+        var expectedCounts = high ? new[] { 5, 1 } : new[] { 3, 1 };
+        RuneType[] removedRunes = [];
+        int[] removedCounts = [];
         var context = Substitute.For<ICharacterContext>(); context.Character.Returns(character);
         var accessor = Substitute.For<ICharacterContextAccessor>(); accessor.Context.Returns(context);
         character.Magic.CheckMagicLevel(Arg.Any<int>()).Returns(call =>
@@ -149,22 +163,67 @@ public sealed class SpellCastRegressionTests
         });
         character.Magic.CheckRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>()).Returns(call =>
         {
-            var runes = new[] { RuneType.Fire, RuneType.Nature };
-            var counts = high ? new[] { 5, 1 } : new[] { 3, 1 };
-            CollectionAssert.AreEqual(runes, call.ArgAt<RuneType[]>(0));
-            CollectionAssert.AreEqual(counts, call.ArgAt<int[]>(1));
+            CollectionAssert.AreEqual(expectedRunes, call.ArgAt<RuneType[]>(0));
+            CollectionAssert.AreEqual(expectedCounts, call.ArgAt<int[]>(1));
             return true;
+        });
+        character.Magic.When(x => x.RemoveRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>())).Do(call =>
+        {
+            removedRunes = call.ArgAt<RuneType[]>(0);
+            removedCounts = call.ArgAt<int[]>(1);
         });
         var spell = high ? (object)new HighLevelAlchemy(CreateItemBuilder(), accessor, CreateCatalog()) : new LowLevelAlchemy(CreateItemBuilder(), accessor, CreateCatalog());
 
         Assert.IsTrue(high ? ((HighLevelAlchemy)spell).Cast(source) : ((LowLevelAlchemy)spell).Cast(source));
 
+        CollectionAssert.AreEqual(expectedRunes, removedRunes);
+        CollectionAssert.AreEqual(expectedCounts, removedCounts);
         Assert.AreEqual(0, inventory.Items.GetCountById(100)); Assert.AreEqual(value, inventory.Items.GetCountById(995)); Assert.AreEqual(0, character.MoneyPouch.Count);
         character.Received(1).QueueAnimation(Arg.Is<IAnimation>(x => x.Id == animation));
         character.Received(1).QueueGraphic(Arg.Is<IGraphic>(x => x.Id == graphic));
         character.Statistics.Received(1).AddExperience(StatisticsConstants.Magic, xp);
         character.Configurations.Received(1).SendGlobalCs2Int(168, 7);
         Assert.IsInstanceOfType<AlchingState>(states.Single()); Assert.AreEqual(2, ((AlchingState)states.Single()).TicksLeft);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Alchemy_WhenRuneRequirementFailsRejectsWithoutChangingInventoryOrAwardingEffects(bool high)
+    {
+        var inventory = new ComposedTestContainer(3);
+        var source = CreateMagicItem(100);
+        source.ItemDefinition.HighAlchemyValue.Returns(500);
+        source.ItemDefinition.LowAlchemyValue.Returns(300);
+        var coins = CreateMagicItem(995, 25);
+        var unrelatedItem = CreateMagicItem(200);
+        inventory.SetItem(0, source);
+        inventory.SetItem(1, coins);
+        inventory.SetItem(2, unrelatedItem);
+        var character = CreateAlchemyCharacter(inventory, out var states);
+        character.Magic.CheckMagicLevel(Arg.Any<int>()).Returns(call =>
+        {
+            Assert.AreEqual(high ? 55 : 21, call.Arg<int>());
+            return true;
+        });
+        character.Magic.CheckRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>()).Returns(false);
+
+        var spell = high
+            ? (object)new HighLevelAlchemy(CreateItemBuilder(), CreateAccessor(character), CreateCatalog())
+            : new LowLevelAlchemy(CreateItemBuilder(), CreateAccessor(character), CreateCatalog());
+        var result = high ? ((HighLevelAlchemy)spell).Cast(source) : ((LowLevelAlchemy)spell).Cast(source);
+
+        Assert.IsFalse(result);
+        Assert.AreSame(source, inventory.Items[0]);
+        Assert.AreSame(coins, inventory.Items[1]);
+        Assert.AreSame(unrelatedItem, inventory.Items[2]);
+        Assert.AreEqual(0, character.MoneyPouch.Count);
+        character.Magic.DidNotReceive().RemoveRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>());
+        character.Statistics.DidNotReceive().AddExperience(StatisticsConstants.Magic, Arg.Any<double>());
+        character.DidNotReceive().QueueAnimation(Arg.Any<IAnimation>());
+        character.DidNotReceive().QueueGraphic(Arg.Any<IGraphic>());
+        character.Configurations.DidNotReceive().SendGlobalCs2Int(168, 7);
+        Assert.IsEmpty(states);
     }
 
     [TestMethod]
@@ -294,10 +353,10 @@ public sealed class SpellCastRegressionTests
     {
         public MagicMiscSpellDto GetDefinition(MagicMiscSpellId id) => id switch
         {
-            MagicMiscSpellId.BonesToBananas => new MagicMiscSpellDto { Id = id, RequiredLevel = 15, BaseExperience = 25, RequiredRunes = [RuneType.Earth, RuneType.Water, RuneType.Nature], RequiredRuneCounts = [2, 2, 1] },
-            MagicMiscSpellId.BonesToPeaches => new MagicMiscSpellDto { Id = id, RequiredLevel = 60, BaseExperience = 35.5, RequiredRunes = [RuneType.Nature, RuneType.Water, RuneType.Earth], RequiredRuneCounts = [2, 4, 4] },
-            MagicMiscSpellId.LowLevelAlchemy => new MagicMiscSpellDto { Id = id, RequiredLevel = 21, BaseExperience = 31, RequiredRunes = [RuneType.Fire, RuneType.Nature], RequiredRuneCounts = [3, 1] },
-            MagicMiscSpellId.HighLevelAlchemy => new MagicMiscSpellDto { Id = id, RequiredLevel = 55, BaseExperience = 65, RequiredRunes = [RuneType.Fire, RuneType.Nature], RequiredRuneCounts = [5, 1] },
+            MagicMiscSpellId.BonesToBananas => new MagicMiscSpellDto { Id = id, RequiredLevel = 15, BaseExperience = 25, RequiredRunes = ImmutableArray.Create(RuneType.Earth, RuneType.Water, RuneType.Nature), RequiredRuneCounts = ImmutableArray.Create(2, 2, 1) },
+            MagicMiscSpellId.BonesToPeaches => new MagicMiscSpellDto { Id = id, RequiredLevel = 60, BaseExperience = 35.5, RequiredRunes = ImmutableArray.Create(RuneType.Nature, RuneType.Water, RuneType.Earth), RequiredRuneCounts = ImmutableArray.Create(2, 4, 4) },
+            MagicMiscSpellId.LowLevelAlchemy => new MagicMiscSpellDto { Id = id, RequiredLevel = 21, BaseExperience = 31, RequiredRunes = ImmutableArray.Create(RuneType.Fire, RuneType.Nature), RequiredRuneCounts = ImmutableArray.Create(3, 1) },
+            MagicMiscSpellId.HighLevelAlchemy => new MagicMiscSpellDto { Id = id, RequiredLevel = 55, BaseExperience = 65, RequiredRunes = ImmutableArray.Create(RuneType.Fire, RuneType.Nature), RequiredRuneCounts = ImmutableArray.Create(5, 1) },
             _ => throw new ArgumentOutOfRangeException(nameof(id), id, null)
         };
     }

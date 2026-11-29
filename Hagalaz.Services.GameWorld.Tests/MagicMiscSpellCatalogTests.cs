@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+using System.Linq;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Services.Model;
@@ -17,6 +19,24 @@ public sealed class MagicMiscSpellCatalogTests
         AssertDefinition(definitions[MagicMiscSpellId.BonesToPeaches], 60, 35.5, [RuneType.Nature, RuneType.Water, RuneType.Earth], [2, 4, 4]);
         AssertDefinition(definitions[MagicMiscSpellId.LowLevelAlchemy], 21, 31, [RuneType.Fire, RuneType.Nature], [3, 1]);
         AssertDefinition(definitions[MagicMiscSpellId.HighLevelAlchemy], 55, 65, [RuneType.Fire, RuneType.Nature], [5, 1]);
+    }
+
+    [TestMethod]
+    public void CreateReadModel_RequirementCopiesCannotChangeValidatedCatalogCosts()
+    {
+        var definitions = MagicMiscSpellCatalog.CreateReadModel(CreateDefinitions());
+        var definition = definitions[MagicMiscSpellId.LowLevelAlchemy];
+        ImmutableArray<RuneType> immutableRunes = definition.RequiredRunes;
+        ImmutableArray<int> immutableCounts = definition.RequiredRuneCounts;
+        var runeCopy = immutableRunes.ToArray();
+        var countCopy = immutableCounts.ToArray();
+
+        runeCopy[0] = RuneType.Air;
+        countCopy[0] = 0;
+
+        var sharedDefinition = definitions[MagicMiscSpellId.LowLevelAlchemy];
+        Assert.AreEqual(RuneType.Fire, sharedDefinition.RequiredRunes[0]);
+        Assert.AreEqual(3, sharedDefinition.RequiredRuneCounts[0]);
     }
 
     [TestMethod]
@@ -69,7 +89,7 @@ public sealed class MagicMiscSpellCatalogTests
     {
         Assert.AreEqual(level, definition.RequiredLevel);
         Assert.AreEqual(experience, definition.BaseExperience);
-        CollectionAssert.AreEqual(runes, definition.RequiredRunes);
-        CollectionAssert.AreEqual(counts, definition.RequiredRuneCounts);
+        CollectionAssert.AreEqual(runes, definition.RequiredRunes.ToArray());
+        CollectionAssert.AreEqual(counts, definition.RequiredRuneCounts.ToArray());
     }
 }
