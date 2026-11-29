@@ -14,6 +14,7 @@ using Hagalaz.Game.Abstractions.Providers;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Scripts.Skills.Combat.Magic;
+using Hagalaz.Game.Scripts.Skills.Magic.MiscSpells;
 using Hagalaz.Game.Scripts.Skills.Magic.TeleportSpells;
 using Hagalaz.Game.Scripts.Widgets.Tabs;
 using Hagalaz.Game.Common;
@@ -30,7 +31,7 @@ public sealed class SpellBookTabTests
     [DataRow(MagicBook.AncientBook, ComponentClickType.LeftClick)]
     public void OnOpen_AutocastHandlerRejectsTheOtherBooksClickType(MagicBook book, ComponentClickType clickType)
     {
-        var fixture = OpenSpellBook(book);
+        using var fixture = OpenSpellBook(book);
         const int sharedButton = 25;
 
         Assert.IsFalse(fixture.ClickHandlers[sharedButton](sharedButton, clickType, 41, 42));
@@ -121,21 +122,72 @@ public sealed class SpellBookTabTests
     }
 
     [TestMethod]
-    [DataRow(MagicBook.StandardBook, 33)]
-    [DataRow(MagicBook.StandardBook, 65)]
-    [DataRow(MagicBook.LunarBook, 37)]
-    public void OnOpen_RejectsTeleportButtonsOwnedByExistingSpellHandlers(MagicBook book, int buttonId)
+    [DataRow(33)]
+    [DataRow(65)]
+    public void OnOpen_PreservesFailedBoneSpellHandlerWhenTeleportSharesButton(int buttonId)
     {
-        var definition = new TeleportSpellDto { ButtonId = buttonId, SpellBook = book, RequiredRunes = [], RequiredRuneCounts = [] };
+        var definition = new TeleportSpellDto
+        {
+            ButtonId = buttonId,
+            SpellBook = MagicBook.StandardBook,
+            RequiredRunes = [],
+            RequiredRuneCounts = []
+        };
+        using var fixture = OpenSpellBook(MagicBook.StandardBook, [definition]);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => OpenSpellBook(book, [definition]));
+        if (buttonId == 33)
+        {
+            fixture.BonesToBananas.Cast().Returns(false);
+        }
+        else
+        {
+            fixture.BonesToPeaches.Cast().Returns(false);
+        }
 
-        StringAssert.Contains(exception.Message, buttonId.ToString());
-        StringAssert.Contains(exception.Message, "already has a click handler");
+        Assert.IsFalse(fixture.ClickHandlers[buttonId](buttonId, ComponentClickType.LeftClick, 0, 0));
+        if (buttonId == 33)
+        {
+            fixture.BonesToBananas.Received(1).Cast();
+        }
+        else
+        {
+            fixture.BonesToPeaches.Received(1).Cast();
+        }
+
+        fixture.Character.Magic.DidNotReceive().CheckMagicLevel(Arg.Any<int>());
+        Assert.AreEqual(0, fixture.QueuedTasks.Count);
     }
 
     [TestMethod]
-    public void OnOpen_RejectsTeleportButtonOwnedByConfiguredCombatSpell()
+    public void OnOpen_PreservesVengeanceHandlerWhenTeleportSharesButton()
+    {
+        const int buttonId = 37;
+        var teleport = new TeleportSpellDto
+        {
+            ButtonId = buttonId,
+            SpellBook = MagicBook.LunarBook,
+            RequiredLevel = 1,
+            Experience = 71,
+            RequiredRunes = ImmutableArray.Create(RuneType.Law),
+            RequiredRuneCounts = ImmutableArray.Create(1)
+        };
+        using var fixture = OpenSpellBook(MagicBook.LunarBook, [teleport]);
+        fixture.Character.Statistics.LevelForExperience(StatisticsConstants.Magic).Returns(99);
+        fixture.Character.Statistics.GetSkillLevel(StatisticsConstants.Magic).Returns(99);
+
+        Assert.IsTrue(fixture.ClickHandlers[buttonId](buttonId, ComponentClickType.LeftClick, 0, 0));
+
+        fixture.Character.Magic.Received(1).RemoveRunes(
+            Arg.Is<RuneType[]>(runes => runes.SequenceEqual(new[] { RuneType.Astral, RuneType.Death, RuneType.Earth })),
+            Arg.Is<int[]>(counts => counts.SequenceEqual(new[] { 4, 2, 10 })));
+        fixture.Character.Statistics.Received(1).AddExperience(StatisticsConstants.Magic, 112.0);
+        fixture.Character.Magic.DidNotReceive().RemoveRunes(
+            Arg.Is<RuneType[]>(runes => runes.SequenceEqual(new[] { RuneType.Law })),
+            Arg.Is<int[]>(counts => counts.SequenceEqual(new[] { 1 })));
+    }
+
+    [TestMethod]
+    public void OnOpen_PreservesConfiguredCombatHandlerWhenTeleportSharesButton()
     {
         const int buttonId = 40;
         var teleport = new TeleportSpellDto
@@ -146,12 +198,12 @@ public sealed class SpellBookTabTests
             RequiredRuneCounts = []
         };
         var combatSpell = CreateDefinition(buttonId, MagicBook.StandardBook, 10);
+        using var fixture = OpenSpellBook(MagicBook.StandardBook, [teleport], [combatSpell]);
 
-        var exception = Assert.Throws<InvalidOperationException>(() =>
-            OpenSpellBook(MagicBook.StandardBook, [teleport], [combatSpell]));
+        Assert.IsTrue(fixture.ClickHandlers[buttonId](buttonId, ComponentClickType.LeftClick, 0, 0));
 
-        StringAssert.Contains(exception.Message, buttonId.ToString());
-        StringAssert.Contains(exception.Message, "already has a click handler");
+        fixture.Character.Magic.Received(1).SetAutoCastingSpell(Arg.Is<ICombatSpell>(spell => spell is StandardCombatSpell));
+        Assert.AreEqual(0, fixture.QueuedTasks.Count);
     }
 
     [TestMethod]
@@ -180,7 +232,7 @@ public sealed class SpellBookTabTests
             RequiredRunes = runes.ToImmutableArray(),
             RequiredRuneCounts = counts.ToImmutableArray()
         };
-        var fixture = OpenSpellBook(book, [definition]);
+        using var fixture = OpenSpellBook(book, [definition]);
         var areaScript = Substitute.For<IAreaScript>();
         areaScript.CanDoStandardTeleport(fixture.Character).Returns(true);
         var area = Substitute.For<IArea>();
@@ -341,7 +393,7 @@ public sealed class SpellBookTabTests
     [DynamicData(nameof(AncientButtons))]
     public void OnOpen_AncientBook_AutocastAndCastHandlersSelectTheirOwnRow(int buttonId, Type family, int spellType)
     {
-        var fixture = OpenSpellBook(MagicBook.AncientBook);
+        using var fixture = OpenSpellBook(MagicBook.AncientBook);
 
         Assert.IsTrue(fixture.ClickHandlers[buttonId](buttonId, ComponentClickType.Option6Click, 0, 0));
         var autocast = (AncientCombatSpell)fixture.Character.Magic.ReceivedCalls()
@@ -358,7 +410,7 @@ public sealed class SpellBookTabTests
     [DataRow(39)]
     public void OnOpen_StandardBook_HandlersSelectTheStandardRowNotTheCollidingAncientOne(int buttonId)
     {
-        var fixture = OpenSpellBook(MagicBook.StandardBook);
+        using var fixture = OpenSpellBook(MagicBook.StandardBook);
 
         Assert.IsTrue(fixture.ClickHandlers[buttonId](buttonId, ComponentClickType.LeftClick, 0, 0));
         var autocast = (StandardCombatSpell)fixture.Character.Magic.ReceivedCalls()
@@ -386,7 +438,13 @@ public sealed class SpellBookTabTests
         ICharacter Character,
         Dictionary<int, OnComponentClick> ClickHandlers,
         Dictionary<int, OnComponentUsedOnCreature> UseOnCreatureHandlers,
-        List<ITaskItem> QueuedTasks);
+        List<ITaskItem> QueuedTasks,
+        IBonesToBananas BonesToBananas,
+        IBonesToPeaches BonesToPeaches,
+        ServiceProvider Provider) : IDisposable
+    {
+        public void Dispose() => Provider.Dispose();
+    }
 
     /// <summary>
     ///     Opens the real tab for a character on the given book with Ancient rows 20-39 and standard rows that collide on some of those buttons.
@@ -398,6 +456,8 @@ public sealed class SpellBookTabTests
         IReadOnlyList<CombatSpellDto>? additionalCombatDefinitions = null)
     {
         var character = Substitute.For<ICharacter>();
+        var bonesToBananas = Substitute.For<IBonesToBananas>();
+        var bonesToPeaches = Substitute.For<IBonesToPeaches>();
         var queuedTasks = new List<ITaskItem>();
         character.When(caster => caster.QueueTask(Arg.Any<ITaskItem>())).Do(call => queuedTasks.Add(call.Arg<ITaskItem>()));
         character.Profile.GetValue(Arg.Any<string>(), Arg.Any<MagicBook>()).Returns(book);
@@ -421,11 +481,11 @@ public sealed class SpellBookTabTests
         widget.When(w => w.AttachUseOnCreatureHandler(Arg.Any<int>(), Arg.Any<OnComponentUsedOnCreature>()))
             .Do(call => useOnCreatureHandlers[call.ArgAt<int>(0)] = call.ArgAt<OnComponentUsedOnCreature>(1));
 
-        using var provider = CreateProvider(accessor, catalog, teleportDefinitions);
+        var provider = CreateProvider(accessor, catalog, teleportDefinitions, bonesToBananas, bonesToPeaches);
         var tab = provider.GetRequiredService<SpellBookTab>();
         tab.Initialize(widget);
         tab.OnOpen();
-        return new OpenedSpellBook(character, clickHandlers, useOnCreatureHandlers, queuedTasks);
+        return new OpenedSpellBook(character, clickHandlers, useOnCreatureHandlers, queuedTasks, bonesToBananas, bonesToPeaches, provider);
     }
 
     private static CombatSpellDto CreateDefinition(int buttonId, MagicBook book, int level) => new()
@@ -443,13 +503,17 @@ public sealed class SpellBookTabTests
     private static ServiceProvider CreateProvider(
         ICharacterContextAccessor? accessor = null,
         ICombatSpellCatalog? catalog = null,
-        IReadOnlyList<TeleportSpellDto>? teleportDefinitions = null)
+        IReadOnlyList<TeleportSpellDto>? teleportDefinitions = null,
+        IBonesToBananas? bonesToBananas = null,
+        IBonesToPeaches? bonesToPeaches = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton(_ => accessor ?? Substitute.For<ICharacterContextAccessor>());
         services.AddSingleton(_ => Substitute.For<IScopedGameMediator>());
         services.AddSingleton(_ => Substitute.For<IMagicService>());
         services.AddSingleton(_ => catalog ?? Substitute.For<ICombatSpellCatalog>());
+        services.AddSingleton(_ => bonesToBananas ?? Substitute.For<IBonesToBananas>());
+        services.AddSingleton(_ => bonesToPeaches ?? Substitute.For<IBonesToPeaches>());
         services.AddSingleton<ITeleportSpellCatalog>(_ =>
         {
             var teleportCatalog = Substitute.For<ITeleportSpellCatalog>();

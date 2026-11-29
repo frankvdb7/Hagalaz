@@ -74,7 +74,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
         private readonly Dictionary<int, ITeleportSpellScript> _normalTeleports;
         private readonly Dictionary<int, ITeleportSpellScript> _ancientTeleports;
         private readonly Dictionary<int, ITeleportSpellScript> _lunarTeleports;
-        private readonly HashSet<int> _clickHandlerComponents = [];
+        private readonly List<(int ComponentId, OnComponentClick Handler, bool IsTeleport)> _clickHandlers = [];
 
         internal static (Dictionary<int, ITeleportSpellScript> Normal, Dictionary<int, ITeleportSpellScript> Ancient, Dictionary<int, ITeleportSpellScript> Lunar)
             CreateTeleports(IEnumerable<TeleportSpellDto> definitions)
@@ -166,7 +166,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
             });
 
             var magicManager = _magicService;
-            _clickHandlerComponents.Clear();
+            _clickHandlers.Clear();
 
             switch (Owner.Profile.GetValue(ProfileConstants.MagicSettingsBook, MagicBook.StandardBook))
             {
@@ -346,7 +346,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
 
                         foreach (var childID in _normalTeleports.Keys)
                         {
-                            AttachClickHandler(childID,
+                            AttachTeleportClickHandler(childID,
                                 (componentID, clickType, _, _) =>
                                 {
                                     if (clickType != ComponentClickType.LeftClick)
@@ -471,7 +471,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
 
                         foreach (var childID in _lunarTeleports.Keys)
                         {
-                            AttachClickHandler(childID,
+                            AttachTeleportClickHandler(childID,
                                 (componentID, clickType, _, _) =>
                                 {
                                     if (clickType != ComponentClickType.LeftClick)
@@ -536,7 +536,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
 
                         foreach (var childID in _ancientTeleports.Keys)
                         {
-                            AttachClickHandler(childID,
+                            AttachTeleportClickHandler(childID,
                                 (componentID, clickType, _, _) =>
                                 {
                                     if (clickType != ComponentClickType.LeftClick)
@@ -577,17 +577,30 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                     }
             }
 
+            AttachClickHandlers();
             Refresh();
         }
 
-        private void AttachClickHandler(int componentId, OnComponentClick handler)
-        {
-            if (!_clickHandlerComponents.Add(componentId))
-            {
-                throw new InvalidOperationException($"Spellbook button '{componentId}' already has a click handler.");
-            }
+        private void AttachClickHandler(int componentId, OnComponentClick handler) =>
+            _clickHandlers.Add((componentId, handler, false));
 
-            InterfaceInstance.AttachClickHandler(componentId, handler);
+        private void AttachTeleportClickHandler(int componentId, OnComponentClick handler) =>
+            _clickHandlers.Add((componentId, handler, true));
+
+        private void AttachClickHandlers()
+        {
+            var ownedButtons = _clickHandlers
+                .Where(registration => !registration.IsTeleport)
+                .Select(registration => registration.ComponentId)
+                .ToHashSet();
+
+            foreach (var (componentId, handler, isTeleport) in _clickHandlers)
+            {
+                if (!isTeleport || !ownedButtons.Contains(componentId))
+                {
+                    InterfaceInstance.AttachClickHandler(componentId, handler);
+                }
+            }
         }
 
         /// <summary>

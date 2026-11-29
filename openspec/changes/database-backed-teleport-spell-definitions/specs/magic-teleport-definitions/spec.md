@@ -18,7 +18,7 @@ The system SHALL provide every supported ordinary Standard, Ancient, and Lunar t
 - **THEN** each definition remains independently available under its own spellbook
 
 ### Requirement: Configured teleport definitions are validated before gameplay
-The system SHALL expose the valid teleport definitions present in the database, reject malformed persisted rows during startup catalog loading, and reject click-button collisions when composing a spellbook.
+The system SHALL expose the valid teleport definitions present in the database, reject malformed persisted rows during startup catalog loading, and omit teleport click handlers that conflict with existing spell handlers when composing a spellbook.
 
 #### Scenario: Definition values are malformed
 - **WHEN** a supported definition has invalid coordinates, negative or invalid casting values, or mismatched rune and count lists
@@ -30,7 +30,7 @@ The system SHALL expose the valid teleport definitions present in the database, 
 
 #### Scenario: A persisted definition conflicts with a book-owned spell
 - **WHEN** a spellbook is composed with a teleport definition whose button already has another click handler, such as Lunar button 37 owned by Vengeance or Standard button 33 owned by Bones to Bananas
-- **THEN** spellbook composition fails with the conflicting button identity before the teleport handler can shadow the existing spell
+- **THEN** the existing spell handler remains registered and the conflicting teleport handler is omitted before the widget can dispatch clicks
 
 #### Scenario: A persisted definition uses an undispatched spellbook
 - **WHEN** the database contains a Dungeoneering teleport row
