@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
@@ -18,13 +17,6 @@ namespace Hagalaz.Services.GameWorld.Services;
 
 public sealed class MagicTeleportCatalog(IServiceProvider serviceProvider) : ITeleportSpellCatalog, IStartupService
 {
-    private static readonly (MagicBook Book, int[] ButtonIds)[] _supportedTeleports =
-    [
-        (MagicBook.StandardBook, [37, 40, 43, 46, 51, 57, 62, 69]),
-        (MagicBook.AncientBook, [40, 41, 42, 43, 44, 45, 46, 47]),
-        (MagicBook.LunarBook, [22, 40, 41, 43, 44, 47, 51, 54, 67, 69])
-    ];
-
     private ImmutableArray<TeleportSpellDto> _teleports = [];
 
     public IReadOnlyList<TeleportSpellDto> Teleports => _teleports;
@@ -44,16 +36,6 @@ public sealed class MagicTeleportCatalog(IServiceProvider serviceProvider) : ITe
         if (duplicate is not null)
         {
             throw new InvalidOperationException($"Duplicate teleport definition '{duplicate.Key.SpellBook}' button '{duplicate.Key.ButtonId}'.");
-        }
-
-        var byKey = definitions.ToFrozenDictionary(definition => (definition.SpellBook, definition.ButtonId));
-        var missing = _supportedTeleports
-            .SelectMany(teleport => teleport.ButtonIds.Select(buttonId => (teleport.Book, ButtonId: buttonId)))
-            .Where(key => !byKey.ContainsKey(key))
-            .ToArray();
-        if (missing.Length > 0)
-        {
-            throw new InvalidOperationException($"Missing teleport definitions: {string.Join(", ", missing.Select(key => $"{key.Book}/{key.ButtonId}"))}.");
         }
 
         return definitions.ToImmutableArray();

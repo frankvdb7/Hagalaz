@@ -17,16 +17,16 @@ The system SHALL provide every supported ordinary Standard, Ancient, and Lunar t
 - **WHEN** two spellbooks contain definitions with the same button identity
 - **THEN** each definition remains independently available under its own spellbook
 
-### Requirement: Invalid or incomplete teleport catalogs fail before gameplay
-The system SHALL reject duplicate, missing, or invalid supported teleport definitions during startup catalog loading rather than expose partially castable spellbooks.
+### Requirement: Configured teleport definitions are validated before gameplay
+The system SHALL expose the valid teleport definitions present in the database and reject duplicate or invalid persisted rows during startup catalog loading.
 
 #### Scenario: Definition values are malformed
 - **WHEN** a supported definition has invalid coordinates, negative or invalid casting values, or mismatched rune and count lists
 - **THEN** startup catalog loading fails with the offending spellbook and button identity
 
-#### Scenario: A supported definition is missing
-- **WHEN** the catalog is loaded without one of the supported ordinary teleports
-- **THEN** startup catalog loading fails before gameplay begins
+#### Scenario: A teleport definition is absent
+- **WHEN** a spellbook/button definition is not present in the database
+- **THEN** that teleport is not exposed, and the catalog does not fail because other definitions remain configured
 
 ### Requirement: Teleport execution preserves existing gameplay behavior
 The system SHALL retain existing ordinary teleport requirement checks, rune consumption, destination selection, restrictions, interruption handling, movement, animation, and XP behavior, and SHALL keep special and home teleports outside the ordinary spellbook definitions.

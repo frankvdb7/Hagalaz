@@ -93,12 +93,9 @@ public sealed class MagicTeleportCatalogTests
     }
 
     [TestMethod]
-    public void CreateReadModel_RejectsMissingAndDuplicateDefinitions()
+    public void CreateReadModel_RejectsDuplicateDefinitions()
     {
         var definitions = MagicTeleportDefinitionSeeder.CreateDefinitions();
-
-        var missing = Assert.Throws<InvalidOperationException>(() => MagicTeleportCatalog.CreateReadModel(definitions.Where(definition => !(definition.SpellBook == SkillsMagicTeleportBook.StandartBook && definition.ButtonId == 37))));
-        StringAssert.Contains(missing.Message, "StandardBook/37");
 
         var duplicate = Assert.Throws<InvalidOperationException>(() => MagicTeleportCatalog.CreateReadModel(definitions.Append(definitions[0])));
         StringAssert.Contains(duplicate.Message, "Duplicate");

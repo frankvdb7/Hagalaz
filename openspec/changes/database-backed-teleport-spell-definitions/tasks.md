@@ -6,7 +6,7 @@
 
 ## 2. Load and validate definitions before gameplay
 
-- [x] 2.1 Add the teleport definition DTO, repository, startup catalog, and DI registrations without exposing persistence types to scripts; verify rune mapping, composite identity, all 26 definitions, and missing/duplicate/invalid row failures in focused catalog tests.
+- [x] 2.1 Add the teleport definition DTO, repository, startup catalog, and DI registrations without exposing persistence types to scripts; verify rune mapping, composite identity, all 26 seeded definitions, and duplicate/invalid row failures in focused catalog tests. Runtime availability follows configured database rows without a parallel expected-key list.
 
 ## 3. Build spellbook teleports from the catalog
 
