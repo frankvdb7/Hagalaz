@@ -121,6 +121,40 @@ public sealed class SpellBookTabTests
     }
 
     [TestMethod]
+    [DataRow(MagicBook.StandardBook, 33)]
+    [DataRow(MagicBook.StandardBook, 65)]
+    [DataRow(MagicBook.LunarBook, 37)]
+    public void OnOpen_RejectsTeleportButtonsOwnedByExistingSpellHandlers(MagicBook book, int buttonId)
+    {
+        var definition = new TeleportSpellDto { ButtonId = buttonId, SpellBook = book, RequiredRunes = [], RequiredRuneCounts = [] };
+
+        var exception = Assert.Throws<InvalidOperationException>(() => OpenSpellBook(book, [definition]));
+
+        StringAssert.Contains(exception.Message, buttonId.ToString());
+        StringAssert.Contains(exception.Message, "already has a click handler");
+    }
+
+    [TestMethod]
+    public void OnOpen_RejectsTeleportButtonOwnedByConfiguredCombatSpell()
+    {
+        const int buttonId = 40;
+        var teleport = new TeleportSpellDto
+        {
+            ButtonId = buttonId,
+            SpellBook = MagicBook.StandardBook,
+            RequiredRunes = [],
+            RequiredRuneCounts = []
+        };
+        var combatSpell = CreateDefinition(buttonId, MagicBook.StandardBook, 10);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            OpenSpellBook(MagicBook.StandardBook, [teleport], [combatSpell]));
+
+        StringAssert.Contains(exception.Message, buttonId.ToString());
+        StringAssert.Contains(exception.Message, "already has a click handler");
+    }
+
+    [TestMethod]
     [DataRow(MagicBook.StandardBook)]
     [DataRow(MagicBook.AncientBook)]
     [DataRow(MagicBook.LunarBook)]
@@ -358,7 +392,10 @@ public sealed class SpellBookTabTests
     ///     Opens the real tab for a character on the given book with Ancient rows 20-39 and standard rows that collide on some of those buttons.
     ///     Each row carries a distinct level so the test can tell which row a handler selected.
     /// </summary>
-    private static OpenedSpellBook OpenSpellBook(MagicBook book, IReadOnlyList<TeleportSpellDto>? teleportDefinitions = null)
+    private static OpenedSpellBook OpenSpellBook(
+        MagicBook book,
+        IReadOnlyList<TeleportSpellDto>? teleportDefinitions = null,
+        IReadOnlyList<CombatSpellDto>? additionalCombatDefinitions = null)
     {
         var character = Substitute.For<ICharacter>();
         var queuedTasks = new List<ITaskItem>();
@@ -372,6 +409,7 @@ public sealed class SpellBookTabTests
         var definitions = Enumerable.Range(20, 20)
             .Select(buttonId => CreateDefinition(buttonId, MagicBook.AncientBook, AncientRowLevel(buttonId)))
             .Concat(new[] { 25, 28, 30, 32, 34, 36, 39 }.Select(buttonId => CreateDefinition(buttonId, MagicBook.StandardBook, StandardRowLevel(buttonId))))
+            .Concat(additionalCombatDefinitions ?? Array.Empty<CombatSpellDto>())
             .ToArray();
         var catalog = Substitute.For<ICombatSpellCatalog>();
         catalog.CombatSpells.Returns(definitions);

@@ -55,11 +55,6 @@ public sealed class MagicTeleportCatalog(IServiceProvider serviceProvider) : ITe
             throw Invalid(entity, spellBook, "button identity");
         }
 
-        if (spellBook == MagicBook.LunarBook && entity.ButtonId == 37)
-        {
-            throw Invalid(entity, spellBook, "button 37 is reserved for Vengeance");
-        }
-
         if (entity.CoordX is 0 or > 16383 || entity.CoordY is 0 or > 16383 || entity.CoordZ > 3)
         {
             throw Invalid(entity, spellBook, "destination coordinates");

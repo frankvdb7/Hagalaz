@@ -102,19 +102,6 @@ public sealed class MagicTeleportCatalogTests
     }
 
     [TestMethod]
-    public void CreateReadModel_RejectsReservedLunarButton()
-    {
-        var definitions = MagicTeleportDefinitionSeeder.CreateDefinitions();
-        definitions.Single(definition => definition.SpellBook == SkillsMagicTeleportBook.StandartBook && definition.ButtonId == 37).SpellBook = SkillsMagicTeleportBook.LunarBook;
-
-        var exception = Assert.Throws<InvalidOperationException>(() => MagicTeleportCatalog.CreateReadModel(definitions));
-
-        StringAssert.Contains(exception.Message, "LunarBook");
-        StringAssert.Contains(exception.Message, "37");
-        StringAssert.Contains(exception.Message, "Vengeance");
-    }
-
-    [TestMethod]
     public void CreateReadModel_RejectsBooksNotDispatchedBySpellBookTab()
     {
         var definitions = MagicTeleportDefinitionSeeder.CreateDefinitions();

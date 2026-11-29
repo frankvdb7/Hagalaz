@@ -74,6 +74,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
         private readonly Dictionary<int, ITeleportSpellScript> _normalTeleports;
         private readonly Dictionary<int, ITeleportSpellScript> _ancientTeleports;
         private readonly Dictionary<int, ITeleportSpellScript> _lunarTeleports;
+        private readonly HashSet<int> _clickHandlerComponents = [];
 
         internal static (Dictionary<int, ITeleportSpellScript> Normal, Dictionary<int, ITeleportSpellScript> Ancient, Dictionary<int, ITeleportSpellScript> Lunar)
             CreateTeleports(IEnumerable<TeleportSpellDto> definitions)
@@ -165,12 +166,13 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
             });
 
             var magicManager = _magicService;
+            _clickHandlerComponents.Clear();
 
             switch (Owner.Profile.GetValue(ProfileConstants.MagicSettingsBook, MagicBook.StandardBook))
             {
                 case MagicBook.StandardBook:
                     {
-                        InterfaceInstance.AttachClickHandler(24,
+                        AttachClickHandler(24,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -181,7 +183,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                                 Owner.Widgets.OpenWidget(1092, 0, _serviceProvider.GetRequiredService<LodestoneInterface>(), true);
                                 return true;
                             });
-                        InterfaceInstance.AttachClickHandler(2,
+                        AttachClickHandler(2,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -193,7 +195,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                                 return true;
                             });
 
-                        InterfaceInstance.AttachClickHandler(7,
+                        AttachClickHandler(7,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -205,7 +207,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                                 return true;
                             });
 
-                        InterfaceInstance.AttachClickHandler(9,
+                        AttachClickHandler(9,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -217,7 +219,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                                 return true;
                             });
 
-                        InterfaceInstance.AttachClickHandler(11,
+                        AttachClickHandler(11,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -229,7 +231,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                                 return true;
                             });
 
-                        InterfaceInstance.AttachClickHandler(13,
+                        AttachClickHandler(13,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -241,7 +243,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                                 return true;
                             });
 
-                        InterfaceInstance.AttachClickHandler(27,
+                        AttachClickHandler(27,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -254,7 +256,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                                 return true;
                             });
 
-                        InterfaceInstance.AttachClickHandler(33,
+                        AttachClickHandler(33,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -302,7 +304,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                                 return highLevelAlchemy.Cast(item);
                             });
 
-                        InterfaceInstance.AttachClickHandler(65,
+                        AttachClickHandler(65,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -314,7 +316,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                                 return bonesToPeaches.Cast();
                             });
 
-                        InterfaceInstance.AttachClickHandler(83,
+                        AttachClickHandler(83,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -344,7 +346,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
 
                         foreach (var childID in _normalTeleports.Keys)
                         {
-                            InterfaceInstance.AttachClickHandler(childID,
+                            AttachClickHandler(childID,
                                 (componentID, clickType, _, _) =>
                                 {
                                     if (clickType != ComponentClickType.LeftClick)
@@ -360,7 +362,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                         foreach (var definition in _combatSpellCatalog.CombatSpells
                                      .Where(spell => spell.SpellBook == MagicBook.StandardBook))
                         {
-                            InterfaceInstance.AttachClickHandler(definition.ButtonId,
+                            AttachClickHandler(definition.ButtonId,
                                 (_, clickType, _, _) =>
                                 {
                                     if (clickType != ComponentClickType.LeftClick)
@@ -408,7 +410,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                     }
                 case MagicBook.LunarBook:
                     {
-                        InterfaceInstance.AttachClickHandler(39,
+                        AttachClickHandler(39,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -419,7 +421,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                                 Owner.Widgets.OpenWidget(1092, 0, _serviceProvider.GetRequiredService<LodestoneInterface>(), true);
                                 return true;
                             });
-                        InterfaceInstance.AttachClickHandler(5,
+                        AttachClickHandler(5,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -431,7 +433,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                                 return true;
                             });
 
-                        InterfaceInstance.AttachClickHandler(7,
+                        AttachClickHandler(7,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -443,7 +445,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                                 return true;
                             });
 
-                        InterfaceInstance.AttachClickHandler(9,
+                        AttachClickHandler(9,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -455,7 +457,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                                 return true;
                             });
 
-                        InterfaceInstance.AttachClickHandler(20,
+                        AttachClickHandler(20,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -469,7 +471,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
 
                         foreach (var childID in _lunarTeleports.Keys)
                         {
-                            InterfaceInstance.AttachClickHandler(childID,
+                            AttachClickHandler(childID,
                                 (componentID, clickType, _, _) =>
                                 {
                                     if (clickType != ComponentClickType.LeftClick)
@@ -511,12 +513,12 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
 
                             return true;
                         };
-                        InterfaceInstance.AttachClickHandler(37, spellClickHandler); // vengeance
+                        AttachClickHandler(37, spellClickHandler); // vengeance
                         break;
                     }
                 case MagicBook.AncientBook:
                     {
-                        InterfaceInstance.AttachClickHandler(48,
+                        AttachClickHandler(48,
                             (_, clickType, _, _) =>
                             {
                                 if (clickType != ComponentClickType.LeftClick)
@@ -534,7 +536,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
 
                         foreach (var childID in _ancientTeleports.Keys)
                         {
-                            InterfaceInstance.AttachClickHandler(childID,
+                            AttachClickHandler(childID,
                                 (componentID, clickType, _, _) =>
                                 {
                                     if (clickType != ComponentClickType.LeftClick)
@@ -550,7 +552,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                         var ancientSpells = CreateAncientSpells(_combatSpellCatalog.CombatSpells);
                         foreach (var (buttonId, spell) in ancientSpells)
                         {
-                            InterfaceInstance.AttachClickHandler(buttonId,
+                            AttachClickHandler(buttonId,
                                 (_, clickType, _, _) =>
                                 {
                                     if (clickType != ComponentClickType.Option6Click)
@@ -578,11 +580,21 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
             Refresh();
         }
 
+        private void AttachClickHandler(int componentId, OnComponentClick handler)
+        {
+            if (!_clickHandlerComponents.Add(componentId))
+            {
+                throw new InvalidOperationException($"Spellbook button '{componentId}' already has a click handler.");
+            }
+
+            InterfaceInstance.AttachClickHandler(componentId, handler);
+        }
+
         /// <summary>
         ///     Attaches a left-click handler that toggles a boolean profile setting.
         /// </summary>
         private void AttachToggleHandler(int componentId, string profileKey) =>
-            InterfaceInstance.AttachClickHandler(componentId,
+            AttachClickHandler(componentId,
                 (_, clickType, _, _) =>
                 {
                     if (clickType != ComponentClickType.LeftClick)
