@@ -1,0 +1,75 @@
+using Hagalaz.Data.Entities;
+using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Services.Model;
+using Hagalaz.Services.GameWorld.Services;
+
+namespace Hagalaz.Services.GameWorld.Tests;
+
+[TestClass]
+public sealed class MagicMiscSpellCatalogTests
+{
+    [TestMethod]
+    public void CreateReadModel_MapsAllSupportedRequirementsAndExperience()
+    {
+        var definitions = MagicMiscSpellCatalog.CreateReadModel(CreateDefinitions());
+
+        AssertDefinition(definitions[MagicMiscSpellId.BonesToBananas], 15, 25, [RuneType.Earth, RuneType.Water, RuneType.Nature], [2, 2, 1]);
+        AssertDefinition(definitions[MagicMiscSpellId.BonesToPeaches], 60, 35.5, [RuneType.Nature, RuneType.Water, RuneType.Earth], [2, 4, 4]);
+        AssertDefinition(definitions[MagicMiscSpellId.LowLevelAlchemy], 21, 31, [RuneType.Fire, RuneType.Nature], [3, 1]);
+        AssertDefinition(definitions[MagicMiscSpellId.HighLevelAlchemy], 55, 65, [RuneType.Fire, RuneType.Nature], [5, 1]);
+    }
+
+    [TestMethod]
+    public void CreateReadModel_RejectsMissingDefinition()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => MagicMiscSpellCatalog.CreateReadModel(CreateDefinitions().Where(definition => definition.SpellId != "LowLevelAlchemy")));
+
+        StringAssert.Contains(exception.Message, "LowLevelAlchemy");
+    }
+
+    [TestMethod]
+    public void CreateReadModel_RejectsDuplicateDefinition()
+    {
+        var definitions = CreateDefinitions().ToList();
+        definitions.Add(CreateDefinitions()[0]);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => MagicMiscSpellCatalog.CreateReadModel(definitions));
+
+        StringAssert.Contains(exception.Message, "Duplicate");
+    }
+
+    [TestMethod]
+    [DataRow("not-a-spell", (byte)15, 25.0, "557,555,561", "2,2,1")]
+    [DataRow("BonesToBananas", (byte)100, 25.0, "557,555,561", "2,2,1")]
+    [DataRow("BonesToBananas", (byte)15, 0.0, "557,555,561", "2,2,1")]
+    [DataRow("BonesToBananas", (byte)15, 25.0, "557,555,561", "2,1")]
+    [DataRow("BonesToBananas", (byte)15, 25.0, "999999", "1")]
+    public void CreateReadModel_RejectsInvalidDefinition(string id, byte level, double experience, string runes, string counts)
+    {
+        var definition = CreateDefinitions()[0];
+        definition.SpellId = id;
+        definition.RequiredLevel = level;
+        definition.BaseExperience = (decimal)experience;
+        definition.RequiredRunes = runes;
+        definition.RequiredRuneCounts = counts;
+        var definitions = CreateDefinitions().Where(row => row.SpellId != "BonesToBananas").Append(definition);
+
+        Assert.Throws<InvalidOperationException>(() => MagicMiscSpellCatalog.CreateReadModel(definitions));
+    }
+
+    private static SkillsMagicMiscSpellDefinition[] CreateDefinitions() =>
+    [
+        new() { SpellId = "BonesToBananas", RequiredLevel = 15, BaseExperience = 25m, RequiredRunes = "557,555,561", RequiredRuneCounts = "2,2,1" },
+        new() { SpellId = "BonesToPeaches", RequiredLevel = 60, BaseExperience = 35.5m, RequiredRunes = "561,555,557", RequiredRuneCounts = "2,4,4" },
+        new() { SpellId = "LowLevelAlchemy", RequiredLevel = 21, BaseExperience = 31m, RequiredRunes = "554,561", RequiredRuneCounts = "3,1" },
+        new() { SpellId = "HighLevelAlchemy", RequiredLevel = 55, BaseExperience = 65m, RequiredRunes = "554,561", RequiredRuneCounts = "5,1" }
+    ];
+
+    private static void AssertDefinition(MagicMiscSpellDto definition, int level, double experience, RuneType[] runes, int[] counts)
+    {
+        Assert.AreEqual(level, definition.RequiredLevel);
+        Assert.AreEqual(experience, definition.BaseExperience);
+        CollectionAssert.AreEqual(runes, definition.RequiredRunes);
+        CollectionAssert.AreEqual(counts, definition.RequiredRuneCounts);
+    }
+}

@@ -1,6 +1,8 @@
 using Hagalaz.Game.Abstractions.Builders.Item;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Providers;
+using Hagalaz.Game.Abstractions.Services;
+using Hagalaz.Game.Abstractions.Services.Model;
 
 namespace Hagalaz.Game.Scripts.Skills.Magic.MiscSpells
 {
@@ -11,19 +13,13 @@ namespace Hagalaz.Game.Scripts.Skills.Magic.MiscSpells
     {
         private readonly IItemBuilder _itemBuilder;
         private readonly ICharacter _caster;
+        private readonly MagicMiscSpellDto _definition;
 
-        /// <summary>
-        /// </summary>
-        private static readonly RuneType[] _runes = [RuneType.Nature, RuneType.Water, RuneType.Earth];
-
-        /// <summary>
-        /// </summary>
-        private static readonly int[] _runeAmounts = [2, 4, 4];
-
-        public BonesToPeaches(IItemBuilder itemBuilder, ICharacterContextAccessor characterContextAccessor)
+        public BonesToPeaches(IItemBuilder itemBuilder, ICharacterContextAccessor characterContextAccessor, IMagicMiscSpellCatalog catalog)
         {
             _itemBuilder = itemBuilder;
             _caster = characterContextAccessor.Context.Character;
+            _definition = catalog.GetDefinition(MagicMiscSpellId.BonesToPeaches);
         }
 
         /// <summary>
@@ -38,7 +34,7 @@ namespace Hagalaz.Game.Scripts.Skills.Magic.MiscSpells
             }
 
             RemoveRequirements(_caster);
-            return BonesConversion.TryConvert(_caster, _itemBuilder, 6883, 35.5);
+            return BonesConversion.TryConvert(_caster, _itemBuilder, 6883, _definition.BaseExperience);
         }
 
         /// <summary>
@@ -46,12 +42,12 @@ namespace Hagalaz.Game.Scripts.Skills.Magic.MiscSpells
         /// </summary>
         /// <param name="caster">The caster.</param>
         /// <returns></returns>
-        private static bool CheckRequirements(ICharacter caster) => caster.Magic.CheckMagicLevel(60) && caster.Magic.CheckRunes(_runes, _runeAmounts);
+        private bool CheckRequirements(ICharacter caster) => caster.Magic.CheckMagicLevel(_definition.RequiredLevel) && caster.Magic.CheckRunes(_definition.RequiredRunes, _definition.RequiredRuneCounts);
 
         /// <summary>
         ///     Removes the requirements.
         /// </summary>
         /// <param name="caster">The caster.</param>
-        private static void RemoveRequirements(ICharacter caster) => caster.Magic.RemoveRunes(_runes, _runeAmounts);
+        private void RemoveRequirements(ICharacter caster) => caster.Magic.RemoveRunes(_definition.RequiredRunes, _definition.RequiredRuneCounts);
     }
 }

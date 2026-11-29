@@ -17,7 +17,7 @@ internal static class AlchemyOperations
         int coinAmount,
         int animationId,
         int graphicId,
-        int experience,
+        double experience,
         Func<bool> checkRequirements,
         Action removeRunes)
     {

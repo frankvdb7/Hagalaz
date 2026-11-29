@@ -4414,6 +4414,42 @@ namespace Hagalaz.Data.Migrations
                     MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "utf8");
                 });
 
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsMagicMiscSpellDefinition", b =>
+                {
+                    b.Property<string>("SpellId")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("spell_id");
+
+                    b.Property<decimal>("BaseExperience")
+                        .HasPrecision(11, 2)
+                        .HasColumnType("decimal(11,2)")
+                        .HasColumnName("base_experience");
+
+                    b.Property<byte>("RequiredLevel")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("required_level");
+
+                    b.Property<string>("RequiredRuneCounts")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("required_rune_counts");
+
+                    b.Property<string>("RequiredRunes")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("required_runes");
+
+                    b.HasKey("SpellId")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("skills_magic_misc_spell_definitions", (string)null);
+
+                    b.HasAnnotation("MySQL:Collation", "utf8_general_ci");
+
+                    MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "utf8");
+                });
+
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsMagicTeleportDefinition", b =>
                 {
                     b.Property<short>("ButtonId")

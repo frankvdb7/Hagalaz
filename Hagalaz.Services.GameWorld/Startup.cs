@@ -432,6 +432,9 @@ namespace Hagalaz.Services.GameWorld
             services.AddScoped<IMagicService, MagicService>();
             services.AddSingleton<CombatSpellCatalog>();
             services.AddSingleton<ICombatSpellCatalog>(provider => provider.GetRequiredService<CombatSpellCatalog>());
+            services.AddScoped<IMagicMiscSpellDefinitionRepository, MagicMiscSpellDefinitionRepository>();
+            services.AddSingleton<MagicMiscSpellCatalog>();
+            services.AddSingleton<IMagicMiscSpellCatalog>(provider => provider.GetRequiredService<MagicMiscSpellCatalog>());
             services.AddScoped<ILodestoneRepository, LodestoneRepository>();
             services.AddScoped<ILodestoneService, LodestoneService>();
             services.AddScoped<IFarmingPatchDefinitionRepository, FarmingPatchDefinitionRepository>();
@@ -769,6 +772,7 @@ namespace Hagalaz.Services.GameWorld
 
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<AgilityService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<CombatSpellCatalog>());
+            services.AddTransient<IStartupService>(provider => provider.GetRequiredService<MagicMiscSpellCatalog>());
             // Startup services run in registration order: the Fletching recipes and Herblore potions must load before ItemScriptProvider, whose script factories enumerate them.
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<FletchingService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<HerbloreService>());
