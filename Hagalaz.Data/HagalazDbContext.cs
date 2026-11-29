@@ -105,6 +105,7 @@ namespace Hagalaz.Data
         public virtual DbSet<SkillsMagicCombatDefinition> SkillsMagicCombatDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMagicEnchantDefinition> SkillsMagicEnchantDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMagicEnchantProduct> SkillsMagicEnchantProducts { get; set; } = null!;
+        public virtual DbSet<SkillsMagicMiscSpellDefinition> SkillsMagicMiscSpellDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMagicTeleportDefinition> SkillsMagicTeleportDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMiningOreDefinition> SkillsMiningOreDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMiningPickaxeDefinition> SkillsMiningPickaxeDefinitions { get; set; } = null!;
@@ -2934,6 +2935,18 @@ namespace Hagalaz.Data
                     .HasForeignKey(d => d.ButtonId)
                     .OnDelete(DeleteBehavior.ClientSetNull)
                     .HasConstraintName("skills_magic_enchant_products_ibfk_1");
+            });
+
+            modelBuilder.Entity<SkillsMagicMiscSpellDefinition>(entity =>
+            {
+                entity.HasKey(e => e.SpellId).HasName("PRIMARY");
+                entity.ToTable("skills_magic_misc_spell_definitions");
+                entity.ForMySQLHasCharset("utf8").ForMySQLHasCollation("utf8_general_ci");
+                entity.Property(e => e.SpellId).HasMaxLength(50).HasColumnName("spell_id");
+                entity.Property(e => e.RequiredLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_level");
+                entity.Property(e => e.BaseExperience).HasPrecision(11, 2).HasColumnName("base_experience");
+                entity.Property(e => e.RequiredRunes).HasColumnType("text").HasColumnName("required_runes");
+                entity.Property(e => e.RequiredRuneCounts).HasColumnType("text").HasColumnName("required_rune_counts");
             });
 
             modelBuilder.Entity<SkillsMagicTeleportDefinition>(entity =>
