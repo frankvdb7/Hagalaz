@@ -3,7 +3,7 @@
     public class SkillsMagicTeleportDefinition
     {
         public short ButtonId { get; set; }
-        public string SpellBook { get; set; } = null!;
+        public SkillsMagicTeleportBook SpellBook { get; set; }
         public ushort CoordX { get; set; }
         public ushort CoordY { get; set; }
         public byte CoordZ { get; set; }

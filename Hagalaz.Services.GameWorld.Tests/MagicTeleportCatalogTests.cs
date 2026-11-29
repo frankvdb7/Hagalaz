@@ -97,7 +97,7 @@ public sealed class MagicTeleportCatalogTests
     {
         var definitions = MagicTeleportDefinitionSeeder.CreateDefinitions();
 
-        var missing = Assert.Throws<InvalidOperationException>(() => MagicTeleportCatalog.CreateReadModel(definitions.Where(definition => !(definition.SpellBook == "StandartBook" && definition.ButtonId == 37))));
+        var missing = Assert.Throws<InvalidOperationException>(() => MagicTeleportCatalog.CreateReadModel(definitions.Where(definition => !(definition.SpellBook == SkillsMagicTeleportBook.StandartBook && definition.ButtonId == 37))));
         StringAssert.Contains(missing.Message, "StandardBook/37");
 
         var duplicate = Assert.Throws<InvalidOperationException>(() => MagicTeleportCatalog.CreateReadModel(definitions.Append(definitions[0])));
@@ -105,15 +105,16 @@ public sealed class MagicTeleportCatalogTests
     }
 
     [TestMethod]
-    [DataRow("StandartBook", (short)37, (ushort)0, (ushort)2840, (byte)0, (ushort)5, (byte)10, 19.0, "563,555,556", "1,1,1")]
-    [DataRow("StandartBook", (short)37, (ushort)2413, (ushort)2840, (byte)4, (ushort)5, (byte)10, 19.0, "563,555,556", "1,1,1")]
-    [DataRow("StandartBook", (short)37, (ushort)2413, (ushort)2840, (byte)0, (ushort)5, (byte)100, 19.0, "563,555,556", "1,1,1")]
-    [DataRow("StandartBook", (short)37, (ushort)2413, (ushort)2840, (byte)0, (ushort)5, (byte)10, 19.0, "999999", "1")]
-    [DataRow("StandartBook", (short)37, (ushort)2413, (ushort)2840, (byte)0, (ushort)5, (byte)10, 19.0, "563,555", "1")]
-    public void CreateReadModel_RejectsInvalidDefinition(string book, short buttonId, ushort x, ushort y, byte z, ushort distance, byte level, double xp, string runes, string counts)
+    [DataRow(SkillsMagicTeleportBook.StandartBook, (short)37, (ushort)0, (ushort)2840, (byte)0, (ushort)5, (byte)10, 19.0, "563,555,556", "1,1,1")]
+    [DataRow(SkillsMagicTeleportBook.StandartBook, (short)37, (ushort)2413, (ushort)2840, (byte)4, (ushort)5, (byte)10, 19.0, "563,555,556", "1,1,1")]
+    [DataRow(SkillsMagicTeleportBook.StandartBook, (short)37, (ushort)2413, (ushort)2840, (byte)0, (ushort)5, (byte)100, 19.0, "563,555,556", "1,1,1")]
+    [DataRow(SkillsMagicTeleportBook.StandartBook, (short)37, (ushort)2413, (ushort)2840, (byte)0, (ushort)5, (byte)10, 19.0, "999999", "1")]
+    [DataRow(SkillsMagicTeleportBook.StandartBook, (short)37, (ushort)2413, (ushort)2840, (byte)0, (ushort)5, (byte)10, 19.0, "563,555", "1")]
+    [DataRow((SkillsMagicTeleportBook)0, (short)37, (ushort)2413, (ushort)2840, (byte)0, (ushort)5, (byte)10, 19.0, "563,555,556", "1,1,1")]
+    public void CreateReadModel_RejectsInvalidDefinition(SkillsMagicTeleportBook book, short buttonId, ushort x, ushort y, byte z, ushort distance, byte level, double xp, string runes, string counts)
     {
         var definitions = MagicTeleportDefinitionSeeder.CreateDefinitions().ToList();
-        var definition = definitions.Single(row => row.SpellBook == "StandartBook" && row.ButtonId == 37);
+        var definition = definitions.Single(row => row.SpellBook == SkillsMagicTeleportBook.StandartBook && row.ButtonId == 37);
         definition.SpellBook = book;
         definition.ButtonId = buttonId;
         definition.CoordX = x;

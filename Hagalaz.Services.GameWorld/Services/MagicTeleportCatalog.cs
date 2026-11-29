@@ -61,14 +61,12 @@ public sealed class MagicTeleportCatalog(IServiceProvider serviceProvider) : ITe
 
     private static TeleportSpellDto MapAndValidate(SkillsMagicTeleportDefinition entity)
     {
-        var spellBook = entity.SpellBook switch
+        if (!Enum.IsDefined(entity.SpellBook))
         {
-            "StandartBook" => MagicBook.StandardBook,
-            "AncientBook" => MagicBook.AncientBook,
-            "LunarBook" => MagicBook.LunarBook,
-            "DungeoneeringBook" => MagicBook.DungeoneeringBook,
-            _ => throw new InvalidOperationException($"Invalid teleport spellbook '{entity.SpellBook}' for button '{entity.ButtonId}'.")
-        };
+            throw new InvalidOperationException($"Invalid teleport spellbook '{entity.SpellBook}' for button '{entity.ButtonId}'.");
+        }
+
+        var spellBook = (MagicBook)entity.SpellBook;
 
         if (entity.ButtonId <= 0)
         {

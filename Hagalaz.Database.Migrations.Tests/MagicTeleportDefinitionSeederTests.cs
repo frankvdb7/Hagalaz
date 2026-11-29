@@ -36,12 +36,12 @@ public sealed class MagicTeleportDefinitionSeederTests
         await using var context = CreateContext();
         var definitions = await context.SkillsMagicTeleportDefinitions.AsNoTracking().ToListAsync();
         Assert.AreEqual(26, definitions.Count);
-        Assert.AreEqual(8, definitions.Count(definition => definition.SpellBook == "StandartBook"));
-        Assert.AreEqual(8, definitions.Count(definition => definition.SpellBook == "AncientBook"));
-        Assert.AreEqual(10, definitions.Count(definition => definition.SpellBook == "LunarBook"));
+        Assert.AreEqual(8, definitions.Count(definition => definition.SpellBook == SkillsMagicTeleportBook.StandartBook));
+        Assert.AreEqual(8, definitions.Count(definition => definition.SpellBook == SkillsMagicTeleportBook.AncientBook));
+        Assert.AreEqual(10, definitions.Count(definition => definition.SpellBook == SkillsMagicTeleportBook.LunarBook));
         Assert.AreEqual(3, definitions.Count(definition => definition.ButtonId == 40));
 
-        var camelot = definitions.Single(definition => definition.SpellBook == "StandartBook" && definition.ButtonId == 51);
+        var camelot = definitions.Single(definition => definition.SpellBook == SkillsMagicTeleportBook.StandartBook && definition.ButtonId == 51);
         Assert.AreEqual((ushort)2757, camelot.CoordX);
         Assert.AreEqual((ushort)3478, camelot.CoordY);
         Assert.AreEqual((byte)45, camelot.RequiredLevel);
@@ -59,7 +59,7 @@ public sealed class MagicTeleportDefinitionSeederTests
             context.SkillsMagicTeleportDefinitions.Add(new SkillsMagicTeleportDefinition
             {
                 ButtonId = 40,
-                SpellBook = "AncientBook",
+                SpellBook = SkillsMagicTeleportBook.AncientBook,
                 CoordX = 1111,
                 CoordY = 2222,
                 CoordZ = 0,
@@ -78,7 +78,7 @@ public sealed class MagicTeleportDefinitionSeederTests
         await using var verify = CreateContext();
         Assert.AreEqual(26, await verify.SkillsMagicTeleportDefinitions.CountAsync());
         var preserved = await verify.SkillsMagicTeleportDefinitions.AsNoTracking()
-            .SingleAsync(definition => definition.SpellBook == "AncientBook" && definition.ButtonId == 40);
+            .SingleAsync(definition => definition.SpellBook == SkillsMagicTeleportBook.AncientBook && definition.ButtonId == 40);
         Assert.AreEqual((ushort)1111, preserved.CoordX);
         Assert.AreEqual(999m, preserved.Experience);
     }

@@ -11,9 +11,9 @@ namespace Hagalaz.Database.Migrations.Seeding;
 /// </summary>
 public sealed class MagicTeleportDefinitionSeeder(HagalazDbContext context, ILogger<MagicTeleportDefinitionSeeder> logger) : IGameWorldSeeder
 {
-    private const string StandardBook = "StandartBook";
-    private const string AncientBook = "AncientBook";
-    private const string LunarBook = "LunarBook";
+    private const SkillsMagicTeleportBook StandardBook = SkillsMagicTeleportBook.StandartBook;
+    private const SkillsMagicTeleportBook AncientBook = SkillsMagicTeleportBook.AncientBook;
+    private const SkillsMagicTeleportBook LunarBook = SkillsMagicTeleportBook.LunarBook;
 
     private const int Air = 556, Water = 555, Earth = 557, Fire = 554, Law = 563, Blood = 565, Soul = 566, Astral = 9075;
 
