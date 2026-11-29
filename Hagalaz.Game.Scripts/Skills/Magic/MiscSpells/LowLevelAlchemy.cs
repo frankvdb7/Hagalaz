@@ -30,21 +30,7 @@ namespace Hagalaz.Game.Scripts.Skills.Magic.MiscSpells
         /// <returns></returns>
         public bool Cast(IItem item)
         {
-            return AlchemyOperations.Cast(_caster, item, _itemBuilder, item.ItemDefinition.LowAlchemyValue, 712, 112, _definition.BaseExperience,
-                () => CheckRequirements(_caster), () => RemoveRequirements(_caster));
+            return AlchemyOperations.Cast(_caster, item, _itemBuilder, _definition, item.ItemDefinition.LowAlchemyValue, 712, 112, _definition.BaseExperience);
         }
-
-        /// <summary>
-        ///     Checks the requirements.
-        /// </summary>
-        /// <param name="caster">The caster.</param>
-        /// <returns></returns>
-        private bool CheckRequirements(ICharacter caster) => caster.Magic.CheckMagicLevel(_definition.RequiredLevel) && caster.Magic.CheckRunes(_definition.RequiredRunes, _definition.RequiredRuneCounts);
-
-        /// <summary>
-        ///     Removes the requirements.
-        /// </summary>
-        /// <param name="caster">The caster.</param>
-        private void RemoveRequirements(ICharacter caster) => caster.Magic.RemoveRunes(_definition.RequiredRunes, _definition.RequiredRuneCounts);
     }
 }
