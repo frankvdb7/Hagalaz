@@ -428,6 +428,7 @@ namespace Hagalaz.Services.GameWorld
             services.AddScoped<IMiningService, MiningService>();
             services.AddScoped<IMagicEnchantingSpellsProductRepository, MagicEnchantingSpellsProductRepository>();
             services.AddScoped<IMagicCombatSpellsRepository, MagicCombatSpellsRepository>();
+            services.AddScoped<IMagicTeleportDefinitionRepository, MagicTeleportDefinitionRepository>();
             services.AddScoped<IMagicEnchantingSpellsRepository, MagicEnchantingSpellsRepository>();
             services.AddScoped<IMagicService, MagicService>();
             services.AddSingleton<CombatSpellCatalog>();
@@ -435,6 +436,8 @@ namespace Hagalaz.Services.GameWorld
             services.AddScoped<IMagicMiscSpellDefinitionRepository, MagicMiscSpellDefinitionRepository>();
             services.AddSingleton<MagicMiscSpellCatalog>();
             services.AddSingleton<IMagicMiscSpellCatalog>(provider => provider.GetRequiredService<MagicMiscSpellCatalog>());
+            services.AddSingleton<MagicTeleportCatalog>();
+            services.AddSingleton<ITeleportSpellCatalog>(provider => provider.GetRequiredService<MagicTeleportCatalog>());
             services.AddScoped<ILodestoneRepository, LodestoneRepository>();
             services.AddScoped<ILodestoneService, LodestoneService>();
             services.AddScoped<IFarmingPatchDefinitionRepository, FarmingPatchDefinitionRepository>();
@@ -773,6 +776,7 @@ namespace Hagalaz.Services.GameWorld
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<AgilityService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<CombatSpellCatalog>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<MagicMiscSpellCatalog>());
+            services.AddTransient<IStartupService>(provider => provider.GetRequiredService<MagicTeleportCatalog>());
             // Startup services run in registration order: the Fletching recipes and Herblore potions must load before ItemScriptProvider, whose script factories enumerate them.
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<FletchingService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<HerbloreService>());

@@ -4,10 +4,13 @@ using Hagalaz.Game.Abstractions.Builders.Item;
 using Hagalaz.Game.Abstractions.Builders.Projectile;
 using Hagalaz.Game.Abstractions.Mediator;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Model;
+using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Abstractions.Providers;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Scripts.Skills.Combat.Magic;
+using Hagalaz.Game.Scripts.Skills.Magic.TeleportSpells;
 using Hagalaz.Game.Scripts.Widgets.Tabs;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
@@ -39,6 +42,121 @@ public sealed class SpellBookTabTests
         var script = provider.GetRequiredService<SpellBookTab>();
 
         Assert.IsNotNull(script);
+    }
+
+    [TestMethod]
+    public void CreateTeleports_UsesBookAndButtonAndRetainsCastRequirements()
+    {
+        var definitions = new[]
+        {
+            new TeleportSpellDto
+            {
+                ButtonId = 40,
+                SpellBook = MagicBook.StandardBook,
+                CoordX = 3213,
+                CoordY = 3428,
+                Distance = 5,
+                RequiredLevel = 25,
+                Experience = 35,
+                RequiredRunes = [RuneType.Law, RuneType.Fire, RuneType.Air],
+                RequiredRuneCounts = [1, 1, 3]
+            },
+            new TeleportSpellDto
+            {
+                ButtonId = 40,
+                SpellBook = MagicBook.AncientBook,
+                CoordX = 3097,
+                CoordY = 9869,
+                Distance = 1,
+                RequiredLevel = 54,
+                Experience = 64,
+                RequiredRunes = [RuneType.Law, RuneType.Fire, RuneType.Air],
+                RequiredRuneCounts = [2, 1, 1]
+            },
+            new TeleportSpellDto
+            {
+                ButtonId = 40,
+                SpellBook = MagicBook.LunarBook,
+                CoordX = 2613,
+                CoordY = 3381,
+                Distance = 2,
+                RequiredLevel = 85,
+                Experience = 89,
+                RequiredRunes = [RuneType.Astral, RuneType.Law, RuneType.Water],
+                RequiredRuneCounts = [3, 3, 8]
+            }
+        };
+
+        var teleports = SpellBookTab.CreateTeleports(definitions);
+        var standard = (StandardTeleportScript)teleports.Normal[40];
+        var ancient = teleports.Ancient[40];
+        var character = Substitute.For<ICharacter>();
+        character.Magic.CheckMagicLevel(25).Returns(true);
+        character.Magic.CheckRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>()).Returns(true);
+
+        Assert.AreEqual(3213, standard.Destination.X);
+        Assert.AreEqual(3428, standard.Destination.Y);
+        Assert.AreEqual(5, standard.TeleportDistance);
+        Assert.AreEqual(35, standard.MagicExperience);
+        Assert.IsTrue(standard.CanTeleport(character));
+        character.Magic.Received(1).CheckRunes(
+            Arg.Is<RuneType[]>(runes => runes.SequenceEqual(new[] { RuneType.Law, RuneType.Fire, RuneType.Air })),
+            Arg.Is<int[]>(counts => counts.SequenceEqual(new[] { 1, 1, 3 })));
+        standard.OnTeleportStarted(character);
+        character.Magic.Received(1).RemoveRunes(
+            Arg.Is<RuneType[]>(runes => runes.SequenceEqual(new[] { RuneType.Law, RuneType.Fire, RuneType.Air })),
+            Arg.Is<int[]>(counts => counts.SequenceEqual(new[] { 1, 1, 3 })));
+
+        Assert.AreEqual(MagicBook.AncientBook, ancient.Book);
+        Assert.AreEqual(3097, ancient.Destination.X);
+        Assert.AreEqual(2613, teleports.Lunar[40].Destination.X);
+        Assert.AreEqual(1, teleports.Normal.Count);
+        Assert.AreEqual(1, teleports.Ancient.Count);
+        Assert.AreEqual(1, teleports.Lunar.Count);
+    }
+
+    [TestMethod]
+    public void StandardTeleportScript_RejectsMissingLevelOrRunes()
+    {
+        var spell = new StandardTeleportScript(
+            MagicBook.StandardBook,
+            3213,
+            3428,
+            0,
+            5,
+            25,
+            35,
+            [RuneType.Law, RuneType.Fire, RuneType.Air],
+            [1, 1, 3]);
+        var character = Substitute.For<ICharacter>();
+        character.Magic.CheckMagicLevel(25).Returns(false);
+        character.Magic.CheckRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>()).Returns(true);
+
+        Assert.IsFalse(spell.CanTeleport(character));
+
+        character.Magic.CheckMagicLevel(25).Returns(true);
+        character.Magic.CheckRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>()).Returns(false);
+
+        Assert.IsFalse(spell.CanTeleport(character));
+    }
+
+    [TestMethod]
+    public void HomeTeleport_KeepsItsDedicatedQueuedTaskBehavior()
+    {
+        var destination = Location.Create(3200, 3200, 0);
+        var character = Substitute.For<ICharacter>();
+        var homeTeleport = new AllowedHomeTeleport(destination);
+
+        homeTeleport.PerformTeleport(character);
+
+        character.Received(1).Interrupt(homeTeleport);
+        character.Movement.Received(1).Lock(true);
+        character.Received(1).QueueTask(Arg.Is<ITaskItem>(task => task is HomeTeleportTask));
+    }
+
+    private sealed class AllowedHomeTeleport(ILocation destination) : HomeTeleport(destination)
+    {
+        public override bool CanPerformTeleport(ICharacter caster) => true;
     }
 
     [TestMethod]
@@ -198,6 +316,12 @@ public sealed class SpellBookTabTests
         services.AddSingleton(_ => Substitute.For<IScopedGameMediator>());
         services.AddSingleton(_ => Substitute.For<IMagicService>());
         services.AddSingleton(_ => catalog ?? Substitute.For<ICombatSpellCatalog>());
+        services.AddSingleton<ITeleportSpellCatalog>(_ =>
+        {
+            var teleportCatalog = Substitute.For<ITeleportSpellCatalog>();
+            teleportCatalog.Teleports.Returns(Array.Empty<TeleportSpellDto>());
+            return teleportCatalog;
+        });
         services.AddSingleton(_ => Substitute.For<IItemBuilder>());
         services.AddSingleton(_ => Substitute.For<IProjectileBuilder>());
         services.AddTransient<SpellBookTab>();

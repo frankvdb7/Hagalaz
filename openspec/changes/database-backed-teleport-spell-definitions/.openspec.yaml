@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-11-29
+goal: Move the 26 ordinary Standard, Ancient, and Lunar spellbook teleports to
+  the existing seeded definition table and startup catalog while preserving C#
+  execution behavior.

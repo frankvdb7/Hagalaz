@@ -71,22 +71,48 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
             return spells;
         }
 
-        private static readonly (Dictionary<int, ITeleportSpellScript> Normal, Dictionary<int, ITeleportSpellScript> Ancient, Dictionary<int, ITeleportSpellScript> Lunar) _teleports = CreateTeleports();
+        private readonly Dictionary<int, ITeleportSpellScript> _normalTeleports;
+        private readonly Dictionary<int, ITeleportSpellScript> _ancientTeleports;
+        private readonly Dictionary<int, ITeleportSpellScript> _lunarTeleports;
 
-        /// <summary>
-        ///     Contains normal teleports.
-        /// </summary>
-        private static Dictionary<int, ITeleportSpellScript> _normalTeleports => _teleports.Normal;
+        internal static (Dictionary<int, ITeleportSpellScript> Normal, Dictionary<int, ITeleportSpellScript> Ancient, Dictionary<int, ITeleportSpellScript> Lunar)
+            CreateTeleports(IEnumerable<TeleportSpellDto> definitions)
+        {
+            var normalTeleports = new Dictionary<int, ITeleportSpellScript>();
+            var ancientTeleports = new Dictionary<int, ITeleportSpellScript>();
+            var lunarTeleports = new Dictionary<int, ITeleportSpellScript>();
 
-        /// <summary>
-        ///     Contains ancient teleports.
-        /// </summary>
-        private static Dictionary<int, ITeleportSpellScript> _ancientTeleports => _teleports.Ancient;
+            foreach (var definition in definitions)
+            {
+                var teleport = new StandardTeleportScript(
+                    definition.SpellBook,
+                    definition.CoordX,
+                    definition.CoordY,
+                    definition.CoordZ,
+                    definition.Distance,
+                    definition.RequiredLevel,
+                    definition.Experience,
+                    definition.RequiredRunes.ToArray(),
+                    definition.RequiredRuneCounts.ToArray());
 
-        /// <summary>
-        ///     Contains lunar teleports.
-        /// </summary>
-        private static Dictionary<int, ITeleportSpellScript> _lunarTeleports => _teleports.Lunar;
+                switch (definition.SpellBook)
+                {
+                    case MagicBook.StandardBook:
+                        normalTeleports.Add(definition.ButtonId, teleport);
+                        break;
+                    case MagicBook.AncientBook:
+                        ancientTeleports.Add(definition.ButtonId, teleport);
+                        break;
+                    case MagicBook.LunarBook:
+                        lunarTeleports.Add(definition.ButtonId, teleport);
+                        break;
+                    default:
+                        continue;
+                }
+            }
+
+            return (normalTeleports, ancientTeleports, lunarTeleports);
+        }
 
         private readonly IScopedGameMediator _gameMediator;
         private readonly IServiceProvider _serviceProvider;
@@ -95,234 +121,13 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
         private readonly IItemBuilder _itemBuilder;
         private readonly IProjectileBuilder _projectileBuilder;
 
-        private static (Dictionary<int, ITeleportSpellScript> Normal, Dictionary<int, ITeleportSpellScript> Ancient, Dictionary<int, ITeleportSpellScript> Lunar) CreateTeleports()
-        {
-            var normalTeleports = new Dictionary<int, ITeleportSpellScript>();
-            var ancientTeleports = new Dictionary<int, ITeleportSpellScript>();
-            var lunarTeleports = new Dictionary<int, ITeleportSpellScript>();
-            normalTeleports.Add(37,
-                new StandardTeleportScript(MagicBook.StandardBook,
-                    2413,
-                    2840,
-                    0,
-                    5,
-                    10,
-                    19,
-                    [RuneType.Law, RuneType.Water, RuneType.Air],
-                    [
-                        1, 1, 1
-                    ])); // Mobilising armies teleport
-            normalTeleports.Add(40,
-                new StandardTeleportScript(MagicBook.StandardBook,
-                    3213,
-                    3428,
-                    0,
-                    5,
-                    25,
-                    35,
-                    [RuneType.Law, RuneType.Fire, RuneType.Air],
-                    [
-                        1, 1, 3
-                    ])); // Varrock teleport
-            normalTeleports.Add(43,
-                new StandardTeleportScript(MagicBook.StandardBook,
-                    3222,
-                    3218,
-                    0,
-                    4,
-                    31,
-                    41,
-                    [RuneType.Law, RuneType.Earth, RuneType.Air],
-                    [
-                        1, 1, 3
-                    ])); // Lumbridge teleport
-            normalTeleports.Add(46,
-                new StandardTeleportScript(MagicBook.StandardBook,
-                    2965,
-                    3380,
-                    0,
-                    4,
-                    37,
-                    48,
-                    [RuneType.Law, RuneType.Water, RuneType.Air],
-                    [
-                        1, 1, 3
-                    ])); // Falador teleport
-            normalTeleports.Add(51,
-                new StandardTeleportScript(MagicBook.StandardBook, 2757, 3478, 0, 3, 45, 55.5, [RuneType.Law, RuneType.Air], [1, 5])); // Camelot teleport
-            normalTeleports.Add(57,
-                new StandardTeleportScript(MagicBook.StandardBook, 2662, 3307, 0, 6, 51, 61, [RuneType.Law, RuneType.Water], [2, 2])); // Ardougne teleport
-            normalTeleports.Add(62,
-                new StandardTeleportScript(MagicBook.StandardBook, 2931, 4711, 0, 3, 58, 68, [RuneType.Law, RuneType.Earth], [2, 2])); // Watchtower teleport
-            normalTeleports.Add(69,
-                new StandardTeleportScript(MagicBook.StandardBook, 2891, 3678, 0, 3, 61, 71, [RuneType.Law, RuneType.Fire], [2, 2])); // Trollheim teleport
-
-            ancientTeleports.Add(40,
-                new StandardTeleportScript(MagicBook.AncientBook,
-                    3097,
-                    9869,
-                    0,
-                    1,
-                    54,
-                    64,
-                    [RuneType.Law, RuneType.Fire, RuneType.Air],
-                    [
-                        2, 1, 1
-                    ])); // Paddewwa teleport
-            ancientTeleports.Add(41,
-                new StandardTeleportScript(MagicBook.AncientBook, 3308, 3332, 0, 1, 60, 70, [RuneType.Law, RuneType.Soul], [2, 1])); // Senntisten teleport
-            ancientTeleports.Add(42,
-                new StandardTeleportScript(MagicBook.AncientBook, 3494, 3477, 0, 2, 66, 76, [RuneType.Law, RuneType.Blood], [2, 1])); // Kharyrll  teleport
-            ancientTeleports.Add(43,
-                new StandardTeleportScript(MagicBook.AncientBook, 3003, 3470, 0, 2, 72, 82, [RuneType.Law, RuneType.Water], [2, 4])); // Lassar  teleport
-            ancientTeleports.Add(44,
-                new StandardTeleportScript(MagicBook.AncientBook,
-                    2966,
-                    3696,
-                    0,
-                    2,
-                    78,
-                    88,
-                    [RuneType.Law, RuneType.Fire, RuneType.Air],
-                    [
-                        2, 3, 2
-                    ])); // Dareeyak  teleport
-            ancientTeleports.Add(45,
-                new StandardTeleportScript(MagicBook.AncientBook, 3185, 3664, 0, 3, 84, 94, [RuneType.Law, RuneType.Soul], [2, 2])); // Carrallangar  teleport
-            ancientTeleports.Add(46,
-                new StandardTeleportScript(MagicBook.AncientBook, 3287, 3883, 0, 2, 90, 100, [RuneType.Law, RuneType.Blood], [2, 2])); // Annakarl  teleport
-            ancientTeleports.Add(47,
-                new StandardTeleportScript(MagicBook.AncientBook, 2972, 3873, 0, 2, 96, 106, [RuneType.Law, RuneType.Water], [2, 8])); // Ghorrock  teleport
-
-            lunarTeleports.Add(43,
-                new StandardTeleportScript(MagicBook.LunarBook,
-                    2110,
-                    3915,
-                    0,
-                    2,
-                    69,
-                    66,
-                    [RuneType.Astral, RuneType.Law, RuneType.Earth],
-                    [
-                        2, 1, 2
-                    ])); // Moonclan teleport
-            lunarTeleports.Add(54,
-                new StandardTeleportScript(MagicBook.LunarBook,
-                    2455,
-                    3234,
-                    0,
-                    1,
-                    71,
-                    69,
-                    [RuneType.Astral, RuneType.Law, RuneType.Earth],
-                    [
-                        2, 1, 6
-                    ])); // Ourania teleport
-            lunarTeleports.Add(67,
-                new StandardTeleportScript(MagicBook.LunarBook,
-                    3007,
-                    3321,
-                    0,
-                    2,
-                    72,
-                    70,
-                    [RuneType.Astral, RuneType.Law, RuneType.Air],
-                    [
-                        2, 1, 2
-                    ])); // South Falador teleport
-            lunarTeleports.Add(47,
-                new StandardTeleportScript(MagicBook.LunarBook,
-                    2541,
-                    3760,
-                    0,
-                    2,
-                    72,
-                    71,
-                    [RuneType.Astral, RuneType.Law, RuneType.Water],
-                    [
-                        2, 1, 1
-                    ])); // Waterbirth teleport
-            lunarTeleports.Add(22,
-                new StandardTeleportScript(MagicBook.LunarBook,
-                    2519,
-                    3571,
-                    0,
-                    2,
-                    75,
-                    76,
-                    [RuneType.Astral, RuneType.Law, RuneType.Fire],
-                    [
-                        2, 2, 3
-                    ])); // Barbarian teleport
-            lunarTeleports.Add(69,
-                new StandardTeleportScript(MagicBook.LunarBook,
-                    2636,
-                    3340,
-                    0,
-                    2,
-                    76,
-                    76,
-                    [RuneType.Astral, RuneType.Law, RuneType.Water],
-                    [
-                        2, 1, 5
-                    ])); // North Ardougne teleport
-            lunarTeleports.Add(41,
-                new StandardTeleportScript(MagicBook.LunarBook,
-                    2660,
-                    3157,
-                    0,
-                    2,
-                    78,
-                    80,
-                    [RuneType.Astral, RuneType.Law, RuneType.Water],
-                    [
-                        2, 2, 4
-                    ])); // Khazard teleport
-            lunarTeleports.Add(40,
-                new StandardTeleportScript(MagicBook.LunarBook,
-                    2613,
-                    3381,
-                    0,
-                    2,
-                    85,
-                    89,
-                    [RuneType.Astral, RuneType.Law, RuneType.Water],
-                    [
-                        3, 3, 8
-                    ])); // Fishing guild teleport
-            lunarTeleports.Add(44,
-                new StandardTeleportScript(MagicBook.LunarBook,
-                    2805,
-                    3434,
-                    0,
-                    2,
-                    87,
-                    92,
-                    [RuneType.Astral, RuneType.Law, RuneType.Water],
-                    [
-                        3, 3, 10
-                    ])); // Catherby teleport
-            lunarTeleports.Add(51,
-                new StandardTeleportScript(MagicBook.LunarBook,
-                    2952,
-                    3931,
-                    0,
-                    2,
-                    89,
-                    96,
-                    [RuneType.Astral, RuneType.Law, RuneType.Water],
-                    [
-                        3, 3, 8
-                    ])); // Ice plateau teleport
-            return (normalTeleports, ancientTeleports, lunarTeleports);
-        }
-
         private IGameConnectHandle _settingsChanged = default!;
         private IGameConnectHandle _bookChanged = default!;
 
         public SpellBookTab(
             ICharacterContextAccessor characterContextAccessor, IScopedGameMediator gameMediator, IServiceProvider serviceProvider,
-            IMagicService magicService, ICombatSpellCatalog combatSpellCatalog, IItemBuilder itemBuilder, IProjectileBuilder projectileBuilder) : base(characterContextAccessor)
+            IMagicService magicService, ICombatSpellCatalog combatSpellCatalog, ITeleportSpellCatalog teleportSpellCatalog, IItemBuilder itemBuilder,
+            IProjectileBuilder projectileBuilder) : base(characterContextAccessor)
         {
             _gameMediator = gameMediator;
             _serviceProvider = serviceProvider;
@@ -330,6 +135,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
             _combatSpellCatalog = combatSpellCatalog;
             _itemBuilder = itemBuilder;
             _projectileBuilder = projectileBuilder;
+            (_normalTeleports, _ancientTeleports, _lunarTeleports) = CreateTeleports(teleportSpellCatalog.Teleports);
         }
 
         /// <summary>
