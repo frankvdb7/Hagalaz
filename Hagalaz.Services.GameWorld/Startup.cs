@@ -401,6 +401,9 @@ namespace Hagalaz.Services.GameWorld
             services.AddScoped<IHerblorePotionDefinitionRepository, HerblorePotionDefinitionRepository>();
             services.AddSingleton<HerbloreService>();
             services.AddSingleton<IHerbloreService>(provider => provider.GetRequiredService<HerbloreService>());
+            services.AddScoped<ISmithingDefinitionRepository, SmithingDefinitionRepository>();
+            services.AddSingleton<SmithingService>();
+            services.AddSingleton<ISmithingService>(provider => provider.GetRequiredService<SmithingService>());
             services.AddScoped<IPrayerService, PrayerService>();
             services.AddScoped<IPrayerRepository, PrayerRepository>();
             services.AddScoped<IRunecraftingService, RunecraftingService>();
@@ -769,6 +772,7 @@ namespace Hagalaz.Services.GameWorld
             // Startup services run in registration order: the Fletching recipes and Herblore potions must load before ItemScriptProvider, whose script factories enumerate them.
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<FletchingService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<HerbloreService>());
+            services.AddTransient<IStartupService>(provider => provider.GetRequiredService<SmithingService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<AreaStore>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<EquipmentStore>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<ItemStore>());

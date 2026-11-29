@@ -6,16 +6,17 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
 {
     public class RawOreScriptFactory : IItemScriptFactory
     {
+    private readonly ISmithingService _smithingService;
+
+    public RawOreScriptFactory(ISmithingService smithingService) => _smithingService = smithingService;
+
         public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts()
         {
             await Task.CompletedTask;
             var rawOreType = typeof(RawOre);
-            foreach (var t in Smithing.Bars)
+        foreach (var oreId in _smithingService.FindAll().SelectMany(definition => definition.RequiredOres).Select(ore => ore.Id).Distinct())
             {
-                foreach (var t1 in t.SmeltDefinition.RequiredOres.DistinctBy(t1 => t1.Id))
-                {
-                    yield return (t1.Id, rawOreType);
-                }
+            yield return (oreId, rawOreType);
             }
         }
     }

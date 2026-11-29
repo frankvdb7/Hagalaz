@@ -1,8 +1,10 @@
 using Hagalaz.Game.Abstractions.Builders.Item;
+using Hagalaz.Game.Abstractions.Logic.Random;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Events;
 using Hagalaz.Game.Abstractions.Providers;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Common;
 using Hagalaz.Game.Common.Events;
@@ -15,13 +17,15 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
     public class SmeltTask : RsTickTask
     {
         private readonly IItemBuilder _itemBuilder;
+        private readonly IRandomProvider _randomProvider;
 
-        public SmeltTask(ICharacterContextAccessor characterContextAccessor, IItemBuilder itemBuilder, IItemService itemService)
+        public SmeltTask(ICharacterContextAccessor characterContextAccessor, IItemBuilder itemBuilder, IItemService itemService, IRandomProvider randomProvider)
         {
             _itemBuilder = itemBuilder;
             Performer = characterContextAccessor.Context.Character;
             TickActionMethod = PerformTickImpl;
             _itemService = itemService;
+            _randomProvider = randomProvider;
             _interruptEvent = Performer.RegisterEventHandler<CreatureInterruptedEvent>(_ =>
             {
                 Cancel();
@@ -42,7 +46,7 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
         /// <summary>
         ///     The definition.
         /// </summary>
-        public SmithingDefinition Definition { get; set; } = null!;
+        public SmithingDto Definition { get; set; } = null!;
 
         /// <summary>
         ///     The times performed.
@@ -73,7 +77,7 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
 
             if (TickCount == 1 || TickCount % 6 == 0)
             {
-                var ores = Definition.SmeltDefinition.RequiredOres;
+                var ores = Definition.RequiredOres;
                 foreach (var ore in ores)
                 {
                     if (Performer.Inventory.Items.Contains(ore.Id, ore.Count))
@@ -82,14 +86,14 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
                     }
 
                     Performer.SendChatMessage("You need " + _itemService.FindItemDefinitionById(ore.Id).Name.ToLower() + " to create a " +
-                                              _itemService.FindItemDefinitionById(Definition.BarID).Name.ToLower() + ".");
+                                              _itemService.FindItemDefinitionById(Definition.BarId).Name.ToLower() + ".");
                     Cancel();
                     return;
                 }
 
                 Performer.QueueAnimation(Animation.Create(897));
                 Performer.SendChatMessage("You place the required ores and attempt to create a bar of " +
-                                          _itemService.FindItemDefinitionById(Definition.BarID).Name.ToLower().Replace(" bar", "") + ".");
+                                          _itemService.FindItemDefinitionById(Definition.BarId).Name.ToLower().Replace(" bar", "") + ".");
                 return;
             }
 
@@ -105,9 +109,9 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
                 if (IsSuccess())
                 {
                     Performer.SendChatMessage("You retrieve a bar of " +
-                                              _itemService.FindItemDefinitionById(Definition.BarID).Name.ToLower().Replace(" bar", "") + ".");
-                    Performer.Inventory.AddItem(_itemBuilder.Create().WithId(Definition.BarID).Build());
-                    Performer.Statistics.AddExperience(StatisticsConstants.Smithing, Definition.SmeltDefinition.SmithingExperience);
+                                              _itemService.FindItemDefinitionById(Definition.BarId).Name.ToLower().Replace(" bar", "") + ".");
+                    Performer.Inventory.AddItem(_itemBuilder.Create().WithId(Definition.BarId).Build());
+                    Performer.Statistics.AddExperience(StatisticsConstants.Smithing, Definition.SmeltingExperience);
                 }
                 else
                 {
@@ -122,7 +126,7 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
         private bool TryConsumeOres()
         {
             using var transaction = ItemContainerTransaction.Begin(Performer.Inventory);
-            foreach (var ore in Definition.SmeltDefinition.RequiredOres)
+            foreach (var ore in Definition.RequiredOres)
             {
                 if (!Performer.Inventory.TryRemoveItemExact(_itemBuilder.Create().WithId(ore.Id).WithCount(ore.Count).Build()))
                 {
@@ -143,9 +147,9 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
         private bool IsSuccess()
         {
             // iron ore
-            if (Definition.BarID == 2351)
+            if (Definition.BarId == 2351)
             {
-                return IsIronSmeltSuccessful(Performer.Statistics.GetSkillLevel(StatisticsConstants.Smithing), RandomStatic.Generator.Next(100));
+                return IsIronSmeltSuccessful(Performer.Statistics.GetSkillLevel(StatisticsConstants.Smithing), _randomProvider.Next(100));
             }
 
             return true;

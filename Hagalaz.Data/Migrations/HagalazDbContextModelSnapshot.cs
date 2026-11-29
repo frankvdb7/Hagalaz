@@ -3914,15 +3914,15 @@ namespace Hagalaz.Data.Migrations
                         .HasDefaultValue(0m)
                         .HasColumnName("product_experience");
 
+                    b.Property<ushort>("ProductId")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("product_id");
+
                     b.Property<uint>("ProductRegrowTicks")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int(11) unsigned")
                         .HasColumnName("product_regrow_ticks")
                         .HasDefaultValueSql("'0'");
-
-                    b.Property<ushort>("ProductId")
-                        .HasColumnType("smallint(6) unsigned")
-                        .HasColumnName("product_id");
 
                     b.Property<byte>("RequiredLevel")
                         .ValueGeneratedOnAdd()
@@ -4277,6 +4277,12 @@ namespace Hagalaz.Data.Migrations
                         .HasColumnType("smallint(6) unsigned")
                         .HasColumnName("button_id");
 
+                    b.Property<string>("SpellBook")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("enum('StandartBook','AncientBook','LunarBook','DungeoneeringBook')")
+                        .HasColumnName("spell_book")
+                        .HasDefaultValueSql("'StandartBook'");
+
                     b.Property<uint>("AutocastConfig")
                         .HasColumnType("int(11) unsigned")
                         .HasColumnName("autocast_config");
@@ -4329,12 +4335,6 @@ namespace Hagalaz.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("required_runes_counts");
-
-                    b.Property<string>("SpellBook")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("enum('StandartBook','AncientBook','LunarBook','DungeoneeringBook')")
-                        .HasColumnName("spell_book")
-                        .HasDefaultValueSql("'StandartBook'");
 
                     b.HasKey("ButtonId", "SpellBook")
                         .HasName("PRIMARY")
@@ -4781,6 +4781,104 @@ namespace Hagalaz.Data.Migrations
                     b.HasAnnotation("MySQL:Collation", "latin1_swedish_ci");
 
                     MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "latin1");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsSmithingBarDefinition", b =>
+                {
+                    b.Property<ushort>("BarId")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("bar_id");
+
+                    b.Property<byte>("DisplayOrder")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("display_order");
+
+                    b.Property<decimal>("ForgingExperience")
+                        .HasPrecision(11, 2)
+                        .HasColumnType("decimal(11,2)")
+                        .HasColumnName("forging_experience");
+
+                    b.Property<byte>("RequiredSmithingLevel")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("required_smithing_level");
+
+                    b.Property<decimal>("SmeltingExperience")
+                        .HasPrecision(11, 2)
+                        .HasColumnType("decimal(11,2)")
+                        .HasColumnName("smelting_experience");
+
+                    b.HasKey("BarId")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("skills_smithing_bar_definitions", (string)null);
+
+                    b.HasAnnotation("MySQL:Collation", "utf8_general_ci");
+
+                    MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "utf8");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsSmithingForgingOption", b =>
+                {
+                    b.Property<ushort>("BarId")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("bar_id");
+
+                    b.Property<byte>("Position")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("position");
+
+                    b.Property<ushort>("ProductCount")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("product_count");
+
+                    b.Property<ushort?>("ProductId")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("product_id");
+
+                    b.Property<byte>("RequiredBarCount")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("required_bar_count");
+
+                    b.Property<byte>("RequiredSmithingLevel")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("required_smithing_level");
+
+                    b.HasKey("BarId", "Position")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("skills_smithing_forging_options", (string)null);
+
+                    b.HasAnnotation("MySQL:Collation", "utf8_general_ci");
+
+                    MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "utf8");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsSmithingOreRequirement", b =>
+                {
+                    b.Property<ushort>("BarId")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("bar_id");
+
+                    b.Property<byte>("Position")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("position");
+
+                    b.Property<ushort>("OreCount")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("ore_count");
+
+                    b.Property<ushort>("OreId")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("ore_id");
+
+                    b.HasKey("BarId", "Position")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("skills_smithing_ore_requirements", (string)null);
+
+                    b.HasAnnotation("MySQL:Collation", "utf8_general_ci");
+
+                    MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "utf8");
                 });
 
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsSummoningDefinition", b =>
@@ -6081,6 +6179,28 @@ namespace Hagalaz.Data.Migrations
                     b.Navigation("SlayerMaster");
                 });
 
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsSmithingForgingOption", b =>
+                {
+                    b.HasOne("Hagalaz.Data.Entities.SkillsSmithingBarDefinition", "Bar")
+                        .WithMany("ForgingOptions")
+                        .HasForeignKey("BarId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Bar");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsSmithingOreRequirement", b =>
+                {
+                    b.HasOne("Hagalaz.Data.Entities.SkillsSmithingBarDefinition", "Bar")
+                        .WithMany("OreRequirements")
+                        .HasForeignKey("BarId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Bar");
+                });
+
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsWoodcuttingTreeDefinition", b =>
                 {
                     b.HasOne("Hagalaz.Data.Entities.SkillsWoodcuttingLogDefinition", "Log")
@@ -6343,6 +6463,13 @@ namespace Hagalaz.Data.Migrations
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsSlayerTaskDefinition", b =>
                 {
                     b.Navigation("CharactersSlayerTasks");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsSmithingBarDefinition", b =>
+                {
+                    b.Navigation("ForgingOptions");
+
+                    b.Navigation("OreRequirements");
                 });
 
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsWoodcuttingLogDefinition", b =>

@@ -3,6 +3,7 @@ using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Events;
 using Hagalaz.Game.Abstractions.Providers;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Common.Events;
 
@@ -38,12 +39,12 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
         /// <summary>
         ///     The definition.
         /// </summary>
-        public SmithingDefinition Definition { get; set; } = null!;
+        public SmithingDto Definition { get; set; } = null!;
 
         /// <summary>
         ///     The definition.
         /// </summary>
-        public ForgingBarEntry ForgeDefinition { get; set; } = null!;
+        public SmithingForgingOptionDto ForgeDefinition { get; set; } = null!;
 
         /// <summary>
         ///     The times performed.
@@ -76,15 +77,15 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
 
             if (TickCount == 1 || TickCount % 6 == 0)
             {
-                if (!Performer.Inventory.Items.Contains(Definition.BarID, ForgeDefinition.RequiredBarCount))
+                if (!Performer.Inventory.Items.Contains(Definition.BarId, ForgeDefinition.RequiredBarCount))
                 {
-                    Performer.SendChatMessage("You do not have sufficient " + _itemService.FindItemDefinitionById(Definition.BarID).Name.ToLower() + "s.");
+                    Performer.SendChatMessage("You do not have sufficient " + _itemService.FindItemDefinitionById(Definition.BarId).Name.ToLower() + "s.");
                     Cancel();
                     return;
                 }
 
                 Performer.QueueAnimation(Animation.Create(898));
-                //this.Performer.SendMessage("You place the required ores and attempt to create a bar of " + World.ItemsManager.GetItemDefinition(this.Definition.BarID).Name.ToLower().Replace(" bar", "") + ".");
+                //this.Performer.SendMessage("You place the required ores and attempt to create a bar of " + World.ItemsManager.GetItemDefinition(this.Definition.BarId).Name.ToLower().Replace(" bar", "") + ".");
                 return;
             }
 
@@ -94,18 +95,18 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
             }
 
             ForgeCount++;
-            if (!Performer.Inventory.TryRemoveItemExact(_itemBuilder.Create().WithId(Definition.BarID).WithCount(ForgeDefinition.RequiredBarCount).Build()))
+            if (!Performer.Inventory.TryRemoveItemExact(_itemBuilder.Create().WithId(Definition.BarId).WithCount(ForgeDefinition.RequiredBarCount).Build()))
             {
                 Cancel();
                 return;
             }
 
             // TODO message
-            //this.Performer.SendMessage("You retrieve a bar of " + World.ItemsManager.GetItemDefinition(this.Definition.BarID).Name.ToLower().Replace(" bar", "") + ".");
+            //this.Performer.SendMessage("You retrieve a bar of " + World.ItemsManager.GetItemDefinition(this.Definition.BarId).Name.ToLower().Replace(" bar", "") + ".");
 
             Performer.Inventory.AddItem(_itemBuilder.Create().WithId(ForgeDefinition.Product.Id).WithCount(ForgeDefinition.Product.Count).Build());
             Performer.Statistics.AddExperience(StatisticsConstants.Smithing,
-                Definition.ForgeDefinition.BaseSmithingExperience * ForgeDefinition.RequiredBarCount); // Stop smithing if leveled up.
+                Definition.ForgingExperience * ForgeDefinition.RequiredBarCount); // Stop smithing if leveled up.
         }
 
         /// <summary>

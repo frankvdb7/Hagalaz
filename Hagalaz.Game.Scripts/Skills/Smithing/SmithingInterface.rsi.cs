@@ -1,6 +1,7 @@
 using System;
 using System.Text;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Abstractions.Model.Widgets;
 using Hagalaz.Game.Abstractions.Providers;
 using Hagalaz.Game.Scripts.Model.Widgets;
@@ -16,7 +17,7 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
         /// <summary>
         ///     The definition.
         /// </summary>
-        public SmithingDefinition Definition { get; set; }
+        public SmithingDto Definition { get; set; } = null!;
 
         /// <summary>
         ///     Contains forge X handler.
@@ -26,7 +27,7 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
         /// <summary>
         ///     The entries; child as index
         /// </summary>
-        private Dictionary<int, ForgingBarEntry> _entries = new();
+        private Dictionary<int, SmithingForgingOptionDto> _entries = new();
 
         /// <summary>
         ///     The item manager
@@ -118,7 +119,7 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
                 for (var i = 0; i < 4; i++)
                 {
                     var b = 24 - i;
-                    foreach (var entry in Definition.ForgeDefinition.Entries)
+                    foreach (var entry in Definition.ForgingOptions)
                     {
                         InterfaceInstance.AttachClickHandler(b, clickHandlers[i]);
                         _entries.Add(b, entry);
@@ -138,7 +139,7 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
         private void SetItems()
         {
             short b = 17;
-            foreach (var entry in Definition.ForgeDefinition.Entries)
+            foreach (var entry in Definition.ForgingOptions)
             {
                 if (entry.Product.Id > 0)
                 {
@@ -152,7 +153,7 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
                 b += 8;
             }
 
-            InterfaceInstance.DrawString(14, _itemRepository.FindItemDefinitionById(Definition.BarID).Name);
+            InterfaceInstance.DrawString(14, _itemRepository.FindItemDefinitionById(Definition.BarId).Name);
         }
 
         /// <summary>
@@ -160,11 +161,11 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
         /// </summary>
         /// <param name="entry">The entry.</param>
         /// <returns></returns>
-        private string[] GetStrings(ForgingBarEntry entry)
+        private string[] GetStrings(SmithingForgingOptionDto entry)
         {
             var barString = new StringBuilder();
             var levelString = new StringBuilder();
-            if (Owner.Inventory.Items.Contains(Definition.BarID, entry.RequiredBarCount))
+            if (Owner.Inventory.Items.Contains(Definition.BarId, entry.RequiredBarCount))
             {
                 barString.Append("<col=00FF00>");
             }
