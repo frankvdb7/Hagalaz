@@ -21,6 +21,7 @@ public static class GameWorldSeeding
         services.AddScoped<IGameWorldSeeder, SmithingDefinitionSeeder>();
         services.AddScoped<IGameWorldSeeder, AncientCombatSpellSeeder>();
         services.AddScoped<IGameWorldSeeder, MagicMiscSpellDefinitionSeeder>();
+        services.AddScoped<IGameWorldSeeder, MagicTeleportDefinitionSeeder>();
         return services;
     }
 

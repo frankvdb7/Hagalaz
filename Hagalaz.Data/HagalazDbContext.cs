@@ -2969,6 +2969,7 @@ namespace Hagalaz.Data
                 entity.Property(e => e.ButtonId).HasColumnName("button_id");
 
                 entity.Property(e => e.SpellBook)
+                    .HasConversion<string>()
                     .HasColumnType("enum('StandartBook','AncientBook','LunarBook','DungeoneeringBook')")
                     .HasColumnName("spell_book")
                     .HasDefaultValueSql("'StandartBook'");
