@@ -3,6 +3,7 @@ using Hagalaz.Game.Abstractions.Logic.Loot;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Combat;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Common;
 using Hagalaz.Game.Abstractions.Features.States.Effects;
@@ -22,7 +23,7 @@ namespace Hagalaz.Game.Scripts.Skills.Thieving
         /// <param name="definition">The definition.</param>
         /// <param name="maximumCount">The maximum count.</param>
         /// <param name="executeDelay">The executing tick.</param>
-        public StandardPickPocketTask(ICharacter performer, INpc npc, PickPocketDefinition definition, int maximumCount, int executeDelay)
+        public StandardPickPocketTask(ICharacter performer, INpc npc, ThievingPickpocketDefinitionDto definition, int maximumCount, int executeDelay)
         {
             _performer = performer;
             _npc = npc;
@@ -46,7 +47,7 @@ namespace Hagalaz.Game.Scripts.Skills.Thieving
         /// <summary>
         ///     Contains the definition.
         /// </summary>
-        private readonly PickPocketDefinition _definition;
+        private readonly ThievingPickpocketDefinitionDto _definition;
 
         /// <summary>
         ///     The maximum loot count.
@@ -146,10 +147,10 @@ namespace Hagalaz.Game.Scripts.Skills.Thieving
                 var hitSplat = hitSplatBuilder.Create()
                     .AddSprite(builder => builder.
                         WithSplatType(HitSplatType.HitSimpleDamage).
-                        WithDamage(_definition.FailDamage))
+                        WithDamage(_definition.FailureDamage))
                     .Build();
                 _performer.QueueHitSplat(hitSplat);
-                _performer.Statistics.DamageLifePoints(_definition.FailDamage);
+                _performer.Statistics.DamageLifePoints(_definition.FailureDamage);
             }
             else
             {

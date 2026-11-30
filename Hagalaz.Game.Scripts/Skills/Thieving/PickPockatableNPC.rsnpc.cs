@@ -1,5 +1,5 @@
-using System.Linq;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Scripts.Model.Creatures.Npcs;
 
 namespace Hagalaz.Game.Scripts.Skills.Thieving
@@ -28,15 +28,12 @@ namespace Hagalaz.Game.Scripts.Skills.Thieving
     ])]
     public class PickPockatableNpc : NpcScriptBase
     {
-        public PickPockatableNpc(INpc owner, INpcService npcService, ISimplePathFinder pathFinder, IWidgetScriptActivator widgetScriptActivator)
-            : base(owner, npcService, pathFinder, widgetScriptActivator)
-        {
-            _definition = Thieving.Ppd.First(def => def.NpcIDs.Contains(owner.Definition.Id));
-        }
+        public PickPockatableNpc(INpc owner, INpcService npcService, ISimplePathFinder pathFinder, IWidgetScriptActivator widgetScriptActivator, IThievingService thievingService)
+            : base(owner, npcService, pathFinder, widgetScriptActivator) => _definition = thievingService.FindPickpocketByNpcId(owner.Definition.Id);
         /// <summary>
         ///     The pickpocket definition.
         /// </summary>
-        private PickPocketDefinition _definition;
+        private readonly ThievingPickpocketDefinitionDto? _definition;
 
         /// <summary>
         ///     Happens when character clicks NPC and then walks to it and reaches it.
@@ -47,7 +44,7 @@ namespace Hagalaz.Game.Scripts.Skills.Thieving
         /// <param name="clickType">Type of the click that was performed.</param>
         public override void OnCharacterClickPerform(ICharacter clicker, NpcClickType clickType)
         {
-            if (clickType == NpcClickType.Option3Click)
+            if (clickType == NpcClickType.Option3Click && _definition != null)
             {
                 clicker.Interrupt(this);
                 clicker.QueueTask(cancellationToken => Thieving.PickPocket(clicker, Owner, _definition, cancellationToken));

@@ -1,6 +1,7 @@
 ﻿using System.Linq;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Scripts.Model.GameObjects;
 
 namespace Hagalaz.Game.Scripts.Skills.Thieving
@@ -11,21 +12,37 @@ namespace Hagalaz.Game.Scripts.Skills.Thieving
     public class Stall : GameObjectScript
     {
         private readonly IMapRegionService _mapRegionService;
+        private readonly IThievingService _thievingService;
 
-        public Stall(IMapRegionService mapRegionService) => _mapRegionService = mapRegionService;
+        public Stall(IMapRegionService mapRegionService, IThievingService thievingService)
+        {
+            _mapRegionService = mapRegionService;
+            _thievingService = thievingService;
+        }
 
         /// <summary>
         ///     Contains the steal definition.
         /// </summary>
-        public StealDefinition Definition { get; private set; }
+        public ThievingStallDefinitionDto? Definition { get; private set; }
 
         /// <summary>
         ///     Contains the stall owner.
         /// </summary>
-        public INpc? StallOwner => _mapRegionService
-            .FindMapRegion(Owner.Location.RegionId, Owner.Location.Dimension)?
-            .FindAllNpcs()
-            .FirstOrDefault(npc => npc.Appearance.CompositeID == Definition.NpcOwnerID);
+        public INpc? StallOwner
+        {
+            get
+            {
+                if (Definition is not { } definition)
+                {
+                    return null;
+                }
+
+                return _mapRegionService
+                    .FindMapRegion(Owner.Location.RegionId, Owner.Location.Dimension)?
+                    .FindAllNpcs()
+                    .FirstOrDefault(npc => npc.Appearance.CompositeID == definition.NpcOwnerId);
+            }
+        }
 
         /// <summary>
         ///     Contains the local guards.
@@ -42,7 +59,7 @@ namespace Hagalaz.Game.Scripts.Skills.Thieving
         /// <param name="clickType">Type of the click that was performed.</param>
         public override void OnCharacterClickPerform(ICharacter clicker, GameObjectClickType clickType)
         {
-            if (clickType == GameObjectClickType.Option1Click || clickType == GameObjectClickType.Option2Click)
+            if (Definition is not null && clickType is GameObjectClickType.Option1Click or GameObjectClickType.Option2Click)
             {
                 clicker.Interrupt(this);
                 clicker.QueueTask(cancellationToken => Thieving.Steal(clicker, Owner, this, cancellationToken));
@@ -55,19 +72,6 @@ namespace Hagalaz.Game.Scripts.Skills.Thieving
         /// <summary>
         ///     Get's called when owner is found.
         /// </summary>
-        protected override void Initialize()
-        {
-            foreach (var def in Thieving.Sd)
-            {
-                foreach (var objectID in def.GameObjectIDs)
-                {
-                    if (objectID == Owner.Id)
-                    {
-                        Definition = def;
-                        return;
-                    }
-                }
-            }
-        }
+        protected override void Initialize() => Definition = _thievingService.FindStallByGameObjectId(Owner.Id);
     }
 }
