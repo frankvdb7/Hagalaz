@@ -164,19 +164,7 @@ public sealed class ThievingDefinitionUsageTests
         var thievingService = Substitute.For<IThievingService>();
         thievingService.FindStallByGameObjectId(4706).Returns(definition);
 
-        var gameObject = Substitute.For<IGameObject>();
-        gameObject.Id.Returns(4706);
-        gameObject.Name.Returns("vegetable stall");
-        var location = Location.Create(3200, 3200, 0);
-        gameObject.Location.Returns(location);
-        var gameObjectDefinition = Substitute.For<IGameObjectDefinition>();
-        gameObjectDefinition.LootTableId.Returns(123);
-        gameObject.Definition.Returns(gameObjectDefinition);
-
-        var mapRegionService = Substitute.For<IMapRegionService>();
-        var mapRegion = Substitute.For<IMapRegion>();
-        mapRegionService.FindMapRegion(location.RegionId, location.Dimension).Returns(mapRegion);
-        mapRegion.FindStandardGameObject(location.RegionLocalX, location.RegionLocalY, location.Z).Returns(gameObject);
+        var (gameObject, mapRegionService) = CreateStallGameObject(4706);
 
         var lootService = Substitute.For<ILootService>();
         var lootTable = Substitute.For<ILootTable>();
@@ -216,24 +204,12 @@ public sealed class ThievingDefinitionUsageTests
         };
         var thievingService = Substitute.For<IThievingService>();
         thievingService.FindStallByGameObjectId(definition.GameObjectId).Returns(definition);
-        var gameObject = Substitute.For<IGameObject>();
-        gameObject.Id.Returns(definition.GameObjectId);
-        gameObject.Name.Returns("vegetable stall");
-        var location = Location.Create(3200, 3200, 0);
-        gameObject.Location.Returns(location);
-        var gameObjectDefinition = Substitute.For<IGameObjectDefinition>();
-        gameObjectDefinition.LootTableId.Returns(123);
-        gameObject.Definition.Returns(gameObjectDefinition);
-
-        var mapRegionService = Substitute.For<IMapRegionService>();
-        var mapRegion = Substitute.For<IMapRegion>();
-        mapRegionService.FindMapRegion(location.RegionId, location.Dimension).Returns(mapRegion);
-        mapRegion.FindStandardGameObject(location.RegionLocalX, location.RegionLocalY, location.Z).Returns(gameObject);
+        var (gameObject, mapRegionService) = CreateStallGameObject(definition.GameObjectId);
 
         var lootTable = Substitute.For<ILootTable>();
         lootTable.MaxResultCount.Returns(1);
         var lootService = Substitute.For<ILootService>();
-        lootService.FindGameObjectLootTable(gameObjectDefinition.LootTableId)
+        lootService.FindGameObjectLootTable(gameObject.Definition.LootTableId)
             .Returns(Task.FromResult<ILootTable?>(lootTable));
         var lootGenerator = Substitute.For<ILootGenerator>();
         lootGenerator.GenerateLoot<ILootItem>(Arg.Any<CharacterLootParams>())
@@ -278,7 +254,7 @@ public sealed class ThievingDefinitionUsageTests
         var standardStealTask = (StandardStealTask)stealTask!;
         standardStealTask.OnPerform();
 
-        lootService.Received(2).FindGameObjectLootTable(gameObjectDefinition.LootTableId);
+        lootService.Received(2).FindGameObjectLootTable(gameObject.Definition.LootTableId);
         lootGenerator.Received(1).GenerateLoot<ILootItem>(Arg.Is<CharacterLootParams>(parameters =>
             parameters != null && ReferenceEquals(parameters.Table, lootTable) && ReferenceEquals(parameters.Character, performer)));
         statistics.Received(1).AddExperience(StatisticsConstants.Thieving, definition.Experience);
@@ -297,5 +273,23 @@ public sealed class ThievingDefinitionUsageTests
         scheduledTask.Tick();
         gameObjectService.Received(1).UpdateGameObject(Arg.Is<GameObjectUpdate>(update =>
             update != null && ReferenceEquals(update.Instance, gameObject) && update.Id == gameObject.Id));
+    }
+
+    private static (IGameObject GameObject, IMapRegionService MapRegionService) CreateStallGameObject(int gameObjectId)
+    {
+        var gameObject = Substitute.For<IGameObject>();
+        gameObject.Id.Returns(gameObjectId);
+        gameObject.Name.Returns("vegetable stall");
+        var location = Location.Create(3200, 3200, 0);
+        gameObject.Location.Returns(location);
+        var gameObjectDefinition = Substitute.For<IGameObjectDefinition>();
+        gameObjectDefinition.LootTableId.Returns(123);
+        gameObject.Definition.Returns(gameObjectDefinition);
+
+        var mapRegionService = Substitute.For<IMapRegionService>();
+        var mapRegion = Substitute.For<IMapRegion>();
+        mapRegionService.FindMapRegion(location.RegionId, location.Dimension).Returns(mapRegion);
+        mapRegion.FindStandardGameObject(location.RegionLocalX, location.RegionLocalY, location.Z).Returns(gameObject);
+        return (gameObject, mapRegionService);
     }
 }
