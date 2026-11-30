@@ -107,7 +107,7 @@ public sealed class ThievingServiceIntegrationTests
         Assert.AreEqual(10, man.FailureDamage);
         Assert.AreEqual(11, man.ExtraLootThievingLevel);
         Assert.AreEqual(1, man.ExtraLootAgilityLevel);
-        Assert.AreEqual(man, service.FindPickpocketByNpcId(170));
+        Assert.AreEqual(man with { NpcId = 170 }, service.FindPickpocketByNpcId(170));
 
         var dwarfTrader = service.FindPickpocketByNpcId(2126);
         Assert.IsNotNull(dwarfTrader);
@@ -122,7 +122,7 @@ public sealed class ThievingServiceIntegrationTests
         Assert.AreEqual(10.0, vegetableStall.Experience);
         Assert.AreEqual(2, vegetableStall.RespawnTicks);
         Assert.AreEqual(634, vegetableStall.EmptyGameObjectId);
-        Assert.AreEqual(vegetableStall, service.FindStallByGameObjectId(4708));
+        Assert.AreEqual(vegetableStall with { GameObjectId = 4708 }, service.FindStallByGameObjectId(4708));
 
         var goldChest = service.FindStallByGameObjectId(59731);
         Assert.IsNotNull(goldChest);
