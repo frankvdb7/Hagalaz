@@ -4978,6 +4978,126 @@ namespace Hagalaz.Data.Migrations
                     MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "utf8");
                 });
 
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsThievingPickpocketDefinition", b =>
+                {
+                    b.Property<int>("DefinitionId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("definition_id");
+
+                    b.Property<decimal>("Experience")
+                        .HasPrecision(11, 2)
+                        .HasColumnType("decimal(11,2)")
+                        .HasColumnName("experience");
+
+                    b.Property<byte>("ExtraLootAgilityLevel")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("extra_loot_agility_level");
+
+                    b.Property<byte>("ExtraLootThievingLevel")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("extra_loot_thieving_level");
+
+                    b.Property<byte>("FailureDamage")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("failure_damage");
+
+                    b.Property<byte>("RequiredLevel")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("required_level");
+
+                    b.HasKey("DefinitionId")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("skills_thieving_pickpocket_definitions", (string)null);
+
+                    b.HasAnnotation("MySQL:Collation", "utf8_general_ci");
+
+                    MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "utf8");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsThievingPickpocketNpc", b =>
+                {
+                    b.Property<int>("DefinitionId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("definition_id");
+
+                    b.Property<ushort>("NpcId")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("npc_id");
+
+                    b.HasKey("DefinitionId", "NpcId")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex("NpcId")
+                        .IsUnique();
+
+                    b.ToTable("skills_thieving_pickpocket_npcs", (string)null);
+
+                    b.HasAnnotation("MySQL:Collation", "utf8_general_ci");
+
+                    MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "utf8");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsThievingStallDefinition", b =>
+                {
+                    b.Property<int>("DefinitionId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("definition_id");
+
+                    b.Property<int>("EmptyGameObjectId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("empty_game_object_id");
+
+                    b.Property<decimal>("Experience")
+                        .HasPrecision(11, 2)
+                        .HasColumnType("decimal(11,2)")
+                        .HasColumnName("experience");
+
+                    b.Property<short>("NpcOwnerId")
+                        .HasColumnType("smallint(6)")
+                        .HasColumnName("npc_owner_id");
+
+                    b.Property<byte>("RequiredLevel")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("required_level");
+
+                    b.Property<int>("RespawnTicks")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("respawn_ticks");
+
+                    b.HasKey("DefinitionId")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("skills_thieving_stall_definitions", (string)null);
+
+                    b.HasAnnotation("MySQL:Collation", "utf8_general_ci");
+
+                    MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "utf8");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsThievingStallGameObject", b =>
+                {
+                    b.Property<int>("DefinitionId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("definition_id");
+
+                    b.Property<int>("GameObjectId")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("game_object_id");
+
+                    b.HasKey("DefinitionId", "GameObjectId")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex("GameObjectId")
+                        .IsUnique();
+
+                    b.ToTable("skills_thieving_stall_game_objects", (string)null);
+
+                    b.HasAnnotation("MySQL:Collation", "utf8_general_ci");
+
+                    MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "utf8");
+                });
+
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsWoodcuttingHatchetDefinition", b =>
                 {
                     b.Property<string>("Type")
@@ -6239,6 +6359,28 @@ namespace Hagalaz.Data.Migrations
                     b.Navigation("Bar");
                 });
 
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsThievingPickpocketNpc", b =>
+                {
+                    b.HasOne("Hagalaz.Data.Entities.SkillsThievingPickpocketDefinition", "Definition")
+                        .WithMany("Npcs")
+                        .HasForeignKey("DefinitionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Definition");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsThievingStallGameObject", b =>
+                {
+                    b.HasOne("Hagalaz.Data.Entities.SkillsThievingStallDefinition", "Definition")
+                        .WithMany("GameObjects")
+                        .HasForeignKey("DefinitionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Definition");
+                });
+
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsWoodcuttingTreeDefinition", b =>
                 {
                     b.HasOne("Hagalaz.Data.Entities.SkillsWoodcuttingLogDefinition", "Log")
@@ -6508,6 +6650,16 @@ namespace Hagalaz.Data.Migrations
                     b.Navigation("ForgingOptions");
 
                     b.Navigation("OreRequirements");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsThievingPickpocketDefinition", b =>
+                {
+                    b.Navigation("Npcs");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsThievingStallDefinition", b =>
+                {
+                    b.Navigation("GameObjects");
                 });
 
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsWoodcuttingLogDefinition", b =>

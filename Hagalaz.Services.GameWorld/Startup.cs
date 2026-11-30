@@ -402,8 +402,11 @@ namespace Hagalaz.Services.GameWorld
             services.AddSingleton<HerbloreService>();
             services.AddSingleton<IHerbloreService>(provider => provider.GetRequiredService<HerbloreService>());
             services.AddScoped<ISmithingDefinitionRepository, SmithingDefinitionRepository>();
+            services.AddScoped<IThievingDefinitionRepository, ThievingDefinitionRepository>();
             services.AddSingleton<SmithingService>();
             services.AddSingleton<ISmithingService>(provider => provider.GetRequiredService<SmithingService>());
+            services.AddSingleton<ThievingService>();
+            services.AddSingleton<IThievingService>(provider => provider.GetRequiredService<ThievingService>());
             services.AddScoped<IPrayerService, PrayerService>();
             services.AddScoped<IPrayerRepository, PrayerRepository>();
             services.AddScoped<IRunecraftingService, RunecraftingService>();
@@ -781,6 +784,7 @@ namespace Hagalaz.Services.GameWorld
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<FletchingService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<HerbloreService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<SmithingService>());
+            services.AddTransient<IStartupService>(provider => provider.GetRequiredService<ThievingService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<AreaStore>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<EquipmentStore>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<ItemStore>());

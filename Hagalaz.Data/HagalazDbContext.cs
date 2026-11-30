@@ -102,6 +102,10 @@ namespace Hagalaz.Data
         public virtual DbSet<SkillsSmithingBarDefinition> SkillsSmithingBarDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsSmithingOreRequirement> SkillsSmithingOreRequirements { get; set; } = null!;
         public virtual DbSet<SkillsSmithingForgingOption> SkillsSmithingForgingOptions { get; set; } = null!;
+        public virtual DbSet<SkillsThievingPickpocketDefinition> SkillsThievingPickpocketDefinitions { get; set; } = null!;
+        public virtual DbSet<SkillsThievingPickpocketNpc> SkillsThievingPickpocketNpcs { get; set; } = null!;
+        public virtual DbSet<SkillsThievingStallDefinition> SkillsThievingStallDefinitions { get; set; } = null!;
+        public virtual DbSet<SkillsThievingStallGameObject> SkillsThievingStallGameObjects { get; set; } = null!;
         public virtual DbSet<SkillsMagicCombatDefinition> SkillsMagicCombatDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMagicEnchantDefinition> SkillsMagicEnchantDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMagicEnchantProduct> SkillsMagicEnchantProducts { get; set; } = null!;
@@ -2846,6 +2850,54 @@ namespace Hagalaz.Data
                 entity.Property(e => e.ProductCount).HasColumnType("smallint(6) unsigned").HasColumnName("product_count");
                 entity.Property(e => e.RequiredSmithingLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_smithing_level");
                 entity.Property(e => e.RequiredBarCount).HasColumnType("tinyint(3) unsigned").HasColumnName("required_bar_count");
+            });
+
+            modelBuilder.Entity<SkillsThievingPickpocketDefinition>(entity =>
+            {
+                entity.HasKey(e => e.DefinitionId).HasName("PRIMARY");
+                entity.ToTable("skills_thieving_pickpocket_definitions");
+                entity.ForMySQLHasCharset("utf8").ForMySQLHasCollation("utf8_general_ci");
+                entity.Property(e => e.DefinitionId).HasColumnType("int(11)").ValueGeneratedNever().HasColumnName("definition_id");
+                entity.Property(e => e.RequiredLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_level");
+                entity.Property(e => e.Experience).HasPrecision(11, 2).HasColumnName("experience");
+                entity.Property(e => e.FailureDamage).HasColumnType("tinyint(3) unsigned").HasColumnName("failure_damage");
+                entity.Property(e => e.ExtraLootThievingLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("extra_loot_thieving_level");
+                entity.Property(e => e.ExtraLootAgilityLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("extra_loot_agility_level");
+                entity.HasMany(e => e.Npcs).WithOne(e => e.Definition).HasForeignKey(e => e.DefinitionId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<SkillsThievingPickpocketNpc>(entity =>
+            {
+                entity.HasKey(e => new { e.DefinitionId, e.NpcId }).HasName("PRIMARY");
+                entity.ToTable("skills_thieving_pickpocket_npcs");
+                entity.ForMySQLHasCharset("utf8").ForMySQLHasCollation("utf8_general_ci");
+                entity.Property(e => e.DefinitionId).HasColumnType("int(11)").HasColumnName("definition_id");
+                entity.Property(e => e.NpcId).HasColumnType("smallint(6) unsigned").HasColumnName("npc_id");
+                entity.HasIndex(e => e.NpcId).IsUnique();
+            });
+
+            modelBuilder.Entity<SkillsThievingStallDefinition>(entity =>
+            {
+                entity.HasKey(e => e.DefinitionId).HasName("PRIMARY");
+                entity.ToTable("skills_thieving_stall_definitions");
+                entity.ForMySQLHasCharset("utf8").ForMySQLHasCollation("utf8_general_ci");
+                entity.Property(e => e.DefinitionId).HasColumnType("int(11)").ValueGeneratedNever().HasColumnName("definition_id");
+                entity.Property(e => e.RequiredLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_level");
+                entity.Property(e => e.Experience).HasPrecision(11, 2).HasColumnName("experience");
+                entity.Property(e => e.RespawnTicks).HasColumnType("int(11)").HasColumnName("respawn_ticks");
+                entity.Property(e => e.NpcOwnerId).HasColumnType("smallint(6)").HasColumnName("npc_owner_id");
+                entity.Property(e => e.EmptyGameObjectId).HasColumnType("int(11)").HasColumnName("empty_game_object_id");
+                entity.HasMany(e => e.GameObjects).WithOne(e => e.Definition).HasForeignKey(e => e.DefinitionId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<SkillsThievingStallGameObject>(entity =>
+            {
+                entity.HasKey(e => new { e.DefinitionId, e.GameObjectId }).HasName("PRIMARY");
+                entity.ToTable("skills_thieving_stall_game_objects");
+                entity.ForMySQLHasCharset("utf8").ForMySQLHasCollation("utf8_general_ci");
+                entity.Property(e => e.DefinitionId).HasColumnType("int(11)").HasColumnName("definition_id");
+                entity.Property(e => e.GameObjectId).HasColumnType("int(11)").HasColumnName("game_object_id");
+                entity.HasIndex(e => e.GameObjectId).IsUnique();
             });
 
             modelBuilder.Entity<SkillsMagicCombatDefinition>(entity =>

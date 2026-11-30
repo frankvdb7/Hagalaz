@@ -5,6 +5,7 @@ using Hagalaz.Game.Abstractions.Model.Combat;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Services.Model;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Common;
 using Hagalaz.Game.Common.Tasks;
@@ -22,14 +23,14 @@ namespace Hagalaz.Game.Scripts.Skills.Thieving
         /// </summary>
         /// <param name="performer">The performer.</param>
         /// <param name="gameObject">The gameObject.</param>
-        /// <param name="stall">The stall.</param>
+        /// <param name="definition">The persisted stall definition.</param>
         /// <param name="executeDelay">The executing tick.</param>
-        public StandardStealTask(ICharacter performer, IGameObject gameObject, Stall stall, int executeDelay)
+        public StandardStealTask(ICharacter performer, IGameObject gameObject, ThievingStallDefinitionDto definition, int executeDelay)
         {
             _performer = performer;
             _gameObject = gameObject;
             ExecuteDelay = executeDelay;
-            _stall = stall;
+            _definition = definition;
             ExecuteHandler = OnPerform;
             OnInitialized();
         }
@@ -47,7 +48,7 @@ namespace Hagalaz.Game.Scripts.Skills.Thieving
         /// <summary>
         ///     The stall script.
         /// </summary>
-        private readonly Stall _stall;
+        private readonly ThievingStallDefinitionDto _definition;
 
         /// <summary>
         ///     Called when [initialized].
@@ -94,14 +95,14 @@ namespace Hagalaz.Game.Scripts.Skills.Thieving
 
             _performer.SendChatMessage("You successfully stole the " + _gameObject.Name.ToLower() + "'s loot.");
 
-            _performer.Statistics.AddExperience(StatisticsConstants.Thieving, _stall.Definition.Experience);
+            _performer.Statistics.AddExperience(StatisticsConstants.Thieving, _definition.Experience);
 
-            if (_stall.Definition.EmptyGameObjectID == -1)
+            if (_definition.EmptyGameObjectId == -1)
             {
                 return;
             }
 
-            if (_gameObject.Id == _stall.Definition.EmptyGameObjectID)
+            if (_gameObject.Id == _definition.EmptyGameObjectId)
             {
                 return;
             }
@@ -112,7 +113,7 @@ namespace Hagalaz.Game.Scripts.Skills.Thieving
             gameObjectService.UpdateGameObject(new GameObjectUpdate
             {
                 Instance = _gameObject,
-                Id = _stall.Definition.EmptyGameObjectID
+                Id = _definition.EmptyGameObjectId
             });
             scheduler.Schedule(new RsTask(() =>
             {
@@ -121,7 +122,7 @@ namespace Hagalaz.Game.Scripts.Skills.Thieving
                     Instance = _gameObject,
                     Id = oldID
                 });
-            }, _stall.Definition.RespawnTicks));
+            }, _definition.RespawnTicks));
         }
 
         /// <summary>
