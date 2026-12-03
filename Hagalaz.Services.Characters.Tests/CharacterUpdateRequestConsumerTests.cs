@@ -802,6 +802,8 @@ public sealed class CharacterUpdateRequestConsumerTests
         public ICharacterSlayerRepository CharacterSlayerRepository => _inner.CharacterSlayerRepository;
         public ICharacterNotesRepository CharacterNotesRepository => _inner.CharacterNotesRepository;
         public ICharacterProfileRepository CharacterProfileRepository => _inner.CharacterProfileRepository;
+        public Task<CharacterHouse?> FindHouseAsync(uint masterId, CancellationToken cancellationToken = default) =>
+            _inner.FindHouseAsync(masterId, cancellationToken);
         public ICharacterStateRepository CharacterStateRepository => _inner.CharacterStateRepository;
 
         public void Add<TEntity>(TEntity entity) where TEntity : class => _inner.Add(entity);

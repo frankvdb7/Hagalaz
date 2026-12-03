@@ -1,0 +1,32 @@
+# Full house Construction tasks
+
+## 1. Establish catalog coverage
+
+- [x] 1.1 Extract room and floor variants, relevant build menu definitions, and hotspot occurrences from the pinned 742 fixture. Record the cache hash, asset checks, and any missing evidence in a reproducible coverage ledger. Reconcile the 21 named room candidates with the reported total of 23.
+- [ ] 1.2 Verify recipe costs, ingredients, alternatives, tools, XP, upgrade and unlock rules, and workshop products. Verify at least one entry from each recipe category against direct client/cache evidence and document the source or Hagalaz tuning decision for all gameplay values.
+- [ ] 1.3 Add catalog tables and a Construction seeder using `IGameWorldSeeder`. Seed the verified catalog, including equivalents for the existing Parlour and chair. Test fresh and repeat seeding, reference integrity, and agreement between catalog queries and the coverage ledger.
+
+## 2. Persist an expanded layout
+
+- [x] 2.1 Define typed room, hotspot, and feature state and evolve the dedicated `characters_houses` schema. Test upgrading every existing layout state and keeping unowned characters without a house row.
+- [x] 2.2 Hydrate and save the expanded layout through the Characters transaction and existing receipt path. Verify two rooms with independently placed furniture, consistent position and inventory during hydration, rollback before acknowledgement, duplicate delivery, and replay of legacy or omitted layout data.
+
+## 3. Build and remove rooms
+
+- [ ] 3.1 Materialize connected plots with supported rotation and floors using map templates. Verify doorway clipping, reused hotspot locations in separate rooms, a connected staircase, and reconstruction after dimension cleanup.
+- [ ] 3.2 Implement catalog-driven selection, build, and removal from the game client. Verify room costs, level gating, ownership and mode, plot bounds, the last entrance, upper-floor support, stale confirmations, and removal without loss of unrelated rooms.
+
+## 4. Build and use furnishings
+
+- [ ] 4.1 Route catalog choices through eligible scene hotspots. Implement build, upgrade, and removal with ingredient alternatives, tools, costs, and XP. Verify the base chair and representative advanced recipes and use catalog fixtures to validate coverage across all rooms.
+- [ ] 4.2 Implement workbench production and compatible flatpack installation. Test the lowest and highest eligible bench tiers, full inventory, incompatible and occupied hotspots, item consumption, and XP on duplicate or cancelled actions.
+- [ ] 4.3 Connect functional items and their persisted configuration to existing gameplay services. Exercise each distinct behavior family represented in the catalog, including vertical movement, configured teleport destinations, storage, and workbenches. Record and resolve any entries missing a usable interaction before claiming full catalog support.
+
+## 5. Verify the integrated build
+
+- [ ] 5.1 Run the 742 client through purchase, ground and upper or lower floor builds, low- and high-level furnishing, flatpack production and placement, and a functional item configuration. Verify house identity, balances, XP, and furniture through logout inside the house, restart, and reentry. Verify a second owner and a reclaimed dimension cannot affect the first owner's layout.
+- [ ] 5.2 Verify each eligible room, hotspot option, and flatpack has an enabled build path or a resolved evidence entry. Run the relevant Characters, GameWorld, game script, seeder, and data suites, the solution build, and `openspec validate full-house-construction --strict`.
+
+## Workflow follow-up
+
+- Sync the baseline `player-owned-house` requirements from `minimal-player-owned-house` before syncing this delta.

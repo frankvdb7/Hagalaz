@@ -22,6 +22,7 @@ namespace Hagalaz.Data
         public virtual DbSet<Blacklist> Blacklists { get; set; } = null!;
         public virtual DbSet<Character> Characters { get; set; } = null!;
         public virtual DbSet<CharactersProfile> CharacterProfiles { get; set; } = null!;
+        public virtual DbSet<CharacterHouse> CharacterHouses { get; set; } = null!;
         public virtual DbSet<CharactersAppeal> CharactersAppeals { get; set; } = null!;
         public virtual DbSet<CharactersContact> CharactersContacts { get; set; } = null!;
         public virtual DbSet<CharactersFamiliar> CharactersFamiliars { get; set; } = null!;
@@ -106,6 +107,8 @@ namespace Hagalaz.Data
         public virtual DbSet<SkillsThievingPickpocketNpc> SkillsThievingPickpocketNpcs { get; set; } = null!;
         public virtual DbSet<SkillsThievingStallDefinition> SkillsThievingStallDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsThievingStallGameObject> SkillsThievingStallGameObjects { get; set; } = null!;
+        public virtual DbSet<SkillsConstructionRoomDefinition> SkillsConstructionRooms { get; set; } = null!;
+        public virtual DbSet<SkillsConstructionFurnitureDefinition> SkillsConstructionFurniture { get; set; } = null!;
         public virtual DbSet<SkillsMagicCombatDefinition> SkillsMagicCombatDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMagicEnchantDefinition> SkillsMagicEnchantDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMagicEnchantProduct> SkillsMagicEnchantProducts { get; set; } = null!;
@@ -397,6 +400,17 @@ namespace Hagalaz.Data
                 entity.Property(e => e.TwoFactorEnabled).HasColumnType("bit(1)").HasDefaultValueSql("b'0'");
 
                 entity.Property(e => e.UserName).HasColumnType("varchar(32)").HasMaxLength(24).HasColumnName("username");
+            });
+
+            modelBuilder.Entity<CharacterHouse>(entity =>
+            {
+                entity.ToTable("characters_houses", table => table.HasCheckConstraint("ck_characters_houses_layout", "layout BETWEEN 1 AND 3"));
+                entity.HasKey(e => e.MasterId).HasName("PRIMARY");
+                entity.Property(e => e.MasterId).ValueGeneratedNever().HasColumnType("int(11) unsigned").HasColumnName("master_id");
+                entity.Property(e => e.Layout).HasColumnType("tinyint(3) unsigned").HasColumnName("layout");
+                entity.Property(e => e.PlotData).HasColumnType("json").HasColumnName("plot_data");
+                entity.HasOne<Character>().WithOne().HasForeignKey<CharacterHouse>(e => e.MasterId)
+                    .OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_characters_houses_master_id");
             });
 
             modelBuilder.Entity<CharactersProfile>(entity =>
@@ -2987,6 +3001,32 @@ namespace Hagalaz.Data
                     .HasForeignKey(d => d.ButtonId)
                     .OnDelete(DeleteBehavior.ClientSetNull)
                     .HasConstraintName("skills_magic_enchant_products_ibfk_1");
+            });
+
+            modelBuilder.Entity<SkillsConstructionRoomDefinition>(entity =>
+            {
+                entity.HasKey(e => e.RoomKey).HasName("PRIMARY");
+                entity.ToTable("skills_construction_rooms");
+                entity.Property(e => e.RoomKey).HasMaxLength(32).HasColumnName("room_key");
+                entity.Property(e => e.RequiredLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_level");
+                entity.Property(e => e.CoinCost).HasColumnType("int(11)").HasColumnName("coin_cost");
+            });
+
+            modelBuilder.Entity<SkillsConstructionFurnitureDefinition>(entity =>
+            {
+                entity.HasKey(e => e.FurnitureKey).HasName("PRIMARY");
+                entity.ToTable("skills_construction_furniture");
+                entity.Property(e => e.FurnitureKey).HasMaxLength(32).HasColumnName("furniture_key");
+                entity.Property(e => e.PlacedObjectId).HasColumnName("placed_object_id");
+                entity.Property(e => e.PreviewItemId).HasColumnType("smallint(6) unsigned").HasColumnName("preview_item_id");
+                entity.Property(e => e.RequiredLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_level");
+                entity.Property(e => e.PlankItemId).HasColumnType("smallint(6) unsigned").HasColumnName("plank_item_id");
+                entity.Property(e => e.PlankCount).HasColumnType("tinyint(3) unsigned").HasColumnName("plank_count");
+                entity.Property(e => e.NailItemIds).HasMaxLength(40).HasColumnName("nail_item_ids");
+                entity.Property(e => e.NailCount).HasColumnType("tinyint(3) unsigned").HasColumnName("nail_count");
+                entity.Property(e => e.HammerItemId).HasColumnType("smallint(6) unsigned").HasColumnName("hammer_item_id");
+                entity.Property(e => e.SawItemId).HasColumnType("smallint(6) unsigned").HasColumnName("saw_item_id");
+                entity.Property(e => e.Experience).HasPrecision(11, 2).HasColumnName("experience");
             });
 
             modelBuilder.Entity<SkillsMagicMiscSpellDefinition>(entity =>

@@ -16,5 +16,9 @@ namespace Hagalaz.Characters.Messages
                                        ProfileDto Profile,
                                        ItemAppearanceCollectionDto ItemAppearanceCollection,
                                        StateDto State,
-                                       long SnapshotRevision = 0);
+                                       long SnapshotRevision = 0)
+    {
+        public PlayerOwnedHouseLayout? HouseLayout { get; init; }
+        public PlayerOwnedHousePlan? HousePlan { get; init; }
+    }
 }

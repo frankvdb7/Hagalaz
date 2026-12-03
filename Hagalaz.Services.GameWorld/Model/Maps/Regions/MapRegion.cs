@@ -37,7 +37,9 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
         /// </summary>
         private readonly HashSet<IGameObject> _unclippedObjects = new(ReferenceEqualityComparer.Instance);
         private readonly CollisionFlag[,,] _collision;
-        private DateTime _idleTime = DateTime.MinValue;
+        private readonly TimeProvider _timeProvider;
+        private long? _idleSince;
+        private bool _dimensionRetired;
         private readonly INpcService _npcService;
         private readonly IMapRegionService _regionService;
         private readonly IGameObjectBuilder _gameObjectBuilder;
@@ -61,7 +63,8 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
             IGameObjectBuilder gameObjectBuilder,
             IGroundItemBuilder groundItemBuilder,
             IMapper mapper,
-            IEntityStore entityStore)
+            IEntityStore entityStore,
+            TimeProvider? timeProvider = null)
         {
             BaseLocation = baseLocation;
             Size = Location.Create(64, 64, 4);
@@ -74,6 +77,7 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
             _groundItemBuilder = groundItemBuilder;
             _mapper = mapper;
             _entityStore = entityStore;
+            _timeProvider = timeProvider ?? TimeProvider.System;
         }
 
         public void Add(INpc npc) => Add(npc, npc.CanSuspend());
@@ -248,12 +252,12 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
 
         public bool CanDestroy()
         {
-            if (IsDynamic)
+            if (IsDynamic && BaseLocation.Dimension == 0)
             {
                 return false;
             }
 
-            if ((DateTime.Now - _idleTime).TotalMinutes <= 5)
+            if (_idleSince is not { } idleSince || _timeProvider.GetElapsedTime(idleSince) <= TimeSpan.FromMinutes(5))
             {
                 return false;
             }
@@ -301,9 +305,11 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
             Volatile.Write(ref _state, (int)MapRegionState.Discarded);
         }
 
-        public void Resume() => _idleTime = DateTime.MinValue;
+        public void Resume() => _idleSince = null;
 
-        public void Suspend() => _idleTime = DateTime.Now;
+        public void Suspend() => _idleSince = _timeProvider.GetTimestamp();
+
+        internal void MarkDimensionRetired() => _dimensionRetired = true;
 
         public void Destroy()
         {
@@ -313,7 +319,7 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
             var objects = FindAllGameObjects().ToArray();
             var disabledStaticObjects = _parts.SelectMany(part => part.FindAllDisabledStaticGameObjects()).ToArray();
 
-            if (IsDynamic)
+            if (IsDynamic && !_dimensionRetired)
             {
                 try
                 {

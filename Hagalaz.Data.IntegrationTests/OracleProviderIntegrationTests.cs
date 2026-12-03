@@ -87,7 +87,7 @@ public sealed class OracleProviderIntegrationTests
         await using var context = CreateContext();
         var applied = await context.Database.GetAppliedMigrationsAsync();
         await context.Database.OpenConnectionAsync();
-        Assert.HasCount(17, applied);
+        Assert.HasCount(21, applied);
         Assert.Contains("20240316233038_InitialCreate", applied);
         Assert.Contains("20250721222703_UpdateOpenIddict7", applied);
         Assert.Contains("20251119194916_UpdateStateId", applied);
@@ -105,6 +105,11 @@ public sealed class OracleProviderIntegrationTests
         Assert.Contains("20261128205405_AddSmithingDefinitions", applied);
         Assert.Contains("20261129130135_AddMagicMiscSpellDefinitions", applied);
         Assert.Contains("20261130173300_AddThievingDefinitions", applied);
+        Assert.Contains("20261201175005_AddConstructionDefinitions", applied);
+        Assert.Contains("20261201205102_AddCharacterHouses", applied);
+        Assert.Contains("20261201223159_AddCharacterHousePlot", applied);
+        Assert.Contains("20261201223835_AddConstructionChairProducts", applied);
+        Assert.IsTrue(await TableExistsAsync(context, "characters_houses"));
         Assert.IsTrue(await TableExistsAsync(context, "aspnetroles"));
         Assert.IsTrue(await TableExistsAsync(context, "aspnetuserroles"));
     }

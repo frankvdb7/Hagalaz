@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using AutoMapper;
 using Hagalaz.Characters.Messages;
@@ -195,7 +196,37 @@ namespace Hagalaz.Services.Characters.Consumers
             await UpdateFamiliarAsync(message);
             await UpdateMusicAsync(message);
             await UpdateProfileAsync(message);
+            await UpdateHouseAsync(message);
             await UpdateSlayerAsync(message);
+        }
+
+        private async Task UpdateHouseAsync(ICharacterPersistenceMessage message)
+        {
+            var plan = message.HousePlan;
+            if (plan is null && message.HouseLayout is null)
+                return;
+
+            var house = await _unitOfWork.FindHouseAsync(message.MasterId);
+            if (plan is null && house?.PlotData is not null)
+                return;
+
+            var unowned = plan is null ? message.HouseLayout == PlayerOwnedHouseLayout.Unowned : plan.Entrance is null;
+            if (unowned)
+            {
+                if (house is not null)
+                    _unitOfWork.Remove(house);
+                return;
+            }
+
+            var layout = plan is null ? message.HouseLayout.GetValueOrDefault() : plan.GetCompactLayout() ?? PlayerOwnedHouseLayout.Garden;
+            var plotData = plan is null ? null : JsonSerializer.Serialize(plan);
+            if (house is null)
+                _unitOfWork.Add(new CharacterHouse { MasterId = message.MasterId, Layout = (byte)layout, PlotData = plotData });
+            else
+            {
+                house.Layout = (byte)layout;
+                house.PlotData = plotData;
+            }
         }
 
         private async Task UpdateFamiliarAsync(ICharacterPersistenceMessage message)
@@ -408,6 +439,10 @@ namespace Hagalaz.Services.Characters.Consumers
             ArgumentNullException.ThrowIfNull(message.State);
 
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message.SnapshotRevision);
+            if (message.HouseLayout is { } layout && !Enum.IsDefined(layout))
+                throw new ArgumentOutOfRangeException(nameof(message), layout, "Unknown player-owned house layout.");
+            if (message.HousePlan is { } plan && !IsValidHousePlan(plan))
+                throw new ArgumentException("Invalid player-owned house plan.", nameof(message));
 
             ArgumentNullException.ThrowIfNull(message.ItemCollection.Bank);
             ArgumentNullException.ThrowIfNull(message.ItemCollection.Inventory);
@@ -419,6 +454,32 @@ namespace Hagalaz.Services.Characters.Consumers
             ArgumentNullException.ThrowIfNull(message.Notes.Notes);
             ArgumentNullException.ThrowIfNull(message.ItemAppearanceCollection.Appearances);
             ArgumentNullException.ThrowIfNull(message.State.StatesEx);
+        }
+
+        private static bool IsValidHousePlan(PlayerOwnedHousePlan plan)
+        {
+            if (plan.Version != PlayerOwnedHousePlan.CurrentVersion || plan.Rooms.IsDefault || plan.Rooms.Length > 32)
+                return false;
+            if (plan.Entrance is not { } entrance)
+                return plan.Rooms.IsEmpty;
+
+            var tiles = new HashSet<HouseRoomTile>();
+            foreach (var room in plan.Rooms)
+            {
+                if (room is null || !room.Tile.IsWithinPlot() || !tiles.Add(room.Tile) || room.Rotation > 3 ||
+                    string.IsNullOrWhiteSpace(room.RoomKey) || room.Furnishings.IsDefault)
+                    return false;
+
+                var hotspots = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var furnishing in room.Furnishings)
+                {
+                    if (furnishing is null || string.IsNullOrWhiteSpace(furnishing.RecipeKey) || string.IsNullOrWhiteSpace(furnishing.HotspotKey) ||
+                        !hotspots.Add(furnishing.HotspotKey) || furnishing.Portal is { } portal && string.IsNullOrWhiteSpace(portal.DestinationKey))
+                        return false;
+                }
+            }
+
+            return entrance.Floor == 0 && tiles.Contains(entrance);
         }
 
     }

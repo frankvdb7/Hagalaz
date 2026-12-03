@@ -1,0 +1,259 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using Hagalaz.Cache.Abstractions;
+using Hagalaz.Cache.Abstractions.Types;
+using Hagalaz.Cache.Abstractions.Types.Providers;
+using Hagalaz.Cache.Extensions;
+using Hagalaz.Cache.Types;
+using Hagalaz.Services.Cache.Features.Widgets;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Hagalaz.Services.Cache.Tests.Features.Types;
+
+[TestClass]
+[TestCategory("Revision742Cache")]
+public sealed class ConstructionCacheEvidenceTests
+{
+    private static readonly (int Label, int Price, string Name, int Level, int Coins)[] RoomChoices =
+    [
+        (46, 68, "Parlour", 1, 1000),
+        (47, 69, "Garden", 1, 1000),
+        (48, 70, "Kitchen", 5, 5000),
+        (49, 71, "Dining room", 10, 5000),
+        (50, 72, "Workshop", 15, 10000),
+        (51, 73, "Bedroom", 20, 10000),
+        (52, 74, "Hall - Skill trophies", 25, 15000),
+        (53, 75, "Games room", 30, 25000),
+        (54, 76, "Combat room", 32, 25000),
+        (55, 77, "Hall - Quest trophies", 35, 25000),
+        (56, 78, "Menagerie", 37, 30000),
+        (57, 79, "Study", 40, 50000),
+        (58, 80, "Costume room", 42, 50000),
+        (59, 81, "Chapel", 45, 50000),
+        (60, 82, "Portal chamber", 50, 100000),
+        (61, 83, "Formal garden", 55, 75000),
+        (62, 84, "Throne room", 60, 150000),
+        (63, 85, "Oubliette", 65, 150000),
+        (64, 86, "Dungeon - Corridor", 70, 7500),
+        (65, 87, "Dungeon - Junction", 70, 7500),
+        (66, 89, "Dungeon - Stairs", 70, 7500),
+        (88, 90, "Dungeon - Pit", 70, 10000),
+        (91, 92, "Treasure room", 75, 250000),
+    ];
+
+    public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
+    public void RoomMenuHasTwentyThreeBuildChoicesAndExpectedCallbacks()
+    {
+        using var services = OpenPinnedCache();
+        var cache = services.GetRequiredService<ICacheAPI>();
+        var roomMenu = RealCacheCodecRoundTripTests.Members(cache, 3, 402).ToDictionary(member => member.Id, member => member.Bytes);
+        var text = roomMenu.ToDictionary(member => member.Key, member => Encoding.Latin1.GetString(member.Value));
+        Assert.HasCount(RoomChoices.Length, text.Values.Where(value => Regex.IsMatch(value, @": Lvl \d+")));
+
+        foreach (var (index, choice) in RoomChoices.Index())
+        {
+            StringAssert.Contains(text[choice.Label], $"{choice.Name}: Lvl {choice.Level}");
+            StringAssert.Contains(text[choice.Price], $"{choice.Coins.ToString(CultureInfo.InvariantCulture)} coins");
+            StringAssert.Contains(text[93 + index], $"{choice.Name}\0");
+            StringAssert.Contains(text[93 + index], "Build\0");
+            TestContext.WriteLine($"room {choice.Label} {choice.Name}: level {choice.Level}, coins {choice.Coins}, build component {93 + index}");
+        }
+
+        AssertOpenCallback(roomMenu[117], 2686);
+        var furnitureMenu = RealCacheCodecRoundTripTests.Members(cache, 3, 397).ToDictionary(member => member.Id, member => member.Bytes);
+        AssertOpenCallback(furnitureMenu[0], 6315);
+        AssertOpenCallback(furnitureMenu[1], 4260);
+        AssertOpenCallback(furnitureMenu[25], 4261);
+        AssertOpenCallback(furnitureMenu[27], 4262);
+        var houseOptions = RealCacheCodecRoundTripTests.Members(cache, 3, 398).Single(member => member.Id == 15);
+        AssertOpenCallback(houseOptions.Bytes, 2680);
+    }
+
+    [TestMethod]
+    public void TemplateRegionsRetainDistinctBuildPlacementsAndModels()
+    {
+        using var services = OpenPinnedCache();
+        var maps = services.GetRequiredService<IMapProvider>();
+        var objects = services.GetRequiredService<ITypeProvider<IObjectType>>();
+        var models = services.GetRequiredService<ICacheAPI>().ReadReferenceTable(7);
+        var objectTypes = new Dictionary<int, ObjectType>();
+        var basePlacements = new List<IMapObject>();
+
+        foreach (var (region, count) in new[] { (7503, 2953), (7759, 2216) })
+        {
+            var placements = new List<(IMapObject Placement, int BuildOption)>();
+            foreach (var placement in maps.Get(region).Objects)
+            {
+                if (!objectTypes.TryGetValue(placement.Id, out var type))
+                {
+                    type = (ObjectType)objects.Get(placement.Id);
+                    objectTypes.Add(placement.Id, type);
+                }
+
+                var buildOption = Array.IndexOf(type.Actions, "Build");
+                if (buildOption >= 0 && buildOption < 5)
+                    placements.Add((placement, buildOption + 1));
+            }
+
+            Assert.HasCount(count, placements, $"Build option coverage changed in region {region}.");
+            Assert.HasCount(count, placements.Select(entry =>
+                (entry.Placement.Id, entry.Placement.X, entry.Placement.Y, entry.Placement.Z,
+                    entry.Placement.ShapeType, entry.Placement.Rotation)).Distinct());
+
+            foreach (var group in placements.GroupBy(entry =>
+                (X: (region >> 8) * 8 + entry.Placement.X / 8, Y: (region & 255) * 8 + entry.Placement.Y / 8, entry.Placement.Z))
+                .OrderBy(group => group.Key))
+            {
+                var ids = string.Join(',', group.Select(entry => entry.Placement.Id).Distinct().Order());
+                var options = string.Join(',', group.Select(entry => entry.BuildOption).Distinct().Order());
+                TestContext.WriteLine($"source part {group.Key}: {group.Count()} build placements, option slots {options}, object IDs {ids}");
+            }
+
+            foreach (var id in placements.Select(entry => entry.Placement.Id).Distinct())
+            {
+                foreach (var model in objectTypes[id].ModelIDs.SelectMany(ids => ids))
+                    Assert.IsNotNull(models.GetEntry(model), $"Hotspot {id} references missing model {model}.");
+            }
+
+            if (region == 7503)
+                basePlacements.AddRange(placements.Select(entry => entry.Placement).Where(placement => placement.Z == 0));
+        }
+
+        Assert.HasCount(25, basePlacements.Select(placement => (placement.X / 8, placement.Y / 8)).Distinct());
+        Assert.AreEqual(4, basePlacements.Count(placement => placement.Id == 15317 && placement.X / 8 == 4 && placement.Y / 8 == 3));
+        Assert.AreEqual(8, basePlacements.Count(placement => placement.Id == 15317 && placement.X / 8 == 0 && placement.Y / 8 == 3));
+        foreach (var (chunkX, chunkY, id) in new[] { (2, 3, 15380), (1, 6, 15380), (3, 6, 15381), (5, 6, 15390), (7, 6, 15391) })
+        {
+            Assert.IsTrue(basePlacements.Any(placement => placement.Id == id && placement.X / 8 == chunkX && placement.Y / 8 == chunkY),
+                $"Expected stair anchor {id} in chunk ({chunkX}, {chunkY}).");
+        }
+    }
+
+    private static void AssertOpenCallback(byte[] bytes, int scriptId)
+    {
+        var callbacks = WidgetCallbackDecoder.Decode(bytes);
+        Assert.IsNotNull(callbacks);
+        Assert.IsTrue(callbacks.Any(callback => callback.Event == "Open" && callback.ScriptId == scriptId), $"Expected open script {scriptId}.");
+    }
+
+    [TestMethod]
+    public void FlatpackCategoriesAndWorkbenchTierEvidenceResolves()
+    {
+        using var services = OpenPinnedCache();
+        var scripts = services.GetRequiredService<ITypeProvider<ICs2Definition>>();
+        var items = services.GetRequiredService<ITypeProvider<IItemType>>();
+        var models = services.GetRequiredService<ICacheAPI>().ReadReferenceTable(7);
+
+        // The script passes a category label and representative item to script 6316.
+        const int callScript = 3;
+        const int pushInt = 606;
+        const int pushString = 145;
+        var menu = scripts.Get(6315);
+        var categories = Enumerable.Range(6, menu.Opcodes.Count - 6)
+            .Where(index => menu.Opcodes[index] == callScript && menu.IntPool[index] == 6316)
+            .Select(index => (Label: menu.StringPool[index - 6], Item: menu.IntPool[index - 5])).ToArray();
+        Assert.HasCount(16, categories);
+        Assert.HasCount(16, categories.Select(category => category.Label).Distinct());
+        foreach (var (label, itemId) in categories)
+        {
+            Assert.IsFalse(string.IsNullOrWhiteSpace(label));
+            var item = items.Get(itemId);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(item.Name));
+            Assert.IsNotNull(models.GetEntry(item.InterfaceModelId), $"No item model for {label} ({itemId}).");
+            TestContext.WriteLine($"flatpack category {label}: representative item {itemId}");
+        }
+
+        var unlocks = scripts.Get(3);
+        var benches = new[]
+        {
+            ("Wooden workbench", 17, 8375, "level 20 Construction"),
+            ("Oak workbench", 32, 8376, "level 40 Construction"),
+            ("Steel-framed workbench", 46, 8377, "level 60 Construction"),
+            ("Workbench with vice", 62, 8378, "level 80 Construction"),
+            ("Workbench with lathe", 77, 8379, "any level"),
+        };
+
+        foreach (var (label, level, item, cap) in benches)
+        {
+            var index = Enumerable.Range(2, unlocks.Opcodes.Count - 2).Single(index =>
+                unlocks.Opcodes[index] == pushString && unlocks.StringPool[index] == label);
+            Assert.AreEqual(pushInt, unlocks.Opcodes[index - 2]);
+            Assert.AreEqual(pushInt, unlocks.Opcodes[index - 1]);
+            Assert.AreEqual(level, unlocks.IntPool[index - 2]);
+            Assert.AreEqual(item, unlocks.IntPool[index - 1]);
+            Assert.IsTrue(unlocks.StringPool.Skip(index + 1).Take(14).Any(text => text?.Contains(cap, StringComparison.Ordinal) == true),
+                $"Expected flatpack cap {cap} for {label}.");
+        }
+
+        Assert.IsTrue(unlocks.StringPool.Any(text => text?.Contains("dungeon (after Love Story)", StringComparison.Ordinal) == true));
+
+        var limits = Enumerable.Range(2, unlocks.Opcodes.Count - 2)
+            .Where(index => unlocks.Opcodes[index] == pushString && unlocks.Opcodes[index - 2] == pushInt)
+            .Select(index => (Label: unlocks.StringPool[index], Level: unlocks.IntPool[index - 2]))
+            .Where(entry => entry.Label?.StartsWith("Maximum ", StringComparison.Ordinal) == true)
+            .ToDictionary(entry => entry.Label, entry => entry.Level);
+        var plotLevels = new[] { 1, 15, 30, 45, 60 };
+        foreach (var (index, level) in plotLevels.Index())
+            Assert.AreEqual(level, limits[$"Maximum dimensions: {index + 3}x{index + 3}"]);
+
+        var roomLevels = new[] { 1, 38, 44, 50, 56, 62, 68, 74, 80, 86, 92, 96, 99 };
+        foreach (var (index, level) in roomLevels.Index())
+            Assert.AreEqual(level, limits[$"Maximum rooms: {index + 20}"]);
+    }
+
+    [TestMethod]
+    public void RecipePreviewModelsResolveEveryChairButRemainAmbiguousForOtherFurnishings()
+    {
+        using var services = OpenPinnedCache();
+        var scripts = services.GetRequiredService<ITypeProvider<ICs2Definition>>();
+        var items = services.GetRequiredService<ITypeProvider<IItemType>>();
+        var objects = services.GetRequiredService<ITypeProvider<IObjectType>>();
+        var removableObjectsByModel = objects.GetAll().Cast<ObjectType>()
+            .Where(type => Array.IndexOf(type.Actions, "Remove") is >= 0 and < 5)
+            .SelectMany(type => type.ModelIDs.SelectMany(ids => ids).Select(model => (Model: model, Object: type.Id)))
+            .ToLookup(entry => entry.Model, entry => entry.Object);
+
+        // The furniture and general unlock section follows the rooms and precedes the plot and start-room guide entries.
+        var unlocks = scripts.Get(3);
+        var itemCount = items.ArchiveSize;
+        var previews = Enumerable.Range(245, 5600 - 245)
+            .Where(index => unlocks.Opcodes[index] == 145 && unlocks.Opcodes[index - 1] == 606 && unlocks.Opcodes[index - 2] == 606
+                && unlocks.IntPool[index - 2] is >= 1 and <= 99 && unlocks.IntPool[index - 1] >= 0 && unlocks.IntPool[index - 1] < itemCount)
+            .Select(index => (Item: unlocks.IntPool[index - 1], Level: unlocks.IntPool[index - 2]))
+            .Select(preview => (preview.Item, preview.Level,
+                Matches: removableObjectsByModel[items.Get(preview.Item).InterfaceModelId].Distinct().Order().ToArray()))
+            .ToArray();
+
+        Assert.HasCount(385, previews);
+        Assert.AreEqual(81, previews.Count(preview => preview.Matches.Length == 0));
+        Assert.AreEqual(220, previews.Count(preview => preview.Matches.Length == 1));
+        Assert.AreEqual(84, previews.Count(preview => preview.Matches.Length > 1));
+        var chairLevels = new[] { 1, 8, 14, 19, 26, 35, 50 };
+        foreach (var (index, level) in chairLevels.Index())
+        {
+            var chair = previews.Single(preview => preview.Item == 8309 + index && preview.Level == level);
+            CollectionAssert.AreEqual(new[] { 13581 + index }, chair.Matches);
+        }
+
+        foreach (var (id, name) in new[] { (960, "Plank"), (8778, "Oak plank"), (8780, "Teak plank"), (8782, "Mahogany plank") })
+            Assert.IsTrue(string.Equals(name, items.Get(id).Name, StringComparison.OrdinalIgnoreCase), $"Expected {name} for item {id}.");
+
+        foreach (var item in new[] { 8377, 8378, 8379 })
+        {
+            var bench = previews.Single(preview => preview.Item == item);
+            CollectionAssert.AreEqual(new[] { 13706, 13707, 13708, 52801 }, bench.Matches);
+        }
+    }
+
+    private static ServiceProvider OpenPinnedCache()
+    {
+        var path = Environment.GetEnvironmentVariable("HAGALAZ_CONSTRUCTION_CACHE_742");
+        if (string.IsNullOrWhiteSpace(path))
+            Assert.Inconclusive("Set HAGALAZ_CONSTRUCTION_CACHE_742 to an extracted copy of the pinned 742 cache.");
+
+        return new ServiceCollection().AddLogging().AddGameCache(options => options.Path = path).BuildServiceProvider();
+    }
+}

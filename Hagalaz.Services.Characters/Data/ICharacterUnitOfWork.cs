@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Hagalaz.Data.Entities;
 using Hagalaz.Services.Common.Data;
 
 namespace Hagalaz.Services.Characters.Data
@@ -9,6 +10,7 @@ namespace Hagalaz.Services.Characters.Data
     {
         void Add<TEntity>(TEntity entity) where TEntity : class;
         void Remove<TEntity>(TEntity entity) where TEntity : class;
+        Task<CharacterHouse?> FindHouseAsync(uint masterId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Discards tracked changes after a failed persistence attempt so

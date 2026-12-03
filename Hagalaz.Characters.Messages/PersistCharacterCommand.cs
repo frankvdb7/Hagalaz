@@ -21,4 +21,8 @@ public record PersistCharacterCommand(
     ProfileDto Profile,
     ItemAppearanceCollectionDto ItemAppearanceCollection,
     StateDto State,
-    long SnapshotRevision) : ICharacterPersistenceMessage;
+    long SnapshotRevision) : ICharacterPersistenceMessage
+{
+    public PlayerOwnedHouseLayout? HouseLayout { get; init; }
+    public PlayerOwnedHousePlan? HousePlan { get; init; }
+}

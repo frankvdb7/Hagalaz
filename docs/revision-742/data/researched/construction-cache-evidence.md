@@ -1,0 +1,78 @@
+# Construction coverage from the pinned 742 cache
+
+## Reproduce the fixture checks
+
+Use `tests/fixtures/cache742/cache.zip` from the companion Hagalaz.GameClient checkout at `2d6d995`. Its SHA-256 is `2674f30b06bb7831fd51711b769e62208ae8236bde399f3fee1346ef03c891b1`. Extract it locally and set `HAGALAZ_CONSTRUCTION_CACHE_742` to the directory containing `main_file_cache.dat2`. The tests use the project cache readers and write the menu and hotspot evidence to the test output.
+
+```powershell
+dotnet test Hagalaz.Services.Cache.Tests/Hagalaz.Services.Cache.Tests.csproj `
+  --filter 'FullyQualifiedName~ConstructionCacheEvidenceTests' `
+  --logger 'console;verbosity=detailed'
+```
+
+## Rooms and floor variants
+
+Widget `402` contains **23** room choices. The historical table grouped Corridor, Junction, and Stairs under a single Dungeon entry. The separate Dungeon Pit is already in both counts. Both trophy halls have two cache template variants with distinct stair hotspots and each has one room menu entry. The two hall variants bring the number of base-style template families to **25**. [Historical room table](https://wiki.darkan.org/Construction#Rooms)
+
+The table gives base-style source chunks on cache plane `0`, using absolute 8-tile chunk coordinates. The last column identifies representative anchors or doors for locating each template. It does not specify the runtime plot coordinates or the legal player-facing floors. The cache uses source planes and parallel regions for template variants. Validate destination orientation and vertical connection with the live scene test.
+
+| Room menu choice | Level | Coins | Source chunk(s) | Distinguishing evidence |
+| --- | ---: | ---: | --- | --- |
+| Parlour | 1 | 1,000 | `232,639` | Three chair hotspots `15410`–`15412` |
+| Garden | 1 | 1,000 | `232,633` | Centrepiece `15361` |
+| Kitchen | 5 | 5,000 | `234,639` | Stove `15398` |
+| Dining room | 10 | 5,000 | `236,639` | Table `15298` |
+| Workshop | 15 | 10,000 | `232,637` | Workbench `15439` |
+| Bedroom | 20 | 10,000 | `238,639` | Bed `15260` |
+| Hall, skill trophies | 25 | 15,000 | `233,638`; `235,638` | Stair variants `15380` and `15381` |
+| Games room | 30 | 25,000 | `237,636` | Game space `15342` |
+| Combat room | 32 | 25,000 | `235,636` | Combat ring anchors `15277`–`15297` |
+| Hall, quest trophies | 35 | 25,000 | `237,638`; `239,638` | Stair variants `15390` and `15391` |
+| Menagerie | 37 | 30,000 | `239,634` | Habitat and pet spaces `44907`–`44911` |
+| Study | 40 | 50,000 | `236,637` | Lectern `15420` |
+| Costume room | 42 | 50,000 | `238,633` | Storage spaces `18810`–`18815` |
+| Chapel | 45 | 50,000 | `234,637` | Altar `15270` |
+| Portal chamber | 50 | 100,000 | `233,636` | Three portal spaces `15406`–`15408` |
+| Formal garden | 55 | 75,000 | `234,633` | Centrepiece `15368` |
+| Throne room | 60 | 150,000 | `238,637` | Throne `15426` and trapdoor `15438` |
+| Oubliette | 65 | 150,000 | `238,635` | Ladder `15356` |
+| Dungeon corridor | 70 | 7,500 | `236,635` | Four door placements forming two doorways |
+| Dungeon junction | 70 | 7,500 | `232,635` | Eight door placements forming four doorways |
+| Dungeon stairs | 70 | 7,500 | `234,635` | Stair anchor `15380` in the dungeon template |
+| Dungeon pit | 70 | 10,000 | `237,634` | Guardian `36676` and trap `36692` |
+| Treasure room | 75 | 250,000 | `239,636` | Treasure space `15256` |
+
+## Ground-floor room placement
+
+The GameWorld catalog joins the seeded room prices and levels to the 17 ground-floor templates from Garden and Parlour through Throne Room. It checks both wall halves at each edge, using the same rotation convention as the dynamic map builder. A proposed rotation is offered when the selected edge and its facing edge form a doorway. Room removal keeps the entrance and requires every remaining room to be reachable from it. The ground-floor plot is centred on the existing entrance, using the verified Construction size and room-count limits.
+
+The pinned fixture checks a kitchen rotated three quarter turns north of the Garden. The automated build and removal path also checks the level gate, a stale build offer, and removal from a chain of connected rooms. Upper and basement transitions still require verified stair placement and client traversal. The six remaining room definitions are seeded for that work.
+
+For vertical traversal, the guide preview model uniquely matches a climb-up object for oak (`13497`) and marble (`13501`) and combined climb-up and climb-down objects for the two spirals (`13503`, `13505`). The teak preview matches four objects with climb-up options, including `13499`. A model match alone does not identify which placed object and arrival tile to use at the other end of the stairs. The period guide describes paired room orientation and the allowed rooms above and below. [September 2012 staircase guide](https://wiki.darkan.org/index.php?title=Oak_staircase&oldid=36524) · [Skill Hall floor rules](https://wiki.darkan.org/Skill_Hall#Stairs/Rugs)
+
+## Hotspot occurrences and menu bindings
+
+- Landscape region `7503` contains 2,953 placements with a Build object option across four cache planes. Region `7759` contains 2,216 across three cache planes. The base plane of `7503` contains 744 such placements in the 25 template families. The 5,169 placement signatures are distinct within their regions and all declared model references resolve. Repeated identifiers include door halves, rug tiles, and combat ring tiles. These are source occurrences that can contribute to one logical hotspot or structure.
+- Room widget `402` pairs 23 option entries in components `93`–`115` with level and price labels and runs `2686` on open for component `117`.
+- Furniture widget `397` binds `6315` at component `0` and `4260`, `4261`, and `4262` at components `1`, `25`, and `27`. Script `6315` supplies 16 category labels and representative item IDs. Widget `398` binds the housing building-mode display to `2680` at component `15`.
+- CS2 `3` contains Construction level-up labels and item references. These identify candidates such as flatpack products, with asset identity checked against the object and item providers. Recipes still need verification of ingredients, per-option effects, experience, unlocks, and rules supplied by the server. Another live check must establish which adjacent source pieces form a single build choice and how the menu is populated.
+
+## Recipe and workshop evidence
+
+The 16 category calls in `6315` pass preview item IDs to `6316`. The fixture checks that each preview has a model and records its category and item ID in the test output. The previews establish categories and candidate outputs. Ingredient quantities and XP require a different source.
+
+CS2 `3` directly identifies all five workbench tiers and their flatpack level caps. The same script gives the Love Story requirement in its Dungeon Pit unlock message. It also distinguishes a workbench's build level from the level of flatpacks it can produce.
+
+| Workbench | Build level | Level-up preview item | Flatpack level ceiling |
+| --- | ---: | ---: | --- |
+| Wooden | 17 | `8375` | 20 |
+| Oak | 32 | `8376` | 40 |
+| Steel-framed | 46 | `8377` | 60 |
+| Vice | 62 | `8378` | 80 |
+| Lathe | 77 | `8379` | Any |
+
+The same level-up data reports plot sizes of 3×3 through 7×7 at levels 1, 15, 30, 45, and 60. The room limit starts at 20 and increases by one at levels 38, 44, 50, 56, 62, 68, 74, 80, 86, 92, 96, and 99, reaching 32 rooms.
+
+The probe compares each preview's inventory model with object definitions carrying a Remove option. Of 385 guide entries in the furniture and general unlock section, 220 produce one matching object, 84 produce several, and 81 produce none. The Parlour's seven chair previews, item IDs `8309`–`8315`, match object IDs `13581`–`13587` individually at levels 1, 8, 14, 19, 26, 35, and 50. The final three workbench previews all share the same model and match the same four object IDs. These results rule out using model equality as the only binding between recipes and placed objects.
+
+The standalone Construction seeder loads all 23 room prices and levels from the verified menu and all seven Parlour chair recipes. Each recipe uses the pinned model and level evidence and the material quantities and experience recorded in June 2012. The broader furniture catalog still needs a crosswalk from build choices to placed objects, including upgrades with multiple scene pieces, alternate materials, and requirements and effects specific to the target revision. [June 2012 Parlour recipe table](https://wiki.darkan.org/index.php?title=Parlour&oldid=34140#Chairs)

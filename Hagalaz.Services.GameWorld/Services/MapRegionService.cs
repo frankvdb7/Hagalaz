@@ -51,6 +51,7 @@ namespace Hagalaz.Services.GameWorld.Services
         private readonly IMapRegionLoadScheduler _loadScheduler;
         private readonly IRsTaskService _taskScheduler;
         private readonly IEntityStore _entityStore;
+        private readonly TimeProvider _timeProvider;
         public MapRegionService(
             IServiceProvider serviceProvider,
             ILocationBuilder locationBuilder,
@@ -60,7 +61,8 @@ namespace Hagalaz.Services.GameWorld.Services
             IMapper mapper,
             IMapRegionLoadScheduler loadScheduler,
             IRsTaskService taskScheduler,
-            IEntityStore entityStore)
+            IEntityStore entityStore,
+            TimeProvider? timeProvider = null)
         {
             CreateDimension(0); // create global world dimension.
             _serviceScope = serviceProvider.CreateScope();
@@ -73,6 +75,7 @@ namespace Hagalaz.Services.GameWorld.Services
             _loadScheduler = loadScheduler;
             _taskScheduler = taskScheduler;
             _entityStore = entityStore;
+            _timeProvider = timeProvider ?? TimeProvider.System;
         }
 
         public bool IsAccessible(ILocation location) => ((int)GetClippingFlag(location.X, location.Y, location.Z, location.Dimension) & 0x7fe40000) == 0;
@@ -348,7 +351,8 @@ namespace Hagalaz.Services.GameWorld.Services
                 _gameObjectBuilder,
                 _groundItemBuilder,
                 _mapper,
-                _entityStore);
+                _entityStore,
+                _timeProvider);
         }
 
         private IMapRegion ResumeIdleRegion(Dimension dimension, int id, IMapRegion idleRegion)
@@ -500,7 +504,7 @@ namespace Hagalaz.Services.GameWorld.Services
 
                     // A loader may finish without observing cancellation; nothing is published for a canceled creation.
                     cancellationToken.ThrowIfCancellationRequested();
-                    PublishPopulatedDynamicRegion(source, destination, destinationDimension, dynamicSource, sourceParts, templates);
+                    PublishPopulatedDynamicRegion(destination, destinationDimension, dynamicSource, sourceParts, templates);
                 }
                 finally
                 {
@@ -518,17 +522,20 @@ namespace Hagalaz.Services.GameWorld.Services
         /// Records the pending destination. A dynamic source that is itself still pending is rejected: it has no
         /// part mappings yet and must never be mistaken for a standard source.
         /// </summary>
-        private Dimension AddPendingDynamicDestination(ILocation source, ILocation destination)
+        private Dimension AddPendingDynamicDestination(ILocation? source, ILocation destination, IDimension? expectedDimension = null)
         {
             lock (_residencyGate)
             {
-                var sourceDimension = _dimensions[source.Dimension] ?? throw new InvalidOperationException($"Dimension[{source.Dimension}] no longer exists.");
-                if (sourceDimension.PendingDynamicRegions.Contains(source.RegionId))
+                if (source is not null)
                 {
-                    throw new InvalidOperationException($"Source region {source.RegionId} is a dynamic region that is still being prepared.");
+                    var sourceDimension = _dimensions[source.Dimension] ?? throw new InvalidOperationException($"Dimension[{source.Dimension}] no longer exists.");
+                    if (sourceDimension.PendingDynamicRegions.Contains(source.RegionId))
+                        throw new InvalidOperationException($"Source region {source.RegionId} is a dynamic region that is still being prepared.");
                 }
 
                 var dimension = _dimensions[destination.Dimension] ?? throw new InvalidOperationException($"Dimension[{destination.Dimension}] no longer exists.");
+                if (expectedDimension is not null && !ReferenceEquals(dimension, expectedDimension))
+                    throw new InvalidOperationException($"Dimension[{destination.Dimension}] was replaced.");
                 if (dimension.ActiveRegions.ContainsKey(destination.RegionId)
                     || dimension.IdleRegionStore.ContainsKey(destination.RegionId)
                     || !dimension.PendingDynamicRegions.Add(destination.RegionId))
@@ -540,6 +547,27 @@ namespace Hagalaz.Services.GameWorld.Services
             }
         }
 
+        internal async Task<(IMapRegion Region, IReadOnlyDictionary<int, MapRegionTemplate> Templates)> CreateMappedRegionAsync(
+            IDimension dimension, ILocation destination, IReadOnlyList<MapRegionPartMapping> mappings, CancellationToken cancellationToken)
+        {
+            var destinationDimension = AddPendingDynamicDestination(null, destination, dimension);
+            try
+            {
+                var parts = mappings.Select(part => new SourcePart(part.LocalPartX, part.LocalPartY, part.Z,
+                    part.SourcePartX, part.SourcePartY, part.SourceZ, part.Rotation, true)).ToArray();
+                var templates = await LoadSourceTemplatesAsync(parts, cancellationToken).WaitAsync(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                return (PublishPopulatedDynamicRegion(destination, destinationDimension, null, parts, templates), templates);
+            }
+            finally
+            {
+                lock (_residencyGate)
+                {
+                    destinationDimension.PendingDynamicRegions.Remove(destination.RegionId);
+                }
+            }
+        }
+
         /// <summary>
         /// Registers the destination while holding the residency gate, after re-checking that its dimension, an
         /// ordinary region under its id and a dynamic source are still as expected, then populates and readies it
@@ -548,8 +576,7 @@ namespace Hagalaz.Services.GameWorld.Services
         /// meanwhile sees an ordinary <see cref="MapRegionState.Initializing"/> region, which every consumer treats as
         /// not yet usable.
         /// </summary>
-        private void PublishPopulatedDynamicRegion(
-            ILocation source,
+        private IMapRegion PublishPopulatedDynamicRegion(
             ILocation destination,
             Dimension destinationDimension,
             IMapRegion? dynamicSource,
@@ -572,11 +599,12 @@ namespace Hagalaz.Services.GameWorld.Services
 
                 if (dynamicSource is not null)
                 {
-                    var sourceDimension = _dimensions[source.Dimension] ?? throw new InvalidOperationException($"Dimension[{source.Dimension}] no longer exists.");
+                    var sourceDimensionId = dynamicSource.BaseLocation.Dimension;
+                    var sourceDimension = _dimensions[sourceDimensionId] ?? throw new InvalidOperationException($"Dimension[{sourceDimensionId}] no longer exists.");
                     var currentSource = ResumeDynamicSource(sourceDimension, dynamicSource);
                     if (currentSource.State != MapRegionState.Ready)
                     {
-                        throw new InvalidOperationException($"Source region {source.RegionId} is no longer ready and canonical.");
+                        throw new InvalidOperationException($"Source region {dynamicSource.Id} is no longer ready and canonical.");
                     }
                 }
 
@@ -612,6 +640,7 @@ namespace Hagalaz.Services.GameWorld.Services
             {
                 _loadScheduler.CompleteDynamicPopulation(dynamicRegion, populated);
             }
+            return dynamicRegion;
         }
 
         /// <summary>
@@ -689,7 +718,7 @@ namespace Hagalaz.Services.GameWorld.Services
             public int SourceRegionId => Regions_MapRegion.GetSourceRegionId(SourcePartX, SourcePartY);
         }
 
-        private void DiscardDynamicRegion(ILocation destination, IMapRegion dynamicRegion)
+        internal void DiscardDynamicRegion(ILocation destination, IMapRegion dynamicRegion)
         {
             if (dynamicRegion.State == MapRegionState.Initializing)
             {
@@ -849,6 +878,9 @@ namespace Hagalaz.Services.GameWorld.Services
         }
 
         public bool TryRemoveEmptyDimension(IDimension expectedDimension)
+            => TryRemoveIdleDimension(expectedDimension, []);
+
+        public bool TryRemoveIdleDimension(IDimension expectedDimension, IReadOnlyList<IMapRegion> expectedRegions)
         {
             ArgumentNullException.ThrowIfNull(expectedDimension);
 
@@ -866,12 +898,29 @@ namespace Hagalaz.Services.GameWorld.Services
             {
                 if (!ReferenceEquals(_dimensions[dimension.Id], dimension)
                     || dimension.ActiveRegions.Count != 0
-                    || dimension.IdleRegionStore.Count != 0
-                    || dimension.PendingDynamicRegions.Count != 0)
+                    || dimension.PendingDynamicRegions.Count != 0
+                    || dimension.IdleRegionStore.Count != expectedRegions.Count)
                 {
                     return false;
                 }
 
+                var ids = new HashSet<int>();
+                foreach (var region in expectedRegions)
+                {
+                    if (!ids.Add(region.Id) || !dimension.IdleRegionStore.TryGetValue(region.Id, out var current) ||
+                        !ReferenceEquals(current, region) || region.FindAllCharacters().Any())
+                        return false;
+                }
+
+                foreach (var region in expectedRegions)
+                {
+                    // This dimension has no surviving neighbours. Delayed destruction must
+                    // never repair collision in a replacement dimension that reused its ID.
+                    ((Regions_MapRegion)region).MarkDimensionRetired();
+                    GameWorldMetrics.IdleRegionLeft();
+                }
+
+                dimension.IdleRegionStore.Clear();
                 _dimensions[dimension.Id] = null;
                 return true;
             }

@@ -26,6 +26,20 @@ public static class CharacterSnapshotFingerprint
             message.State
         };
 
-        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(content)));
+        if (message.HousePlan is { } plan)
+        {
+            var expanded = JsonSerializer.SerializeToUtf8Bytes(new { Snapshot = content, HousePlan = plan });
+            return Convert.ToHexString(SHA256.HashData(expanded));
+        }
+
+        var payload = JsonSerializer.SerializeToUtf8Bytes(content);
+        if (message.HouseLayout is { } houseLayout)
+        {
+            // Existing queued snapshots must keep their original fingerprints.
+            Array.Resize(ref payload, payload.Length + 1);
+            payload[^1] = (byte)houseLayout;
+        }
+
+        return Convert.ToHexString(SHA256.HashData(payload));
     }
 }

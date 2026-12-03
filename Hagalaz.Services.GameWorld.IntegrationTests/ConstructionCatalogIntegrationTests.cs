@@ -1,0 +1,67 @@
+using Hagalaz.Database.Migrations.Seeding;
+using Hagalaz.Game.Abstractions.Services.Model;
+using Hagalaz.Services.GameWorld.Data;
+using Hagalaz.Services.GameWorld.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Testcontainers.MySql;
+
+namespace Hagalaz.Services.GameWorld.IntegrationTests;
+
+[TestClass]
+[DoNotParallelize]
+public sealed class ConstructionCatalogIntegrationTests
+{
+    private static MySqlContainer? _database;
+
+    [ClassInitialize]
+    public static async Task InitializeAsync(TestContext _)
+    {
+        _database = await GameWorldTestDatabase.StartAsync("hagalaz-construction-definitions");
+        await using var context = GameWorldTestDatabase.CreateContext(_database);
+        await new ConstructionDefinitionSeeder(context).SeedAsync();
+    }
+
+    [ClassCleanup]
+    public static Task CleanupAsync() => GameWorldTestDatabase.StopAsync(_database);
+
+    [TestMethod]
+    public async Task Seeder_InsertsTheParlourAndChair()
+    {
+        await using var context = GameWorldTestDatabase.CreateContext(_database!);
+        var parlour = await context.Database.SqlQuery<ParlourRow>(
+            $"""SELECT required_level AS RequiredLevel, coin_cost AS CoinCost FROM skills_construction_rooms WHERE room_key = {"Parlour"}""")
+            .SingleAsync();
+        var chair = await context.Database.SqlQuery<ChairRow>(
+            $"""
+            SELECT required_level AS RequiredLevel, plank_item_id AS PlankItemId, plank_count AS PlankCount,
+                   nail_count AS NailCount, hammer_item_id AS HammerItemId, saw_item_id AS SawItemId, experience AS Experience
+            FROM skills_construction_furniture WHERE furniture_key = {"CrudeWoodenChair"}
+            """).SingleAsync();
+
+        Assert.AreEqual(new ParlourRow(1, 1000), parlour);
+        Assert.AreEqual(new ChairRow(1, 960, 2, 2, 2347, 8794, 66m), chair);
+    }
+
+    [TestMethod]
+    public async Task LoadAsync_ReadsSeededDefinitionsForGameplay()
+    {
+        await using var provider = GameWorldTestDatabase.CreateServiceProvider(_database!,
+            services => services.AddScoped<ConstructionDefinitionRepository>());
+        var catalog = new ConstructionCatalog(provider.GetRequiredService<IServiceScopeFactory>());
+
+        await catalog.LoadAsync();
+
+        Assert.HasCount(17, catalog.Rooms);
+        Assert.AreEqual(new ConstructionRoomDefinition("Parlour", "Parlour", 1, 1000, 232, 639), catalog.Rooms.Single(room => room.Key == "Parlour"));
+        Assert.HasCount(7, catalog.Chairs);
+        var chair = catalog.Chairs.Single(chair => chair.Key == "CrudeWoodenChair");
+        Assert.AreEqual((1, 960, 2, 2, 2347, 8794, 66d),
+            (chair.RequiredLevel, chair.PlankItemId, chair.PlankCount, chair.NailCount, chair.HammerItemId, chair.SawItemId, chair.BaseExperience));
+        CollectionAssert.AreEqual(new[] { 1539, 4820, 4821, 4822, 4823, 4824 }, chair.NailItemIds.ToArray());
+    }
+
+    private sealed record ParlourRow(byte RequiredLevel, int CoinCost);
+    private sealed record ChairRow(byte RequiredLevel, ushort PlankItemId, byte PlankCount, byte NailCount, ushort HammerItemId,
+        ushort SawItemId, decimal Experience);
+}

@@ -1,6 +1,9 @@
 using System.Reflection;
 using AutoMapper;
+using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Abstractions.Types.Providers;
+using Hagalaz.Cache.Extensions;
+using Hagalaz.Cache.Logic.Codecs;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures;
@@ -13,6 +16,7 @@ using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Extensions;
 using Hagalaz.Game.Messages.Protocol.Map;
 using Hagalaz.Services.GameWorld.Builders;
+using Hagalaz.Services.GameWorld.Data.Model;
 using Hagalaz.Services.GameWorld.Model.Maps.GameObjects;
 using Hagalaz.Services.GameWorld.Model.Maps.Regions;
 using Hagalaz.Services.GameWorld.Store;
@@ -112,6 +116,119 @@ public sealed class DynamicRegionPartTests
         var stoodOn = destination.FindGameObjects(DestinationMinX + ExpectedObjectPositions[rotation][1].X,
             DestinationMinY + ExpectedObjectPositions[rotation][1].Y, 0).Single();
         Assert.AreEqual(rotation % 2 == 0 ? (2, 3) : (3, 2), FootprintOf(stoodOn));
+    }
+
+    [TestMethod]
+    [TestCategory("Revision742Cache")]
+    public void PlayerOwnedHouseFixture_UsesWalkableTilesAndMatchingObjectSlots()
+    {
+        var fixture = Environment.GetEnvironmentVariable("HAGALAZ_CONSTRUCTION_CACHE_742");
+        if (string.IsNullOrWhiteSpace(fixture))
+            Assert.Inconclusive("Set HAGALAZ_CONSTRUCTION_CACHE_742 to an extracted copy of the pinned 742 cache.");
+
+        using var services = new ServiceCollection().AddLogging().AddGameCache(options => options.Path = fixture).BuildServiceProvider();
+        var cache = services.GetRequiredService<ICacheAPI>();
+        var maps = services.GetRequiredService<IMapProvider>();
+        var world = new TestWorld();
+        var definitionTable = cache.ReadReferenceTable(16);
+        var objectCodec = new ObjectTypeCodec();
+        var definitions = new Dictionary<int, GameObjectDefinition>();
+
+        GameObjectDefinition DefinitionFor(int id)
+        {
+            if (definitions.TryGetValue(id, out var existing))
+                return existing;
+
+            var group = id >> 8;
+            using var input = cache.Read(16, group, definitionTable.GetEntry(group, id & 255)!.Index);
+            var definition = new GameObjectDefinition(id);
+            objectCodec.Decode(definition, input);
+            definitions.Add(id, definition);
+            return definition;
+        }
+
+        var outside = world.CreateRegion(46, 50);
+        var outsideMap = maps.DecodeRegion(outside.Id, [], CancellationToken.None);
+        foreach (var tile in outsideMap.BlockedTiles)
+            outside.FlagCollision(tile.LocalX, tile.LocalY, tile.Z, CollisionFlag.FloorBlock);
+        foreach (var obj in outsideMap.ObjectPlacements)
+            outside.Add(TestWorld.CreateGameObject(obj.Id, (46 * 64) + obj.X, (50 * 64) + obj.Y, obj.Z, 0, obj.Rotation, (ShapeType)obj.ShapeType, DefinitionFor(obj.Id)));
+        var entrance = outside.FindGameObjects(7, 22, 0).Single(obj => obj.Id == 15478);
+        Assert.AreEqual((2951, 3222, 0, 0, 1, ShapeType.ComplexGroundDecoration), (entrance.Location.X, entrance.Location.Y, entrance.Location.Z,
+            entrance.Location.Dimension, entrance.Rotation, entrance.ShapeType));
+        Assert.AreEqual("Enter", DefinitionFor(15478).Actions[0]);
+        const CollisionFlag occupied = CollisionFlag.FloorBlock | CollisionFlag.FloorDecorationBlock | CollisionFlag.ObjectTile | CollisionFlag.ObjectAllowRange;
+        Assert.AreEqual(0, (int)(outside.GetCollision(9, 24, 0) & occupied), "Overworld return tile (2953, 3224, 0)");
+
+        const int roomSourceRegion = 7503;
+        var sourceMap = maps.Get(roomSourceRegion);
+        var rawMap = maps.DecodeRegion(roomSourceRegion, [], CancellationToken.None);
+        var objects = rawMap.RawObjectPlacements.Where(obj => obj.Z == 0 &&
+                (obj.X < 8 && obj.Y is >= 8 and < 16 or >= 56 and < 64 || obj.X is >= 16 and < 24 && obj.Y >= 56))
+            .Select(obj => new MapRegionTemplateObject(obj.Id, obj.X, obj.Y, obj.Z, obj.Rotation, (ShapeType)obj.ShapeType, DefinitionFor(obj.Id), true))
+            .ToArray();
+        var template = new MapRegionTemplate(roomSourceRegion, [], rawMap.BlockedTiles, objects, sourceMap.TerrainData);
+        var house = world.CreateRegion(DestinationRegionX, DestinationRegionY, dimension: 1);
+        house.MakeDynamic();
+        house.WriteBlocksByIndex([new(3, 3, 0, 232, 633, 0, 0), new(4, 3, 0, 232, 639, 0, 0)], Templates(template));
+
+        var centrepiece = house.FindGameObjects(27, 27, 0).Single(obj => obj.Id == 15361);
+        var exit = TestWorld.CreateGameObject(13405, centrepiece.Location.X, centrepiece.Location.Y, 0, 1, centrepiece.Rotation, centrepiece.ShapeType, DefinitionFor(13405), isStatic: false);
+        house.Add(exit);
+        Assert.AreSame(exit, house.FindGameObjects(27, 27, 0).Single(obj => obj.ShapeType == ShapeType.ComplexGroundDecoration));
+        Assert.AreEqual("Enter", DefinitionFor(13405).Actions[0]);
+        Assert.AreEqual(0, (int)(house.GetCollision(26, 27, 0) & occupied), "Garden arrival beside the exit portal");
+
+        for (var y = 27; y <= 28; y++)
+        {
+            var gardenDoor = house.FindGameObjects(31, y, 0).Single(obj => obj.ShapeType == ShapeType.Wall);
+            var parlourDoor = house.FindGameObjects(32, y, 0).Single(obj => obj.ShapeType == ShapeType.Wall);
+            CollectionAssert.Contains(new[] { 15313, 15314 }, gardenDoor.Id);
+            CollectionAssert.Contains(new[] { 15313, 15314 }, parlourDoor.Id);
+            Assert.AreEqual(2, gardenDoor.Rotation);
+            Assert.AreEqual(0, parlourDoor.Rotation);
+            Assert.AreEqual("Build", DefinitionFor(gardenDoor.Id).Actions[4]);
+            house.Remove(gardenDoor);
+            house.Remove(parlourDoor);
+            Assert.AreEqual(0, (int)(house.GetCollision(31, y, 0) & (CollisionFlag.TraversableWestBlocked | CollisionFlag.WallEast)));
+            Assert.AreEqual(0, (int)(house.GetCollision(32, y, 0) & (CollisionFlag.TraversableEastBlocked | CollisionFlag.WallWest)));
+        }
+
+        (int X, int Y, CollisionFlag EntryMask)[] approach =
+        [
+            (26, 28, CollisionFlag.TraversableNorthBlocked), (26, 29, CollisionFlag.TraversableNorthBlocked),
+            (27, 29, CollisionFlag.TraversableEastBlocked), (28, 29, CollisionFlag.TraversableEastBlocked),
+            (29, 29, CollisionFlag.TraversableEastBlocked), (30, 29, CollisionFlag.TraversableEastBlocked),
+            (31, 29, CollisionFlag.TraversableEastBlocked), (31, 28, CollisionFlag.TraversableSouthBlocked),
+            (32, 28, CollisionFlag.TraversableEastBlocked), (33, 28, CollisionFlag.TraversableEastBlocked)
+        ];
+        foreach (var (x, y, entryMask) in approach)
+            Assert.AreEqual(0, (int)(house.GetCollision(x, y, 0) & entryMask), $"Approach tile ({x}, {y})");
+
+        var hotspot = house.FindGameObjects(36, 27, 0).Single(obj => obj.Id == 15412);
+        Assert.AreEqual((0, 1, 2, ShapeType.ComplexGroundDecoration), (hotspot.Location.Z, hotspot.Location.Dimension, hotspot.Rotation, hotspot.ShapeType));
+        Assert.AreEqual("Build", DefinitionFor(15412).Actions[4]);
+        Assert.AreEqual("Remove", DefinitionFor(13581).Actions[4]);
+        var chair = TestWorld.CreateGameObject(13581, hotspot.Location.X, hotspot.Location.Y, 0, 1, hotspot.Rotation, hotspot.ShapeType, DefinitionFor(13581), isStatic: false);
+        house.Add(chair);
+        Assert.AreSame(chair, house.FindGameObjects(36, 27, 0).Single(obj => obj.ShapeType == ShapeType.ComplexGroundDecoration));
+        Assert.AreNotEqual(0, (int)(house.GetCollision(36, 27, 0) & occupied), "The placed chair clips its own tile");
+        house.Remove(chair);
+        house.Add(hotspot);
+        Assert.AreSame(hotspot, house.FindGameObjects(36, 27, 0).Single(obj => obj.ShapeType == ShapeType.ComplexGroundDecoration));
+
+        house.WriteBlocksByIndex([new(3, 4, 0, 234, 639, 0, 3)], Templates(template));
+        for (var x = 27; x <= 28; x++)
+        {
+            var gardenDoor = house.FindGameObjects(x, 31, 0).Single(obj => obj.Id is 15313 or 15314 && obj.ShapeType == ShapeType.Wall);
+            var rotatedKitchenDoor = house.FindGameObjects(x, 32, 0).Single(obj => obj.Id is 15313 or 15314 && obj.ShapeType == ShapeType.Wall);
+            Assert.AreEqual(1, gardenDoor.Rotation);
+            Assert.AreEqual(3, rotatedKitchenDoor.Rotation);
+            house.Remove(gardenDoor);
+            house.Remove(rotatedKitchenDoor);
+            Assert.AreEqual(0, (int)(house.GetCollision(x, 31, 0) & CollisionFlag.WallNorth));
+            Assert.AreEqual(0, (int)(house.GetCollision(x, 32, 0) & CollisionFlag.WallSouth));
+        }
     }
 
     [TestMethod]

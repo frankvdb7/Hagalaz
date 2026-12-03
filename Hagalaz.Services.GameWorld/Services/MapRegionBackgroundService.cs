@@ -57,9 +57,11 @@ namespace Hagalaz.Services.GameWorld.Services
         internal Task ProcessRegionsOnceAsync(IReadOnlyDictionary<int, ICharacter> characters)
         {
             var visibleRegions = new HashSet<IMapRegion>(ReferenceEqualityComparer.Instance);
+            var occupiedDimensions = new HashSet<int>();
             foreach (var character in characters.Values)
             {
                 visibleRegions.UnionWith(character.Viewport.VisibleRegions);
+                occupiedDimensions.Add(character.Location.Dimension);
             }
 
             foreach (var dimension in _regionService.FindAllDimensions())
@@ -78,9 +80,20 @@ namespace Hagalaz.Services.GameWorld.Services
                     }
                 }
 
-                foreach (var region in _regionService.FindIdleRegionsByDimension(dimension.Id).Where(region => region.CanDestroy()))
+                var idle = _regionService.FindIdleRegionsByDimension(dimension.Id);
+                if (dimension.Id != 0 && !occupiedDimensions.Contains(dimension.Id) && idle.Any(region => region.IsDynamic) &&
+                    idle.All(region => !visibleRegions.Contains(region) && region.CanDestroy()) &&
+                    _regionService.TryRemoveIdleDimension(dimension, idle))
                 {
-                    if (visibleRegions.Contains(region))
+                    foreach (var region in idle)
+                        EnqueueDetachedRegion(region);
+                    _logger.LogDebug("Dimension[{id}] was destroyed.", dimension.Id);
+                    continue;
+                }
+
+                foreach (var region in idle)
+                {
+                    if (region.IsDynamic || visibleRegions.Contains(region) || !region.CanDestroy())
                     {
                         continue;
                     }
@@ -93,7 +106,7 @@ namespace Hagalaz.Services.GameWorld.Services
                     EnqueueDetachedRegion(region);
                 }
 
-                if (_regionService.TryRemoveEmptyDimension(dimension))
+                if (!occupiedDimensions.Contains(dimension.Id) && _regionService.TryRemoveEmptyDimension(dimension))
                 {
                     _logger.LogDebug("Dimension[{id}] was destroyed.", dimension.Id);
                 }

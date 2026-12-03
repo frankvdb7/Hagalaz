@@ -1,4 +1,4 @@
-﻿
+using Hagalaz.Characters.Messages.Model;
 using Hagalaz.Game.Abstractions.Logic.Characters.Model;
 
 namespace Hagalaz.Services.GameWorld.Services.Model
@@ -19,5 +19,6 @@ namespace Hagalaz.Services.GameWorld.Services.Model
         public HydratedItemAppearanceCollectionDto ItemAppearanceCollection { get; init; } = default!;
         public HydratedStateDto State { get; init; } = default!;
         public long SnapshotRevision { get; init; }
+        public PlayerOwnedHousePlan? HousePlan { get; init; }
     }
 }

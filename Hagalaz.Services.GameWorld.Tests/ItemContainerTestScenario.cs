@@ -15,13 +15,14 @@ internal sealed class Scenario : IDisposable
         private readonly Dictionary<int, IItemDefinition> _itemDefinitions = [];
         private readonly Dictionary<int, IEquipmentDefinition> _equipmentDefinitions = [];
 
-        public ICharacter Owner { get; } = Substitute.For<ICharacter>();
+        public ICharacter Owner { get; }
         public IItemBuilder Builder { get; }
         public IItemDefinition DefaultItemDefinition { get; }
         public IEquipmentDefinition DefaultEquipmentDefinition { get; }
 
-        public Scenario()
+        public Scenario(ICharacter? owner = null)
         {
+            Owner = owner ?? Substitute.For<ICharacter>();
             Owner.Statistics.Returns(Substitute.For<ICharacterStatistics>());
             DefaultItemDefinition = CreateDefinition(stackable: true);
             DefaultEquipmentDefinition = Substitute.For<IEquipmentDefinition>();
