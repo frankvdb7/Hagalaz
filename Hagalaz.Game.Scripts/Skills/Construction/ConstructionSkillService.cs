@@ -16,7 +16,7 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
 
     public bool CanAddRoom(ICharacter character, int x, int y, int roomCount)
     {
-        var level = character.Statistics.GetSkillLevel(StatisticsConstants.Construction);
+        var level = character.Statistics.LevelForExperience(StatisticsConstants.Construction);
         var width = 2 + PlotLevels.Count(required => required <= level);
         var start = (7 - width) / 2;
         return x >= start && x < start + width && y >= start && y < start + width &&
@@ -28,19 +28,43 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
     public bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room, Action applyLayout) =>
         TrySpendCoins(character, room.RequiredLevel, room.CoinCost, applyLayout);
 
-    public bool TryBuildChair(ICharacter character, ConstructionChairDefinition chair, Action applyLayout)
+    public bool TryBuildFurniture(ICharacter character, ConstructionFurnitureDefinition recipe, Action applyLayout) =>
+        TryCraft(character, recipe, applyLayout);
+
+    public bool TryMakeFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe) =>
+        recipe.FlatpackItemId != 0 && TryCraft(character, recipe, null);
+
+    public bool TryInstallFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe, Action applyLayout)
     {
-        if (!HasLevel(character, chair.RequiredLevel))
+        if (recipe.FlatpackItemId == 0)
+            return false;
+
+        using var transaction = ItemContainerTransaction.Begin(character.Inventory, character.MoneyPouch);
+        if (!character.Inventory.TryRemoveItemExact(items.Create().WithId(recipe.FlatpackItemId).WithCount(1).Build()))
+            return false;
+
+        Commit(transaction, character);
+        applyLayout();
+        return true;
+    }
+
+    private bool TryCraft(ICharacter character, ConstructionFurnitureDefinition recipe, Action? applyLayout)
+    {
+        if (!HasLevel(character, recipe.RequiredLevel) ||
+            (recipe.RequiredCookingLevel > 0 && character.Statistics.GetSkillLevel(StatisticsConstants.Cooking) < recipe.RequiredCookingLevel))
             return false;
 
         using var transaction = ItemContainerTransaction.Begin(character.Inventory, character.MoneyPouch);
         var inventory = character.Inventory.Items;
-        if (!inventory.Contains(chair.HammerItemId) || !inventory.Contains(chair.SawItemId) ||
-            !character.Inventory.TryRemoveItemExact(items.Create().WithId(chair.PlankItemId).WithCount(chair.PlankCount).Build()))
+        if (!inventory.Contains(recipe.HammerItemId) || !inventory.Contains(recipe.SawItemId))
             return false;
 
-        var nailsRemaining = chair.NailCount;
-        foreach (var nailId in chair.NailItemIds)
+        foreach (var ingredient in recipe.Ingredients)
+            if (!character.Inventory.TryRemoveItemExact(items.Create().WithId(ingredient.ItemId).WithCount(ingredient.Count).Build()))
+                return false;
+
+        var nailsRemaining = recipe.NailCount;
+        foreach (var nailId in recipe.NailItemIds)
         {
             var count = Math.Min(nailsRemaining, inventory.GetCountById(nailId));
             if (count > 0 && !character.Inventory.TryRemoveItemExact(items.Create().WithId(nailId).WithCount(count).Build()))
@@ -52,9 +76,12 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
         if (nailsRemaining != 0)
             return false;
 
+        if (applyLayout is null && !character.Inventory.AddItem(items.Create().WithId(recipe.FlatpackItemId).WithCount(1).Build()))
+            return false;
+
         Commit(transaction, character);
-        applyLayout();
-        character.Statistics.AddExperience(StatisticsConstants.Construction, chair.BaseExperience);
+        applyLayout?.Invoke();
+        character.Statistics.AddExperience(StatisticsConstants.Construction, recipe.BaseExperience);
         return true;
     }
 
@@ -83,7 +110,7 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
         }
         catch (Exception exception) when (exception is ItemContainerPostCommitCompletionException or ItemContainerPostCommitPublicationException)
         {
-            logger.LogWarning(exception, "House material debit committed but an inventory notification failed for {MasterId}", character.MasterId);
+            logger.LogWarning(exception, "Construction inventory change committed but an inventory notification failed for {MasterId}", character.MasterId);
         }
     }
 }

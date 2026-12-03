@@ -2,22 +2,32 @@ using System;
 using System.Linq;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
+using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Game.Abstractions.Model.Widgets;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Scripts.Dialogues.Generic;
 using Hagalaz.Game.Scripts.Model.GameObjects;
 using Hagalaz.Game.Scripts.Model.Widgets;
+using Hagalaz.Game.Scripts.Skills.Cooking;
 using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-[GameObjectScriptMetaData([15478, 13405, 15313, 15314, 15410, 15411, 15412, 13581, 13582, 13583, 13584, 13585, 13586, 13587])]
-public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCatalog catalog, IConstructionSkillService construction) : GameObjectScript
+[GameObjectScriptMetaData([15478, 13405, 15313, 15314, 15410, 15411, 15412, 13581, 13582, 13583, 13584, 13585, 13586, 13587, 15439, 13704, 13705, 13706, 13707, 13708,
+    15398, 15402, 15403, 15405, 13528, 13529, 13531, 13533, 13536, 13539, 13542, 13565, 13566, 13567, 13574, 13575, 13576, 13577, 13578, 13579,
+    15399, 15400, 15401, 15404, 13545, 13546, 13547, 13548, 13549, 13550, 13551, 13552, 13553, 13554, 13555, 13556, 13557, 13558,
+    13559, 13561, 13563, 13568, 13569, 13570, 13571, 13572, 13573,
+    15298, 15299, 15300, 15301, 15302, 15304, 13293, 13294, 13295, 13296, 13297, 13298, 13299, 13300, 13301, 13302, 13303, 13304, 13305, 13306,
+    13307, 13308, 13309, 13603, 13604, 13605, 13609, 13611, 13613])]
+public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCatalog catalog, IConstructionSkillService construction,
+    WaterContainerFiller water, KitchenSupplies kitchen, HouseTea tea) : GameObjectScript
 {
     protected override void Initialize() { }
 
     public override void OnCharacterClickPerform(ICharacter clicker, GameObjectClickType clickType)
     {
-        switch (houses.FindAction(clicker, Owner, clickType))
+        var action = houses.FindAction(clicker, Owner, clickType);
+        switch (action)
         {
             case BuyHouse:
                 Offer(clicker, ($"Buy a house for {construction.HousePrice:N0} coins", BuyHouse));
@@ -28,11 +38,13 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
             case BuildRoom:
                 OfferRooms(clicker, Owner, BuildRoom, houses.FindRoomOptions(clicker, Owner, BuildRoom));
                 break;
-            case BuildChair:
-                OfferChairs(clicker);
+            case BuildFurniture:
+            case UpgradeFurniture:
+            case MakeFlatpack:
+                OfferFurniture(clicker, action.Value);
                 break;
-            case RemoveChair:
-                Offer(clicker, ("Remove the chair", RemoveChair));
+            case RemoveFurniture:
+                Offer(clicker, ("Remove this furniture", RemoveFurniture));
                 break;
             case Leave:
                 var target = Owner;
@@ -44,9 +56,61 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
                         ("Remove a room", () => OfferRooms(clicker, target, RemoveRoom, roomOptions))]);
                 break;
             default:
+                if (clickType == GameObjectClickType.Option1Click && houses.FindInstalledFurniture(clicker, Owner) is { } furnishing &&
+                    kitchen.GetItems(furnishing).Count > 0)
+                {
+                    OfferSupplies(clicker, Owner, furnishing);
+                    break;
+                }
+
                 base.OnCharacterClickPerform(clicker, clickType);
                 break;
         }
+    }
+
+    public override bool UseItemOnGameObject(IItem used, ICharacter character)
+    {
+        if (used.Id == KitchenSupplies.BeerGlass)
+            return houses.FindInstalledFurniture(character, Owner) is { } barrel && kitchen.TryFillGlass(character, barrel, used);
+
+        if (used.Id == HouseTea.FullKettle)
+            return tea.TryBoil(character, Owner, used);
+
+        if (used.ItemScript is RawFood food && catalog.Furniture.Any(recipe => recipe.ObjectId == Owner.Id && recipe.HotspotGroup == "KitchenStove"))
+            return food.TryCookFood(character, Owner, used);
+
+        if (catalog.Furniture.Any(recipe => recipe.ObjectId == Owner.Id && recipe.HotspotGroup == "KitchenSink") &&
+            water.TryFill(used, character, "the sink"))
+            return true;
+
+        var recipe = catalog.Furniture.FirstOrDefault(recipe => recipe.FlatpackItemId != 0 && recipe.FlatpackItemId == used.Id);
+        if (recipe is null || !houses.FindFurnitureProducts(character, Owner, BuildFurniture).Contains(recipe.PreviewItemId))
+            return base.UseItemOnGameObject(used, character);
+
+        houses.Confirm(character, Owner, InstallFlatpack, used.Id);
+        return true;
+    }
+
+    private void OfferSupplies(ICharacter clicker, IGameObject target, ConstructionFurnitureDefinition furnishing, int offset = 0)
+    {
+        const int pageSize = 3;
+        var supplies = kitchen.GetItems(furnishing);
+        if (houses.FindInstalledFurniture(clicker, target)?.Key != furnishing.Key)
+            return;
+
+        var options = supplies.Skip(offset).Take(pageSize).Select(itemId =>
+            ($"Take {kitchen.ItemName(itemId)}", (Action)(() =>
+            {
+                if (houses.FindInstalledFurniture(clicker, target)?.Key == furnishing.Key)
+                    kitchen.Take(clicker, furnishing, itemId);
+            }))).ToList();
+        if (supplies.Count > pageSize)
+        {
+            var next = offset + pageSize < supplies.Count ? offset + pageSize : 0;
+            options.Add((next == 0 ? "First page" : "Next page", () => OfferSupplies(clicker, target, furnishing, next)));
+        }
+
+        OfferChoices(clicker, target, options);
     }
 
     private void OfferRooms(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action, IReadOnlyList<HouseRoomOption> rooms, int offset = 0)
@@ -76,17 +140,79 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
             $"{room.Name}, {option.Rotation * 90}° (level {room.RequiredLevel}, {room.CoinCost} coins)";
     }
 
-    private void OfferChairs(ICharacter clicker)
+    private void OfferFurniture(ICharacter clicker, PlayerOwnedHouseAction action)
     {
         var target = Owner;
+        var products = houses.FindFurnitureProducts(clicker, target, action);
+        if (products.Count <= InteractiveDialogueScript.MaximumProducts)
+        {
+            ShowProducts(clicker, target, action, products);
+            return;
+        }
+
+        var choices = catalog.Furniture.Where(recipe => products.Contains(recipe.PreviewItemId))
+            .GroupBy(recipe => recipe.HotspotGroup)
+            .SelectMany(group =>
+            {
+                var pages = group.Select(recipe => recipe.PreviewItemId).Chunk(InteractiveDialogueScript.MaximumProducts).ToArray();
+                return pages.Select((page, index) => (
+                    pages.Length == 1 ? ProductCategory(group.Key) : $"{ProductCategory(group.Key)} ({index + 1}/{pages.Length})",
+                    (Action)(() => ShowProducts(clicker, target, action, page))));
+            }).ToArray();
+        OfferProductGroups(clicker, target, action, choices);
+    }
+
+    private static string ProductCategory(string group) => group switch
+    {
+        "Chair" => "Parlour chairs",
+        "KitchenTable" => "Kitchen tables",
+        "KitchenBarrel" => "Kitchen barrels",
+        "DiningTable" => "Dining tables",
+        "DiningBench" => "Dining benches",
+        _ => group
+    };
+
+    private void OfferProductGroups(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action,
+        IReadOnlyList<(string Text, Action Run)> choices, int offset = 0)
+    {
+        const int pageSize = 3;
+        if (houses.FindFurnitureProducts(clicker, target, action).Count == 0)
+            return;
+
+        var page = choices.Skip(offset).Take(pageSize).ToList();
+        if (choices.Count > pageSize)
+        {
+            var next = offset + pageSize < choices.Count ? offset + pageSize : 0;
+            page.Add((next == 0 ? "First page" : "Next page", () => OfferProductGroups(clicker, target, action, choices, next)));
+        }
+
+        OfferChoices(clicker, target, page);
+    }
+
+    private void ShowProducts(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action, IReadOnlyList<int> products)
+    {
+        var available = houses.FindFurnitureProducts(clicker, target, action);
+        var visible = products.Where(available.Contains).ToArray();
+        if (visible.Length == 0)
+            return;
+
         var dialogue = clicker.ServiceProvider.GetRequiredService<InteractiveDialogueScript>();
-        dialogue.ProductIds = catalog.Chairs.Select(chair => chair.PreviewItemId).ToArray();
+        dialogue.ProductIds = visible;
         dialogue.Options = InteractiveDialogueOptions.Make;
-        dialogue.Info = "Choose a chair to build.";
+        dialogue.Info = action switch
+        {
+            UpgradeFurniture => "Choose an upgrade.",
+            MakeFlatpack => "Choose a flatpack to make.",
+            _ => "Choose what to build."
+        };
+        var accepted = false;
         dialogue.PerformMakeProductCallback = (productId, count) =>
         {
-            if (count == 1)
-                houses.Confirm(clicker, target, BuildChair, productId);
+            if (!accepted && count == 1 && visible.Contains(productId))
+            {
+                accepted = true;
+                houses.Confirm(clicker, target, action, productId);
+            }
             return true;
         };
         dialogue.SetMaxCount(1, false);

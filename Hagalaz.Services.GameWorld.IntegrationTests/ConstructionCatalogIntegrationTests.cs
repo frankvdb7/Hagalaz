@@ -34,9 +34,11 @@ public sealed class ConstructionCatalogIntegrationTests
             .SingleAsync();
         var chair = await context.Database.SqlQuery<ChairRow>(
             $"""
-            SELECT required_level AS RequiredLevel, plank_item_id AS PlankItemId, plank_count AS PlankCount,
+            SELECT recipe.required_level AS RequiredLevel, ingredient.item_id AS PlankItemId, ingredient.item_count AS PlankCount,
                    nail_count AS NailCount, hammer_item_id AS HammerItemId, saw_item_id AS SawItemId, experience AS Experience
-            FROM skills_construction_furniture WHERE furniture_key = {"CrudeWoodenChair"}
+            FROM skills_construction_furniture AS recipe
+            JOIN skills_construction_furniture_ingredients AS ingredient ON ingredient.furniture_key = recipe.furniture_key
+            WHERE recipe.furniture_key = {"CrudeWoodenChair"} AND ingredient.ingredient_order = 0
             """).SingleAsync();
 
         Assert.AreEqual(new ParlourRow(1, 1000), parlour);
@@ -54,10 +56,13 @@ public sealed class ConstructionCatalogIntegrationTests
 
         Assert.HasCount(17, catalog.Rooms);
         Assert.AreEqual(new ConstructionRoomDefinition("Parlour", "Parlour", 1, 1000, 232, 639), catalog.Rooms.Single(room => room.Key == "Parlour"));
-        Assert.HasCount(7, catalog.Chairs);
-        var chair = catalog.Chairs.Single(chair => chair.Key == "CrudeWoodenChair");
+        Assert.HasCount(67, catalog.Furniture);
+        var lathe = catalog.Furniture.Single(recipe => recipe.Key == "WorkbenchWithLathe");
+        Assert.AreEqual(("Workbench", 13708, 8379, 77, 2353, 1, "WorkbenchWithVice"),
+            (lathe.HotspotGroup, lathe.ObjectId, lathe.PreviewItemId, lathe.RequiredLevel, lathe.Ingredients[1].ItemId, lathe.Ingredients[1].Count, lathe.PredecessorKey));
+        var chair = catalog.Furniture.Single(chair => chair.Key == "CrudeWoodenChair");
         Assert.AreEqual((1, 960, 2, 2, 2347, 8794, 66d),
-            (chair.RequiredLevel, chair.PlankItemId, chair.PlankCount, chair.NailCount, chair.HammerItemId, chair.SawItemId, chair.BaseExperience));
+            (chair.RequiredLevel, chair.Ingredients.Single().ItemId, chair.Ingredients.Single().Count, chair.NailCount, chair.HammerItemId, chair.SawItemId, chair.BaseExperience));
         CollectionAssert.AreEqual(new[] { 1539, 4820, 4821, 4822, 4823, 4824 }, chair.NailItemIds.ToArray());
     }
 

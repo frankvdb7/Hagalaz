@@ -19,8 +19,12 @@
 ## 4. Build and use furnishings
 
 - [ ] 4.1 Route catalog choices through eligible scene hotspots. Implement build, upgrade, and removal with ingredient alternatives, tools, costs, and XP. Verify the base chair and representative advanced recipes and use catalog fixtures to validate coverage across all rooms.
+    - The Kitchen supports building and removing stoves, larders, baskets, tables, shelves, sinks, and barrels. One shelf recipe builds all three related pieces.
+    - The Dining Room supports tables, two independent benches, fireplaces, curtains, and bell pulls. Wall decorations need heraldry configuration.
 - [ ] 4.2 Implement workbench production and compatible flatpack installation. Test the lowest and highest eligible bench tiers, full inventory, incompatible and occupied hotspots, item consumption, and XP on duplicate or cancelled actions.
+    - Five workbench tiers, seven chair flatpacks, three Kitchen table flatpacks, six Kitchen barrel flatpacks, and fourteen Dining Room flatpacks are implemented. The workbench groups options when the eligible products exceed the client widget limit.
 - [ ] 4.3 Connect functional items and their persisted configuration to existing gameplay services. Exercise each distinct behavior family represented in the catalog, including vertical movement, configured teleport destinations, storage, and workbenches. Record and resolve any entries missing a usable interaction before claiming full catalog support.
+    - Built Kitchen shelves and larders supply items, sinks fill containers and kettles, and the six barrels dispense house drinks. Tea brews in pots of four servings and grants a temporary Construction boost. House supplies expire on exit and are excluded from saves. Other furnishing interactions and the live client check remain open.
 
 ## 5. Verify the integrated build
 

@@ -30,14 +30,14 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         }.ToImmutableDictionary(room => room.Key, room => (room.Name, room.X, room.Y), StringComparer.Ordinal);
 
     public ImmutableArray<ConstructionRoomDefinition> Rooms { get; private set; } = [];
-    public ImmutableArray<ConstructionChairDefinition> Chairs { get; private set; } = [];
+    public ImmutableArray<ConstructionFurnitureDefinition> Furniture { get; private set; } = [];
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var repository = scope.ServiceProvider.GetRequiredService<ConstructionDefinitionRepository>();
         var roomRows = await repository.FindRoomsAsync(cancellationToken);
-        var chairRows = await repository.FindChairsAsync(cancellationToken);
+        var furnitureRows = await repository.FindFurnitureAsync(cancellationToken);
 
         var rooms = roomRows.Where(row => GroundTemplates.ContainsKey(row.RoomKey)).Select(row =>
         {
@@ -49,28 +49,43 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         if (rooms.Length != GroundTemplates.Count)
             throw new InvalidOperationException("The Construction ground-floor room definitions are incomplete.");
 
-        var chairs = chairRows.Select(CreateChair).ToImmutableArray();
-        if (!chairs.Any(chair => chair.Key == "CrudeWoodenChair") ||
-            chairs.Select(chair => chair.ObjectId).Distinct().Count() != chairs.Length ||
-            chairs.Select(chair => chair.PreviewItemId).Distinct().Count() != chairs.Length)
-            throw new InvalidOperationException("The Construction chair catalog is missing the starter chair or has duplicate product IDs.");
+        var furniture = furnitureRows.Select(CreateFurniture).ToImmutableArray();
+        var previewIds = furniture.Select(recipe => recipe.PreviewItemId).ToHashSet();
+        var flatpackIds = furniture.Where(recipe => recipe.FlatpackItemId != 0).Select(recipe => recipe.FlatpackItemId).ToArray();
+        if (!furniture.Any(recipe => recipe.Key == "CrudeWoodenChair") ||
+            furniture.SelectMany(recipe => new[] { recipe.ObjectId, recipe.CompanionObjectId }.Where(id => id > 0))
+                .GroupBy(id => id).Any(group => group.Count() > 1) ||
+            previewIds.Count != furniture.Length || flatpackIds.Distinct().Count() != flatpackIds.Length || flatpackIds.Any(previewIds.Contains))
+            throw new InvalidOperationException("The Construction furniture catalog is missing the starter chair or has duplicate product IDs.");
+
+        foreach (var recipe in furniture.Where(recipe => recipe.PredecessorKey is not null))
+            if (!furniture.Any(previous => previous.Key == recipe.PredecessorKey && previous.HotspotGroup == recipe.HotspotGroup &&
+                previous.RequiredLevel < recipe.RequiredLevel))
+                throw new InvalidOperationException($"The Construction recipe '{recipe.Key}' has an invalid predecessor.");
 
         Rooms = rooms;
-        Chairs = chairs;
+        Furniture = furniture;
     }
 
-    private static ConstructionChairDefinition CreateChair(Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition chair)
+    private static ConstructionFurnitureDefinition CreateFurniture(Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition recipe)
     {
-        if (chair.RequiredLevel is < 1 or > 99 || chair.PlacedObjectId <= 0 || chair.PreviewItemId == 0 ||
-            chair.PlankItemId == 0 || chair.PlankCount == 0 || chair.HammerItemId == 0 || chair.SawItemId == 0 || chair.Experience <= 0)
-            throw new InvalidOperationException($"The Construction chair definition '{chair.FurnitureKey}' is invalid.");
+        if (recipe.RequiredLevel is < 1 or > 99 || recipe.PlacedObjectId <= 0 || recipe.PreviewItemId == 0 ||
+            recipe.Ingredients.Count == 0 || recipe.Ingredients.Any(ingredient => ingredient.ItemId == 0 || ingredient.Count == 0) ||
+            recipe.HammerItemId == 0 || recipe.SawItemId == 0 || recipe.Experience <= 0 ||
+            string.IsNullOrWhiteSpace(recipe.HotspotGroup) || recipe.RequiredCookingLevel > 99 ||
+            recipe.CompanionObjectId < 0 || (recipe.HotspotGroup == "KitchenShelf") != (recipe.CompanionObjectId > 0) ||
+            recipe.FlatpackLevelLimit > 99 || (recipe.FlatpackItemId != 0 && (recipe.FlatpackLevelLimit != 0 || recipe.PredecessorKey is not null)))
+            throw new InvalidOperationException($"The Construction furniture definition '{recipe.FurnitureKey}' is invalid.");
 
-        var nails = chair.NailItemIds.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(value =>
+        var nails = recipe.NailItemIds.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(value =>
             ushort.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var itemId) ? (int)itemId : 0).ToImmutableArray();
-        if ((chair.NailCount == 0) != nails.IsEmpty || nails.Contains(0) || nails.Contains(chair.PlankItemId) || nails.Distinct().Count() != nails.Length)
-            throw new InvalidOperationException($"The Construction chair definition '{chair.FurnitureKey}' has invalid nail item IDs.");
+        if ((recipe.NailCount == 0) != nails.IsEmpty || nails.Contains(0) || recipe.Ingredients.Any(ingredient => nails.Contains(ingredient.ItemId)) || nails.Distinct().Count() != nails.Length)
+            throw new InvalidOperationException($"The Construction furniture definition '{recipe.FurnitureKey}' has invalid nail item IDs.");
 
-        return new(chair.FurnitureKey, chair.PlacedObjectId, chair.PreviewItemId, chair.RequiredLevel, chair.PlankItemId, chair.PlankCount,
-            nails, chair.NailCount, chair.HammerItemId, chair.SawItemId, (double)chair.Experience);
+        var ingredients = recipe.Ingredients.OrderBy(ingredient => ingredient.Order)
+            .Select(ingredient => new ConstructionIngredient(ingredient.ItemId, ingredient.Count)).ToImmutableArray();
+        return new(recipe.FurnitureKey, recipe.PlacedObjectId, recipe.PreviewItemId, recipe.RequiredLevel, ingredients,
+            nails, recipe.NailCount, recipe.HammerItemId, recipe.SawItemId, (double)recipe.Experience, recipe.HotspotGroup, recipe.PredecessorKey,
+            recipe.FlatpackItemId, recipe.FlatpackLevelLimit, recipe.RequiredCookingLevel, recipe.CompanionObjectId);
     }
 }

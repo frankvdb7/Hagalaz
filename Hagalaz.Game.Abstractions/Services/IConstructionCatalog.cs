@@ -6,5 +6,5 @@ namespace Hagalaz.Game.Abstractions.Services;
 public interface IConstructionCatalog
 {
     ImmutableArray<ConstructionRoomDefinition> Rooms { get; }
-    ImmutableArray<ConstructionChairDefinition> Chairs { get; }
+    ImmutableArray<ConstructionFurnitureDefinition> Furniture { get; }
 }

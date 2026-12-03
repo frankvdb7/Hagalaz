@@ -1,0 +1,60 @@
+using Hagalaz.Game.Abstractions.Builders.Item;
+using Hagalaz.Game.Abstractions.Collections;
+using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Model.GameObjects;
+using Hagalaz.Game.Abstractions.Model.Items;
+using Hagalaz.Game.Abstractions.Services;
+using Hagalaz.Game.Abstractions.Services.Model;
+using Hagalaz.Game.Scripts.Model.GameObjects;
+using Hagalaz.Game.Scripts.Skills.Construction;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+
+namespace Hagalaz.Game.Scripts.Tests.GameObjects;
+
+[TestClass]
+public sealed class KitchenSinkTests
+{
+    [TestMethod]
+    [DataRow(229, 227)]
+    [DataRow(1923, 1921)]
+    [DataRow(1925, 1929)]
+    [DataRow(1935, 1937)]
+    [DataRow(7688, 7690)]
+    public void UsingAnEmptyContainerOnABuiltSinkFillsTheSameInventorySlot(int emptyId, int filledId)
+    {
+        var empty = Substitute.For<IItem>();
+        empty.Id.Returns(emptyId);
+        empty.Name.Returns("Container");
+        var filled = Substitute.For<IItem>();
+        filled.Id.Returns(filledId);
+        var builder = Substitute.For<IItemBuilder>();
+        var chooseId = Substitute.For<IItemId>();
+        var build = Substitute.For<IItemOptional>();
+        builder.Create().Returns(chooseId);
+        chooseId.WithId(filledId).Returns(build);
+        build.Build().Returns(filled);
+        var character = Substitute.For<ICharacter>();
+        var inventory = Substitute.For<IInventoryContainer>();
+        var inventoryItems = Substitute.For<IReadOnlyItemContainer>();
+        character.Inventory.Returns(inventory);
+        inventory.Items.Returns(inventoryItems);
+        inventoryItems.GetInstanceSlot(empty).Returns(-1, 4);
+
+        var catalog = Substitute.For<IConstructionCatalog>();
+        catalog.Furniture.Returns([
+            new ConstructionFurnitureDefinition("PumpAndDrain", 13559, 8230, 7, [new(2353, 5)], [], 0, 2347, 8794, 100, "KitchenSink")
+        ]);
+        var sink = Substitute.For<IGameObject>();
+        sink.Id.Returns(13559);
+        var houses = Substitute.For<IPlayerOwnedHouseService>();
+        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(),
+            new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>()),
+            new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
+        script.Initialize(sink);
+
+        Assert.IsFalse(script.UseItemOnGameObject(empty, character));
+        Assert.IsTrue(script.UseItemOnGameObject(empty, character));
+        inventory.Received(1).ReplaceItem(4, filled);
+    }
+}

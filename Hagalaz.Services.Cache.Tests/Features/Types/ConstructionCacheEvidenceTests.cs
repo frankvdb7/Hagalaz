@@ -241,11 +241,184 @@ public sealed class ConstructionCacheEvidenceTests
         foreach (var (id, name) in new[] { (960, "Plank"), (8778, "Oak plank"), (8780, "Teak plank"), (8782, "Mahogany plank") })
             Assert.IsTrue(string.Equals(name, items.Get(id).Name, StringComparison.OrdinalIgnoreCase), $"Expected {name} for item {id}.");
 
-        foreach (var item in new[] { 8377, 8378, 8379 })
+        var workbenchModels = new int[][]
         {
-            var bench = previews.Single(preview => preview.Item == item);
-            CollectionAssert.AreEqual(new[] { 13706, 13707, 13708, 52801 }, bench.Matches);
+            [10557], [10556], [12188], [12188, 10559], [12188, 10559, 12186],
+        };
+        foreach (var (index, expectedModels) in workbenchModels.Index())
+        {
+            var id = 13704 + index;
+            var bench = (ObjectType)objects.Get(id);
+            CollectionAssert.AreEqual(expectedModels, bench.ModelIDs.SelectMany(models => models).ToArray());
+            Assert.AreEqual("Work-at", bench.Actions[0]);
+            Assert.AreEqual(index is 2 or 3, bench.Actions[3] == "Upgrade");
+            Assert.AreEqual("Remove", bench.Actions[4]);
+            CollectionAssert.Contains(previews.Single(preview => preview.Item == 8375 + index).Matches, id);
         }
+
+        Assert.AreEqual("Build", ((ObjectType)objects.Get(15439)).Actions[4]);
+        Assert.AreEqual("Build", ((ObjectType)objects.Get(15440)).Actions[4]);
+        foreach (var item in new[] { 8377, 8378, 8379 })
+            CollectionAssert.AreEqual(new[] { 13706, 13707, 13708, 52801 }, previews.Single(preview => preview.Item == item).Matches);
+    }
+
+    [TestMethod]
+    public void KitchenBuildablesAndInventoryFlatpacksResolve()
+    {
+        using var services = OpenPinnedCache();
+        var items = services.GetRequiredService<ITypeProvider<IItemType>>();
+        var objects = services.GetRequiredService<ITypeProvider<IObjectType>>();
+        var guide = services.GetRequiredService<ITypeProvider<ICs2Definition>>().Get(3);
+        (int Preview, int Placed, int Level)[] buildables =
+        [
+            (8216, 13528, 5), (8217, 13529, 11), (8218, 13531, 17), (8219, 13533, 24), (8220, 13536, 29),
+            (8221, 13539, 34), (8222, 13542, 42), (8233, 13565, 9), (8234, 13566, 33), (8235, 13567, 43),
+            (8236, 13574, 5), (8237, 13575, 19), (8238, 13576, 33), (8246, 13577, 12), (8247, 13578, 32), (8248, 13579, 52)
+        ];
+        foreach (var (preview, placed, level) in buildables)
+        {
+            Assert.IsTrue(Enumerable.Range(2, guide.Opcodes.Count - 2).Any(index =>
+                guide.Opcodes[index] == 145 && guide.Opcodes[index - 2] == 606 && guide.Opcodes[index - 1] == 606 &&
+                guide.IntPool[index - 2] == level && guide.IntPool[index - 1] == preview), $"Missing guide entry for {preview}.");
+            Assert.AreEqual("Remove", ((ObjectType)objects.Get(placed)).Actions[4]);
+        }
+
+        var chairProducts = Enumerable.Range(0, 7).Select(offset => (Preview: 8309 + offset, Flatpack: 8496 + offset * 2));
+        var tableProducts = Enumerable.Range(0, 3).Select(offset => (Preview: 8246 + offset, Flatpack: 8528 + offset * 2));
+        foreach (var (previewId, flatpackId) in chairProducts.Concat(tableProducts))
+        {
+            var preview = items.Get(previewId);
+            var flatpack = items.Get(flatpackId);
+            Assert.AreEqual(preview.Name, flatpack.Name);
+            Assert.AreNotEqual(preview.InterfaceModelId, flatpack.InterfaceModelId);
+            Assert.AreEqual(flatpackId + 1, flatpack.NoteId);
+            Assert.IsFalse(flatpack.Noted);
+            Assert.IsTrue(items.Get(flatpackId + 1).Noted);
+        }
+    }
+
+    [TestMethod]
+    public void KitchenShelfPairsAndBarrelFlatpacksResolve()
+    {
+        using var services = OpenPinnedCache();
+        var items = services.GetRequiredService<ITypeProvider<IItemType>>();
+        var objects = services.GetRequiredService<ITypeProvider<IObjectType>>();
+        for (var index = 0; index < 7; index++)
+        {
+            var utensilShelf = (ObjectType)objects.Get(13545 + index);
+            var dishShelf = (ObjectType)objects.Get(13552 + index);
+            var model = items.Get(8223 + index).InterfaceModelId;
+            Assert.IsTrue(utensilShelf.ModelIDs.Concat(dishShelf.ModelIDs).SelectMany(models => models).Contains(model));
+            Assert.AreEqual("Search", utensilShelf.Actions[0]);
+            Assert.AreEqual("Search", dishShelf.Actions[0]);
+            Assert.AreEqual("Remove", utensilShelf.Actions[4]);
+            Assert.AreEqual("Remove", dishShelf.Actions[4]);
+        }
+
+        for (var index = 0; index < 6; index++)
+        {
+            var preview = items.Get(8239 + index);
+            var flatpack = items.Get(8516 + index * 2);
+            Assert.AreEqual(preview.Name, flatpack.Name);
+            Assert.AreEqual(flatpack.Id + 1, flatpack.NoteId);
+            Assert.IsFalse(flatpack.Noted);
+            Assert.IsTrue(items.Get(flatpack.NoteId).Noted);
+            Assert.AreEqual("Remove", ((ObjectType)objects.Get(13568 + index)).Actions[4]);
+        }
+
+        foreach (var (preview, placed) in new[] { (8230, 13559), (8231, 13561), (8232, 13563) })
+        {
+            var sink = (ObjectType)objects.Get(placed);
+            Assert.AreEqual("Remove", sink.Actions[4]);
+            CollectionAssert.Contains(sink.ModelIDs.SelectMany(models => models).ToArray(), items.Get(preview).InterfaceModelId);
+        }
+    }
+
+    [TestMethod]
+    public void KitchenSuppliesAndHouseDrinksResolve()
+    {
+        using var services = OpenPinnedCache();
+        var items = services.GetRequiredService<ITypeProvider<IItemType>>();
+        (int Id, string Name)[] supplies =
+        [
+            (7688, "Kettle"), (7690, "Full kettle"), (7702, "Teapot"), (7714, "Teapot"), (7726, "Teapot"),
+            (7728, "Empty cup"), (7732, "Porcelain cup"), (7735, "Porcelain cup"), (7738, "Tea leaves"),
+            (7742, "Beer glass"), (1887, "Cake tin"), (1923, "Bowl"), (2313, "Pie dish"), (1931, "Empty pot"), (1949, "Chef's hat"),
+            (1927, "Bucket of milk"), (1944, "Egg"), (1933, "Pot of flour"), (1942, "Raw potato"),
+            (1550, "Garlic"), (1957, "Onion"), (1985, "Cheese"),
+        ];
+        foreach (var (id, name) in supplies)
+            Assert.AreEqual(name, items.Get(id).Name, ignoreCase: true, message: $"Unexpected item name for {id}.");
+
+        foreach (var (houseDrink, ordinaryDrink) in new[] { (7740, 1917), (7752, 5763), (7744, 1905), (7746, 1909), (7748, 1911), (7754, 5755) })
+        {
+            Assert.AreEqual(items.Get(ordinaryDrink).Name, items.Get(houseDrink).Name);
+            Assert.IsFalse(items.Get(houseDrink).Noted);
+        }
+    }
+
+    [TestMethod]
+    public void HouseTeaItemsExposeTheRecordedPreparationAndServingStates()
+    {
+        using var services = OpenPinnedCache();
+        var items = services.GetRequiredService<ITypeProvider<IItemType>>();
+        Assert.AreEqual("Hot kettle", items.Get(7691).Name);
+        foreach (var full in new[] { 7692, 7704, 7716 })
+        {
+            for (var serving = 4; serving >= 1; serving--)
+            {
+                var pot = (ItemType)items.Get(full + (4 - serving) * 2);
+                Assert.AreEqual($"Pot of tea ({serving})", pot.Name);
+                CollectionAssert.Contains(pot.InventoryOptions, "Empty");
+            }
+
+            Assert.AreEqual("Teapot with leaves", items.Get(full + 8).Name);
+            Assert.AreEqual("Teapot", items.Get(full + 10).Name);
+        }
+
+        foreach (var id in new[] { 7730, 7731, 7733, 7734, 7736, 7737 })
+        {
+            var cup = (ItemType)items.Get(id);
+            Assert.AreEqual("Cup of tea", cup.Name);
+            CollectionAssert.Contains(cup.InventoryOptions, "Drink");
+            CollectionAssert.Contains(cup.InventoryOptions, "Empty");
+        }
+    }
+
+    [TestMethod]
+    public void DiningRoomProductsResolveToPlacedAssetsAndUnnotedFlatpacks()
+    {
+        using var services = OpenPinnedCache();
+        var items = services.GetRequiredService<ITypeProvider<IItemType>>();
+        var objects = services.GetRequiredService<ITypeProvider<IObjectType>>();
+        var guide = services.GetRequiredService<ITypeProvider<ICs2Definition>>().Get(3);
+        (int Preview, int Placed, int Flatpack, int[] Levels)[] groups =
+        [
+            (8115, 13293, 8548, [10, 22, 31, 38, 45, 52, 72]),
+            (8108, 13300, 8562, [10, 22, 31, 38, 44, 52, 61])
+        ];
+        foreach (var (preview, placed, flatpack, levels) in groups)
+        {
+            foreach (var (index, level) in levels.Index())
+            {
+                var placedObject = (ObjectType)objects.Get(placed + index);
+                var product = items.Get(flatpack + index * 2);
+                Assert.AreEqual("Remove", placedObject.Actions[4]);
+                Assert.IsTrue(Enumerable.Range(2, guide.Opcodes.Count - 2).Any(offset =>
+                    guide.Opcodes[offset] == 145 && guide.Opcodes[offset - 2] == 606 && guide.Opcodes[offset - 1] == 606 &&
+                    guide.IntPool[offset - 2] == level && guide.IntPool[offset - 1] == preview + index));
+                Assert.AreEqual(product.Id + 1, product.NoteId);
+                Assert.IsFalse(product.Noted);
+                Assert.IsTrue(items.Get(product.NoteId).Noted);
+                if (placedObject.Id == 13299)
+                    Assert.AreEqual("Opulent table", placedObject.Name);
+                else
+                    CollectionAssert.Contains(placedObject.ModelIDs.SelectMany(models => models).ToArray(), items.Get(preview + index).InterfaceModelId);
+            }
+        }
+
+        foreach (var placed in new[] { 13307, 13308, 13309, 13603, 13604, 13605, 13609, 13611, 13613 })
+            Assert.AreEqual("Remove", ((ObjectType)objects.Get(placed)).Actions[4]);
     }
 
     private static ServiceProvider OpenPinnedCache()

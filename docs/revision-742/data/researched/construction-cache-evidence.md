@@ -63,16 +63,42 @@ The 16 category calls in `6315` pass preview item IDs to `6316`. The fixture che
 
 CS2 `3` directly identifies all five workbench tiers and their flatpack level caps. The same script gives the Love Story requirement in its Dungeon Pit unlock message. It also distinguishes a workbench's build level from the level of flatpacks it can produce.
 
-| Workbench | Build level | Level-up preview item | Flatpack level ceiling |
-| --- | ---: | ---: | --- |
-| Wooden | 17 | `8375` | 20 |
-| Oak | 32 | `8376` | 40 |
-| Steel-framed | 46 | `8377` | 60 |
-| Vice | 62 | `8378` | 80 |
-| Lathe | 77 | `8379` | Any |
+| Workbench | Build level | Preview item | Placed object | Flatpack level ceiling |
+| --- | ---: | ---: | ---: | --- |
+| Wooden | 17 | `8375` | `13704` | 20 |
+| Oak | 32 | `8376` | `13705` | 40 |
+| Steel-framed | 46 | `8377` | `13706` | 60 |
+| Vice | 62 | `8378` | `13707` | 80 |
+| Lathe | 77 | `8379` | `13708` | Any |
 
 The same level-up data reports plot sizes of 3×3 through 7×7 at levels 1, 15, 30, 45, and 60. The room limit starts at 20 and increases by one at levels 38, 44, 50, 56, 62, 68, 74, 80, 86, 92, 96, and 99, reaching 32 rooms.
 
-The probe compares each preview's inventory model with object definitions carrying a Remove option. Of 385 guide entries in the furniture and general unlock section, 220 produce one matching object, 84 produce several, and 81 produce none. The Parlour's seven chair previews, item IDs `8309`–`8315`, match object IDs `13581`–`13587` individually at levels 1, 8, 14, 19, 26, 35, and 50. The final three workbench previews all share the same model and match the same four object IDs. These results rule out using model equality as the only binding between recipes and placed objects.
+The probe compares each preview's inventory model with object definitions carrying a Remove option. Of 385 guide entries in the furniture and general unlock section, 220 produce one matching object, 84 produce several, and 81 produce none. The Parlour's seven chair previews, item IDs `8309`–`8315`, match object IDs `13581`–`13587` individually at levels 1, 8, 14, 19, 26, 35, and 50. The three steel workbench previews share the base model. The placed definitions in the contiguous workbench series add the vice model on `13707` and both the vice and lathe models on `13708`. The latter shares its models and options with `52801`. Hagalaz uses `13708` to complete the `13704` through `13708` series. Only the steel frame and vice definitions expose the fourth-click Upgrade option. Installing a bench replaces the main Workshop marker `15439` and hides the companion marker `15440`.
 
-The standalone Construction seeder loads all 23 room prices and levels from the verified menu and all seven Parlour chair recipes. Each recipe uses the pinned model and level evidence and the material quantities and experience recorded in June 2012. The broader furniture catalog still needs a crosswalk from build choices to placed objects, including upgrades with multiple scene pieces, alternate materials, and requirements and effects specific to the target revision. [June 2012 Parlour recipe table](https://wiki.darkan.org/index.php?title=Parlour&oldid=34140#Chairs)
+The Construction seeder loads all 23 room prices and levels, all seven Parlour chairs, and all five Workshop bench recipes. Work-at makes one eligible flatpack per confirmation using the same materials and XP as building directly. Installation consumes the product on an empty compatible hotspot in building mode and grants no XP. The broader catalog still needs a crosswalk from choices to placed objects, including upgrades with multiple scene pieces, alternate materials, and requirements and effects specific to the target revision. [June 2012 Parlour recipe table](https://wiki.darkan.org/index.php?title=Parlour&oldid=34140#Chairs) | [August 2012 Workshop recipe table](https://wiki.darkan.org/index.php?title=Workshop&oldid=34207) | [Flatpack rules](https://runescape.wiki/w/Hotspot)
+
+## Kitchen recipe coverage
+
+The ground-floor Kitchen has build bindings for stove `15398`, basket `15402`, larder `15403`, and table `15405`. The pinned guide and placed-object checks cover seven stoves, three baskets, three larders, and three tables. The firepit and wooden table use the named placed objects `13528` and `13577` because their preview models do not identify a unique build target. Stoves use the existing Cooking item interaction.
+
+The preview item stays in the Construction menu. Workbench production creates the unnoted inventory flatpack, and placement looks up that inventory ID. The Kitchen table previews `8246` through `8248` yield `8528`, `8530`, and `8532`. The Parlour chair previews `8309` through `8315` yield the even IDs from `8496` through `8508`. The pinned cache checks each unnoted item against its adjacent note and its corresponding preview.
+
+Recipes follow the October 2012 Kitchen table, including 228 XP for the wooden larder, 750 XP for the teak larder, and 87 XP for the wooden table. Where linked item descriptions disagree, Hagalaz uses the room table values. Kitchen builds use the established hammer and saw requirement. [Kitchen recipe table](https://wiki.darkan.org/index.php?title=Kitchen&oldid=34855) | [Teak larder reference](https://wiki.darkan.org/Teak_larder) | [Wood kitchen table reference](https://wiki.darkan.org/Wood_kitchen_table)
+
+The other three Kitchen groups are shelves, sink, and barrel. Shelf marker `15399` is the utensil shelf, and the two `15400` markers are dish shelves. One recipe installs all three pieces and persists one layout entry. The paired placed definitions are `13545` through `13551` and `13552` through `13558` in recipe order. A paired definition contains the corresponding guide preview model for all seven tiers. For the sink tiers Hagalaz uses `13559`, `13561`, and `13563`. The pinned cache also has alternate sink definitions with the same base model. Players can use a vial, bowl, bucket, or jug on a built sink to fill it.
+
+Barrel guides `8239` through `8244` use placed objects `13568` through `13573` and unnoted flatpacks `8516` through `8526` (even IDs). The Chef's delight barrel uses its named placed object because its preview model differs. Barrel building and production enforce the Cooking requirements in the October 2012 Kitchen table, including level 1 for beer and 54 for Chef's delight. [Kitchen recipe table](https://wiki.darkan.org/index.php?title=Kitchen&oldid=34855) | [Shelf placement reference](https://runescape.fandom.com/wiki/Wooden_shelves_1)
+
+All seven shelf tiers and three larder tiers supply items through their Search option. Sinks also fill house kettles. A house beer glass fills from an installed barrel and drinking returns that glass. Tea utensils, tea leaves, house glasses, and draughts are limited to the visit. Standard cooking ingredients and utensils retain their normal item IDs. Draught effects follow the October 2012 Kitchen table. Cat behavior and setting items on tables remain open. [Kitchen supplies and drink effects](https://wiki.darkan.org/index.php?title=Kitchen&oldid=34855) | [Barrel use rules](https://wiki.darkan.org/Chef%27s_delight_%28barrel%29)
+
+## House tea
+
+House tea uses the pinned kettle, pot, and cup item states. Brewing at level 20 Cooking awards 52 Cooking XP once per four-serving pot. The cup determines the temporary +1, +2, or +3 Construction boost. Milk changes the drink variant and returns an empty bucket. Plot and room-count limits use the base Construction level. Hagalaz heats the kettle in the inventory over three game ticks and checks that the owner is in range of an installed stove that supports a kettle at the start and end. The kettle and brewed items use the existing house-visit cleanup and snapshot exclusions. [Tea preparation and effects](https://wiki.darkan.org/Cup_of_tea_%28Player-owned_house%29) | [Construction level and plot limits](https://wiki.darkan.org/Construction)
+
+## Dining Room recipe coverage
+
+The Dining Room supports seven tables, seven bench tiers, three fireplaces, three curtain sets, and three bell pulls. The table marker is 15298. Seating markers 15299 and 15300 each place a separate row of four matching seats. The six curtain markers belong to one furnishing. Each bench row and curtain set persists as a single layout entry, including in rotated rooms.
+
+Dining tables use guide previews 8115 to 8121 and placed objects 13293 to 13299. Dining benches use previews 8108 to 8114 and placed objects 13300 to 13306. Their tradeable inventory flatpacks use the even IDs from 8548 to 8574. The opulent table and the stone and marble fireplace previews have different models from their named, removable placed definitions. Recipe values follow the September 2012 Dining Room table, including four fixed ingredients for the opulent table. Fixed ingredients are stored in recipe rows. The housing migration creates the final catalog and character house tables together. The workbench groups products once the ten-product widget limit is exceeded.
+
+Wall decorations require heraldry configuration. Seating interactions, fireplace lighting, and table service remain open. Bell pulls can be built, with servant behavior outside this change. [September 2012 Dining Room recipes](https://wiki.darkan.org/index.php?title=Dining_Room&oldid=34192)

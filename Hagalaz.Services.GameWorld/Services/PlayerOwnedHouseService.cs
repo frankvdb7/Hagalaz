@@ -35,11 +35,25 @@ internal sealed class PlayerOwnedHouseService(
 {
     private const int EntrancePortal = 15478, ExitPortal = 13405, GardenCentre = 15361;
     private static readonly ILocation ReturnTile = Location.Create(2953, 3224, 0);
-    private static readonly (string Key, int HotspotId)[] ChairSlots =
+    private static readonly (string Room, string Key, int HotspotId, string Group, int CompanionHotspotId)[] FurnitureSlots =
     [
-        ("ChairWest", 15410),
-        ("ChairNorthEast", 15411),
-        ("ChairEast", 15412),
+        ("Parlour", "ChairWest", 15410, "Chair", 0),
+        ("Parlour", "ChairNorthEast", 15411, "Chair", 0),
+        ("Parlour", "ChairEast", 15412, "Chair", 0),
+        ("Workshop", "Workbench", 15439, "Workbench", 15440),
+        ("Kitchen", "Stove", 15398, "KitchenStove", 0),
+        ("Kitchen", "Basket", 15402, "KitchenBasket", 0),
+        ("Kitchen", "Larder", 15403, "KitchenLarder", 0),
+        ("Kitchen", "Table", 15405, "KitchenTable", 0),
+        ("Kitchen", "Shelf", 15399, "KitchenShelf", 15400),
+        ("Kitchen", "Barrel", 15401, "KitchenBarrel", 0),
+        ("Kitchen", "Sink", 15404, "KitchenSink", 0),
+        ("DiningRoom", "Table", 15298, "DiningTable", 0),
+        ("DiningRoom", "BenchNorth", 15299, "DiningBench", 0),
+        ("DiningRoom", "BenchSouth", 15300, "DiningBench", 0),
+        ("DiningRoom", "Fireplace", 15301, "Fireplace", 0),
+        ("DiningRoom", "Curtains", 15302, "Curtain", 0),
+        ("DiningRoom", "BellPull", 15304, "BellPull", 0),
     ];
     private readonly Dictionary<ICharacter, Visit> _visits = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<ICharacter> _pending = new(ReferenceEqualityComparer.Instance);
@@ -60,24 +74,64 @@ internal sealed class PlayerOwnedHouseService(
         if (ReferenceEquals(target, visit.Exit) && click == GameObjectClickType.Option1Click)
             return Leave;
 
-        if (!visit.BuildingMode || click != GameObjectClickType.Option5Click)
+        var slot = FindFurnitureSlot(visit, target);
+        var isPlaced = slot.Key is not null && visit.Furniture.TryGetValue(slot, out var placed) && placed.Any(piece => ReferenceEquals(piece, target));
+        if (isPlaced && click == GameObjectClickType.Option1Click &&
+            catalog.Furniture.Any(recipe => recipe.ObjectId == target.Id && recipe.FlatpackLevelLimit > 0))
+            return MakeFlatpack;
+
+        if (!visit.BuildingMode)
             return null;
 
         var tile = TileOf(target.Location);
-        if (HouseRoomGeometry.IsDoor(target.Id, target.ShapeType))
+        if (click == GameObjectClickType.Option5Click && HouseRoomGeometry.IsDoor(target.Id, target.ShapeType))
             return visit.Rooms.Contains(tile) && !visit.Rooms.Contains(HouseRoomGeometry.Adjacent(tile, target.Rotation)) ? BuildRoom : null;
 
-        var parlour = plan.Rooms.FirstOrDefault(room => room.Tile == tile && room.RoomKey == "Parlour");
-        var slot = FindChairSlot(visit, target);
-        if (parlour is null || slot.Key is null)
+        if (slot.Key is null)
             return null;
 
-        var furnishing = parlour.Furnishings.FirstOrDefault(entry => entry.HotspotKey == slot.Key);
-        if (furnishing is null)
-            return ReferenceEquals(visit.ChairHotspots[slot], target) ? BuildChair : null;
+        if (isPlaced)
+            return click switch
+            {
+                GameObjectClickType.Option5Click => RemoveFurniture,
+                GameObjectClickType.Option4Click when FurnitureChoices(plan, slot).Any() => UpgradeFurniture,
+                _ => null
+            };
 
-        return catalog.Chairs.Any(chair => chair.Key == furnishing.RecipeKey && chair.ObjectId == target.Id) ? RemoveChair : null;
+        return click == GameObjectClickType.Option5Click && visit.FurnitureHotspots[slot].Any(piece => ReferenceEquals(piece, target)) ? BuildFurniture : null;
     }
+
+    public IReadOnlyList<int> FindFurnitureProducts(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
+    {
+        if (action is not (BuildFurniture or UpgradeFurniture or MakeFlatpack) || FindAction(character, target, ActionClick(action)) != action ||
+            character is not IPlayerOwnedHouseOwner { HousePlan: { } plan })
+            return [];
+
+        var slot = FindFurnitureSlot(_visits[character], target);
+        var recipes = action == MakeFlatpack ? FlatpackProducts(target) : FurnitureChoices(plan, slot);
+        return recipes.Select(recipe => recipe.PreviewItemId).ToArray();
+    }
+
+    private IEnumerable<ConstructionFurnitureDefinition> FlatpackProducts(IGameObject workbench)
+    {
+        var limit = catalog.Furniture.Single(recipe => recipe.ObjectId == workbench.Id).FlatpackLevelLimit;
+        return catalog.Furniture.Where(recipe => recipe.FlatpackItemId != 0 && recipe.RequiredLevel <= limit);
+    }
+
+    private IEnumerable<ConstructionFurnitureDefinition> FurnitureChoices(PlayerOwnedHousePlan plan, (HouseRoomTile Tile, string Key) slot)
+    {
+        var room = plan.Rooms.Single(room => room.Tile == slot.Tile);
+        var group = FurnitureSlots.Single(entry => entry.Room == room.RoomKey && entry.Key == slot.Key).Group;
+        var installed = room.Furnishings.FirstOrDefault(entry => entry.HotspotKey == slot.Key);
+        return catalog.Furniture.Where(recipe => recipe.HotspotGroup == group && recipe.PredecessorKey == installed?.RecipeKey);
+    }
+
+    private static GameObjectClickType ActionClick(PlayerOwnedHouseAction action) => action switch
+    {
+        BuildRoom or BuildFurniture or RemoveFurniture or InstallFlatpack => GameObjectClickType.Option5Click,
+        UpgradeFurniture => GameObjectClickType.Option4Click,
+        _ => GameObjectClickType.Option1Click
+    };
 
     public void Confirm(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, int? previewItemId = null) =>
         scheduler.Schedule(new RsAsyncTask(token => ExecuteAsync(character, target, action, previewItemId, null, token)));
@@ -113,6 +167,23 @@ internal sealed class PlayerOwnedHouseService(
             .ToArray();
     }
 
+    public bool IsInHouse(ICharacter character) =>
+        _visits.TryGetValue(character, out var visit) && !visit.Leaving && !logouts.IsPending(character) &&
+        character.Location.Dimension == visit.Region.BaseLocation.Dimension && character.Location.RegionId == visit.Region.Id;
+
+    public ConstructionFurnitureDefinition? FindInstalledFurniture(ICharacter character, IGameObject target)
+    {
+        if (!IsInHouse(character) || !IsCurrent(character, target))
+            return null;
+
+        var visit = _visits[character];
+        var slot = FindFurnitureSlot(visit, target);
+        if (slot.Key is null || !visit.Furniture.TryGetValue(slot, out var pieces) || !pieces.Any(piece => ReferenceEquals(piece, target)))
+            return null;
+
+        return catalog.Furniture.FirstOrDefault(recipe => recipe.ObjectId == target.Id || recipe.CompanionObjectId == target.Id);
+    }
+
     internal ILocation? SnapshotReturnTile(ICharacter character) =>
         _visits.TryGetValue(character, out var visit) && character.Location.Dimension == visit.Region.BaseLocation.Dimension
             ? ReturnTile : null;
@@ -121,6 +192,10 @@ internal sealed class PlayerOwnedHouseService(
     {
         if (!_visits.Remove(character, out var visit))
             return;
+
+        var supplies = character.Inventory.Items.Where(item => item?.ItemScript.IsHouseSupply == true).ToArray();
+        foreach (var item in supplies)
+            character.Inventory.TryRemoveItemExact(item!, character.Inventory.Items.GetInstanceSlot(item!));
 
         if (visit.WalkHandler is { } walkHandler)
             character.UnregisterEventHandler<WalkAllowEvent>(walkHandler);
@@ -140,8 +215,8 @@ internal sealed class PlayerOwnedHouseService(
     private async Task ExecuteAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, int? previewItemId,
         HouseRoomOption? roomOption, CancellationToken token)
     {
-        var click = action is BuildRoom or BuildChair or RemoveChair ? GameObjectClickType.Option5Click : GameObjectClickType.Option1Click;
-        if (FindAction(character, target, click) != (action switch { EnterBuildingMode => Enter, RemoveRoom => Leave, _ => action }))
+        var click = ActionClick(action);
+        if (FindAction(character, target, click) != (action switch { EnterBuildingMode => Enter, RemoveRoom => Leave, InstallFlatpack => BuildFurniture, _ => action }))
             return;
 
         if (action is BuildRoom or RemoveRoom && (roomOption is null || !FindRoomOptions(character, target, action).Contains(roomOption)))
@@ -166,14 +241,32 @@ internal sealed class PlayerOwnedHouseService(
                 return;
             }
 
-            var chair = action == BuildChair ? catalog.Chairs.FirstOrDefault(recipe => recipe.PreviewItemId == previewItemId) : null;
-            if (action == BuildChair && chair is null)
-                return;
-
             var owner = (IPlayerOwnedHouseOwner)character;
             var plan = owner.HousePlan!;
             _visits.TryGetValue(character, out var active);
-            var slot = active is null ? default : FindChairSlot(active, target);
+            var slot = active is null ? default : FindFurnitureSlot(active, target);
+            if (action == MakeFlatpack)
+            {
+                var product = FlatpackProducts(target).FirstOrDefault(recipe => recipe.PreviewItemId == previewItemId);
+                if (product is null)
+                    return;
+                if (construction.TryMakeFlatpack(character, product))
+                    await SaveChangeAsync(character, token);
+                else
+                    character.SendChatMessage("You don't meet the requirements to make that flatpack.");
+                return;
+            }
+
+            ConstructionFurnitureDefinition? furniture = null;
+            if (action is BuildFurniture or UpgradeFurniture or InstallFlatpack)
+            {
+                furniture = FurnitureChoices(plan, slot).FirstOrDefault(recipe => action == InstallFlatpack
+                    ? recipe.FlatpackItemId != 0 && recipe.FlatpackItemId == previewItemId
+                    : recipe.PreviewItemId == previewItemId);
+                if (furniture is null)
+                    return;
+            }
+
             var selectedTile = roomOption is null ? default : new HouseRoomTile(roomOption.X, roomOption.Y, 0);
             var recipe = action == BuildRoom ? Room(roomOption!.RoomKey) : null;
             var next = action switch
@@ -181,10 +274,10 @@ internal sealed class PlayerOwnedHouseService(
                 BuyHouse => PlayerOwnedHousePlan.FromCompactLayout(PlayerOwnedHouseLayout.Garden),
                 BuildRoom => plan with { Rooms = plan.Rooms.Add(new HouseRoomPlacement(selectedTile, recipe!.Key, (byte)roomOption!.Rotation, [])) },
                 RemoveRoom => plan with { Rooms = plan.Rooms.Remove(plan.Rooms.Single(room => room.Tile == selectedTile)) },
-                BuildChair or RemoveChair => ChangeChair(plan, slot, chair),
+                BuildFurniture or UpgradeFurniture or InstallFlatpack or RemoveFurniture => ChangeFurniture(plan, slot, furniture),
                 _ => throw new InvalidOperationException($"Unexpected housing action {action}.")
             };
-            if (!TryApplyConstruction(character, action, next, chair, recipe))
+            if (!TryApplyConstruction(character, action, next, furniture, recipe))
             {
                 character.SendChatMessage("You don't meet the requirements for that construction.");
                 return;
@@ -207,8 +300,8 @@ internal sealed class PlayerOwnedHouseService(
             {
                 case BuildRoom:
                 case RemoveRoom:
-                    foreach (var furniture in active.Furniture.Values)
-                        active.Region.Remove(furniture);
+                    foreach (var placed in active.Furniture.Values.SelectMany(pieces => pieces))
+                        active.Region.Remove(placed);
                     active.Region.Remove(active.Exit!);
                     if (action == RemoveRoom)
                         active.Region.DeleteBlockByIndex(selectedTile.X, selectedTile.Y, 0, active.Templates);
@@ -218,13 +311,17 @@ internal sealed class PlayerOwnedHouseService(
                         MoveToEntrance(character, active);
                     character.UpdateMap(true);
                     break;
-                case BuildChair:
-                    PlaceChair(active, slot, chair!);
+                case BuildFurniture:
+                case UpgradeFurniture:
+                case InstallFlatpack:
+                    PlaceFurniture(active, slot, furniture!);
                     break;
-                case RemoveChair:
-                    active.Region.Remove(target);
+                case RemoveFurniture:
+                    foreach (var piece in active.Furniture[slot])
+                        active.Region.Remove(piece);
                     active.Furniture.Remove(slot);
-                    active.Region.Add(active.ChairHotspots[slot]);
+                    foreach (var hotspot in active.FurnitureHotspots[slot])
+                        active.Region.Add(hotspot);
                     break;
             }
         }
@@ -235,7 +332,7 @@ internal sealed class PlayerOwnedHouseService(
     }
 
     private bool TryApplyConstruction(ICharacter character, PlayerOwnedHouseAction action, PlayerOwnedHousePlan next,
-        ConstructionChairDefinition? chair, ConstructionRoomDefinition? room)
+        ConstructionFurnitureDefinition? furniture, ConstructionRoomDefinition? room)
     {
         void ApplyLayout() => ((IPlayerOwnedHouseOwner)character).HousePlan = next;
 
@@ -245,10 +342,13 @@ internal sealed class PlayerOwnedHouseService(
                 return construction.TryBuyHouse(character, ApplyLayout);
             case BuildRoom:
                 return construction.TryBuildRoom(character, room!, ApplyLayout);
-            case BuildChair:
-                return construction.TryBuildChair(character, chair!, ApplyLayout);
+            case BuildFurniture:
+                case UpgradeFurniture:
+                return construction.TryBuildFurniture(character, furniture!, ApplyLayout);
+            case InstallFlatpack:
+                return construction.TryInstallFlatpack(character, furniture!, ApplyLayout);
             case RemoveRoom:
-            case RemoveChair:
+            case RemoveFurniture:
                 ApplyLayout();
                 return true;
             default:
@@ -289,8 +389,10 @@ internal sealed class PlayerOwnedHouseService(
         }
 
         await using var scope = scopeFactory.CreateAsyncScope();
+        int[] objectIds = [ExitPortal, .. catalog.Furniture.Select(recipe => recipe.ObjectId),
+            .. catalog.Furniture.Where(recipe => recipe.CompanionObjectId > 0).Select(recipe => recipe.CompanionObjectId)];
         var definitions = await scope.ServiceProvider.GetRequiredService<IGameObjectService>()
-            .FindGameObjectDefinitionsByIdsAsync([ExitPortal, .. catalog.Chairs.Select(chair => chair.ObjectId)], token);
+            .FindGameObjectDefinitionsByIdsAsync(objectIds, token);
         if (!IsCurrent(character, target) || !maps.TryCreateDimension(out var dimension))
             return;
 
@@ -344,8 +446,9 @@ internal sealed class PlayerOwnedHouseService(
         plan.Version == PlayerOwnedHousePlan.CurrentVersion && plan.Entrance is { Floor: 0 } entrance &&
         plan.Rooms.Any(room => room.Tile == entrance && room.RoomKey == "Garden" && room.Rotation == 0) &&
         plan.Rooms.All(room => room.Tile.Floor == 0 && catalog.Rooms.Any(recipe => recipe.Key == room.RoomKey) &&
-            room.Furnishings.All(furnishing => room.RoomKey == "Parlour" && furnishing.Portal is null &&
-                ChairSlots.Any(slot => slot.Key == furnishing.HotspotKey) && catalog.Chairs.Any(chair => chair.Key == furnishing.RecipeKey)));
+            room.Furnishings.All(furnishing => furnishing.Portal is null &&
+                FurnitureSlots.Any(slot => slot.Room == room.RoomKey && slot.Key == furnishing.HotspotKey &&
+                    catalog.Furniture.Any(recipe => recipe.HotspotGroup == slot.Group && recipe.Key == furnishing.RecipeKey))));
 
     private bool CanRemove(PlayerOwnedHousePlan plan, HouseRoomPlacement room, ICharacter character, Visit visit) =>
         room.Tile != plan.Entrance && room.Tile != TileOf(character.Location) &&
@@ -358,16 +461,16 @@ internal sealed class PlayerOwnedHouseService(
 
     private static HouseRoomTile TileOf(ILocation tile) => new(tile.RegionLocalX >> 3, tile.RegionLocalY >> 3, tile.Z);
 
-    private static (HouseRoomTile Tile, string Key) FindChairSlot(Visit visit, IGameObject target) =>
-        visit.ChairHotspots.FirstOrDefault(entry => entry.Value.Location.X == target.Location.X &&
-            entry.Value.Location.Y == target.Location.Y && entry.Value.Location.Z == target.Location.Z).Key;
+    private static (HouseRoomTile Tile, string Key) FindFurnitureSlot(Visit visit, IGameObject target) =>
+        visit.FurnitureHotspots.FirstOrDefault(entry => entry.Value.Any(piece => ReferenceEquals(piece, target)) ||
+            (visit.Furniture.TryGetValue(entry.Key, out var placed) && placed.Any(piece => ReferenceEquals(piece, target)))).Key;
 
     private void Project(Visit visit, PlayerOwnedHousePlan plan)
     {
         var entrance = plan.Entrance!.Value;
         var region = visit.Region;
         visit.Rooms.Clear();
-        visit.ChairHotspots.Clear();
+        visit.FurnitureHotspots.Clear();
         visit.Furniture.Clear();
         var byTile = plan.Rooms.ToDictionary(room => room.Tile);
         visit.Rooms.UnionWith(byTile.Keys);
@@ -390,30 +493,50 @@ internal sealed class PlayerOwnedHouseService(
                 }
             }
 
-            if (room.RoomKey != "Parlour")
-                continue;
-
-            foreach (var (key, hotspotId) in ChairSlots)
-                visit.ChairHotspots.Add((room.Tile, key), FindInRoom(region, room.Tile, hotspotId));
+            var roomObjects = region.GetRegionPartByLocalPart(room.Tile.X, room.Tile.Y, 0).FindAllGameObjects();
+            foreach (var (_, key, hotspotId, _, companionId) in FurnitureSlots.Where(slot => slot.Room == room.RoomKey))
+            {
+                var hotspots = roomObjects.Where(obj => obj.Id == hotspotId || (companionId != 0 && obj.Id == companionId))
+                    .OrderBy(obj => obj.Id != hotspotId).ToArray();
+                if (hotspots.Length == 0 || hotspots[0].Id != hotspotId)
+                    throw new InvalidOperationException($"Room template '{room.RoomKey}' is missing hotspot {hotspotId}.");
+                visit.FurnitureHotspots.Add((room.Tile, key), hotspots);
+            }
             foreach (var furnishing in room.Furnishings)
-                PlaceChair(visit, (room.Tile, furnishing.HotspotKey), catalog.Chairs.Single(chair => chair.Key == furnishing.RecipeKey));
+                PlaceFurniture(visit, (room.Tile, furnishing.HotspotKey), catalog.Furniture.Single(recipe => recipe.Key == furnishing.RecipeKey));
         }
     }
 
-    private void PlaceChair(Visit visit, (HouseRoomTile Tile, string Key) slot, ConstructionChairDefinition chair)
+    private void PlaceFurniture(Visit visit, (HouseRoomTile Tile, string Key) slot, ConstructionFurnitureDefinition recipe)
     {
-        var replacement = BuildReplacement(visit.ChairHotspots[slot], chair.ObjectId, visit.Definitions[chair.ObjectId]);
-        visit.Region.Add(replacement);
-        visit.Furniture.Add(slot, replacement);
+        var hotspots = visit.FurnitureHotspots[slot];
+        var pieces = new List<IGameObject>(hotspots.Length);
+        foreach (var hotspot in hotspots)
+        {
+            var objectId = hotspot.Id == hotspots[0].Id ? recipe.ObjectId : recipe.CompanionObjectId;
+            if (objectId == 0)
+            {
+                visit.Region.Remove(hotspot);
+                continue;
+            }
+
+            var piece = BuildReplacement(hotspot, objectId, visit.Definitions[objectId]);
+            visit.Region.Add(piece);
+            pieces.Add(piece);
+        }
+
+        visit.Furniture[slot] = pieces;
     }
 
-    private static PlayerOwnedHousePlan ChangeChair(PlayerOwnedHousePlan plan, (HouseRoomTile Tile, string Key) slot, ConstructionChairDefinition? chair)
+    private static PlayerOwnedHousePlan ChangeFurniture(PlayerOwnedHousePlan plan, (HouseRoomTile Tile, string Key) slot,
+        ConstructionFurnitureDefinition? recipe)
     {
-        var parlour = plan.Rooms.Single(room => room.Tile == slot.Tile);
-        var furnishings = chair is null
-            ? parlour.Furnishings.Remove(parlour.Furnishings.Single(furnishing => furnishing.HotspotKey == slot.Key))
-            : parlour.Furnishings.Add(new HouseFurnishing(slot.Key, chair.Key));
-        return plan with { Rooms = plan.Rooms.Replace(parlour, parlour with { Furnishings = furnishings }) };
+        var room = plan.Rooms.Single(room => room.Tile == slot.Tile);
+        var previous = room.Furnishings.FirstOrDefault(furnishing => furnishing.HotspotKey == slot.Key);
+        var furnishings = previous is null ? room.Furnishings : room.Furnishings.Remove(previous);
+        if (recipe is not null)
+            furnishings = furnishings.Add(new HouseFurnishing(slot.Key, recipe.Key));
+        return plan with { Rooms = plan.Rooms.Replace(room, room with { Furnishings = furnishings }) };
     }
 
     private IGameObject BuildReplacement(IGameObject original, int id, IGameObjectDefinition definition) =>
@@ -442,8 +565,8 @@ internal sealed class PlayerOwnedHouseService(
     private sealed record Visit(IMapRegion Region, IReadOnlyDictionary<int, MapRegionTemplate> Templates,
         IReadOnlyDictionary<int, IGameObjectDefinition> Definitions, bool BuildingMode)
     {
-        public Dictionary<(HouseRoomTile Tile, string Key), IGameObject> ChairHotspots { get; } = new();
-        public Dictionary<(HouseRoomTile Tile, string Key), IGameObject> Furniture { get; } = new();
+        public Dictionary<(HouseRoomTile Tile, string Key), IGameObject[]> FurnitureHotspots { get; } = new();
+        public Dictionary<(HouseRoomTile Tile, string Key), List<IGameObject>> Furniture { get; } = new();
         public HashSet<HouseRoomTile> Rooms { get; } = new();
         public IGameObject? Exit { get; set; }
         public int Generation { get; set; }

@@ -1,0 +1,171 @@
+using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Model.GameObjects;
+using Hagalaz.Game.Abstractions.Model.Widgets;
+using Hagalaz.Game.Abstractions.Services;
+using Hagalaz.Game.Abstractions.Services.Model;
+using Hagalaz.Game.Abstractions.Tasks;
+using Hagalaz.Game.Common.Events.Character;
+using Hagalaz.Game.Scripts.Skills.Construction;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+
+namespace Hagalaz.Game.Scripts.Tests.GameObjects;
+
+[TestClass]
+public sealed class HouseTeaTests
+{
+    [TestMethod]
+    public void HeatingRequiresAnInstalledStoveAndRechecksItWhenTheTimerFinishes()
+    {
+        var fixture = new Fixture();
+        var kettle = ComposedTestContainer.CreateTestItem(7690);
+        fixture.Inventory.SetItem(0, kettle);
+        var stove = Substitute.For<IGameObject>();
+        ITaskItem? queued = null;
+        fixture.Character.When(character => character.QueueTask(Arg.Any<ITaskItem>()))
+            .Do(call => queued = call.Arg<ITaskItem>());
+
+        fixture.Houses.FindInstalledFurniture(fixture.Character, stove).Returns(Stove("Firepit"));
+        Assert.IsFalse(fixture.Tea.TryBoil(fixture.Character, stove, kettle));
+        Assert.IsNull(queued);
+
+        fixture.Houses.FindInstalledFurniture(fixture.Character, stove).Returns(Stove("SmallOven"));
+        Assert.IsTrue(fixture.Tea.TryBoil(fixture.Character, stove, kettle));
+        Assert.IsNotNull(queued);
+        var interrupted = queued;
+        interrupted.Tick();
+        Assert.AreSame(kettle, fixture.Inventory.Items[0]);
+        fixture.Houses.FindInstalledFurniture(fixture.Character, stove).Returns((ConstructionFurnitureDefinition?)null);
+        interrupted.Tick();
+        interrupted.Tick();
+        Assert.AreSame(kettle, fixture.Inventory.Items[0]);
+
+        fixture.Houses.FindInstalledFurniture(fixture.Character, stove).Returns(Stove("SmallOven"));
+        Assert.IsTrue(fixture.Tea.TryBoil(fixture.Character, stove, kettle));
+        Assert.IsNotNull(queued);
+        queued.Tick();
+        queued.Tick();
+        queued.Tick();
+        Assert.AreEqual(7691, fixture.Inventory.Items[0]?.Id);
+    }
+
+    [TestMethod]
+    public void BrewingConsumesLeavesAndMakesFourServingsEvenWithAFullInventory()
+    {
+        var fixture = new Fixture();
+        var leaves = ComposedTestContainer.CreateTestItem(7738);
+        var emptyPot = ComposedTestContainer.CreateTestItem(7726);
+        var hotKettle = ComposedTestContainer.CreateTestItem(7691);
+        var milk = ComposedTestContainer.CreateTestItem(1927);
+        fixture.Inventory.SetItem(0, leaves);
+        fixture.Inventory.SetItem(1, emptyPot);
+        fixture.Inventory.SetItem(2, hotKettle);
+        fixture.Inventory.SetItem(3, milk);
+        Assert.IsTrue(fixture.Script.UseItemOnItem(emptyPot, leaves, fixture.Character));
+        Assert.IsNull(fixture.Inventory.Items[0]);
+        var prepared = fixture.Inventory.Items[1]!;
+        Assert.AreEqual(7724, prepared.Id);
+
+        fixture.Inventory.SetItem(0, ComposedTestContainer.CreateTestItem(7735));
+        Assert.AreEqual(0, fixture.Inventory.Items.FreeSlots);
+        fixture.Statistics.GetSkillLevel(StatisticsConstants.Cooking).Returns(19);
+        Assert.IsTrue(fixture.Script.UseItemOnItem(hotKettle, prepared, fixture.Character));
+        Assert.AreSame(prepared, fixture.Inventory.Items[1]);
+        Assert.AreSame(hotKettle, fixture.Inventory.Items[2]);
+        fixture.Statistics.DidNotReceive().AddExperience(StatisticsConstants.Cooking, 52);
+
+        fixture.Statistics.GetSkillLevel(StatisticsConstants.Cooking).Returns(20);
+        Assert.IsTrue(fixture.Script.UseItemOnItem(hotKettle, prepared, fixture.Character));
+        Assert.IsFalse(fixture.Script.UseItemOnItem(hotKettle, prepared, fixture.Character));
+        fixture.Statistics.Received(1).AddExperience(StatisticsConstants.Cooking, 52);
+        Assert.AreEqual(7688, fixture.Inventory.Items[2]?.Id);
+
+        foreach (var next in new[] { 7718, 7720, 7722, 7726 })
+        {
+            fixture.Inventory.SetItem(0, ComposedTestContainer.CreateTestItem(7735));
+            Assert.IsTrue(fixture.Script.UseItemOnItem(fixture.Inventory.Items[0]!, fixture.Inventory.Items[1]!, fixture.Character));
+            Assert.AreEqual(7736, fixture.Inventory.Items[0]?.Id);
+            Assert.AreEqual(next, fixture.Inventory.Items[1]?.Id);
+        }
+
+        Assert.IsTrue(fixture.Script.UseItemOnItem(milk, fixture.Inventory.Items[0]!, fixture.Character));
+        Assert.AreEqual(7737, fixture.Inventory.Items[0]?.Id);
+        Assert.AreEqual(1925, fixture.Inventory.Items[3]?.Id);
+        fixture.Statistics.Received(1).AddExperience(StatisticsConstants.Cooking, 52);
+    }
+
+    [TestMethod]
+    [DataRow(7730, 7728, 1)]
+    [DataRow(7734, 7732, 2)]
+    [DataRow(7737, 7735, 3)]
+    public void DrinkingReturnsTheCupAndCapsTheConstructionBoost(int teaId, int cupId, int boost)
+    {
+        var fixture = new Fixture();
+        var drink = ComposedTestContainer.CreateTestItem(teaId);
+        fixture.Inventory.SetItem(0, drink);
+        fixture.Statistics.LevelForExperience(StatisticsConstants.Construction).Returns(30);
+        fixture.Character.EventManager.SendEvent(Arg.Any<EatAllowEvent>()).Returns(true);
+        fixture.Houses.IsInHouse(fixture.Character).Returns(false);
+        fixture.Script.ItemClickedInInventory(ComponentClickType.LeftClick, drink, fixture.Character);
+        Assert.AreSame(drink, fixture.Inventory.Items[0]);
+
+        fixture.Houses.IsInHouse(fixture.Character).Returns(true);
+        fixture.Script.ItemClickedInInventory(ComponentClickType.LeftClick, drink, fixture.Character);
+        Assert.AreEqual(cupId, fixture.Inventory.Items[0]?.Id);
+        fixture.Statistics.Received(1).HealSkill(StatisticsConstants.Construction, 30 + boost, boost);
+    }
+
+    [TestMethod]
+    public void TemporaryLevelsDoNotIncreaseThePlotOrRoomLimits()
+    {
+        var fixture = new Fixture();
+        var construction = new ConstructionSkillService(fixture.Items, NullLogger<ConstructionSkillService>.Instance);
+        fixture.Statistics.GetSkillLevel(StatisticsConstants.Construction).Returns(16);
+        fixture.Statistics.LevelForExperience(StatisticsConstants.Construction).Returns(14);
+        Assert.IsFalse(construction.CanAddRoom(fixture.Character, 1, 2, 2));
+        Assert.IsTrue(construction.CanAddRoom(fixture.Character, 2, 2, 2));
+
+        fixture.Statistics.GetSkillLevel(StatisticsConstants.Construction).Returns(39);
+        fixture.Statistics.LevelForExperience(StatisticsConstants.Construction).Returns(37);
+        Assert.IsFalse(construction.CanAddRoom(fixture.Character, 2, 2, 20));
+        Assert.IsTrue(construction.CanAddRoom(fixture.Character, 2, 2, 19));
+    }
+
+    [TestMethod]
+    [DataRow(7731, 7728, ComponentClickType.Option2Click)]
+    [DataRow(7692, 7702, ComponentClickType.Option3Click)]
+    public void EmptyingTeaReturnsTheContainerWithoutABoost(int originalId, int emptyId, ComponentClickType click)
+    {
+        var fixture = new Fixture();
+        var original = ComposedTestContainer.CreateTestItem(originalId);
+        fixture.Inventory.SetItem(0, original);
+
+        fixture.Script.ItemClickedInInventory(click, original, fixture.Character);
+
+        Assert.AreEqual(emptyId, fixture.Inventory.Items[0]?.Id);
+        fixture.Statistics.DidNotReceive().HealSkill(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>());
+    }
+
+    private static ConstructionFurnitureDefinition Stove(string key) =>
+        new(key, 13533, 8219, 24, [new(2353, 4)], [], 0, 2347, 8794, 80, "KitchenStove");
+
+    private sealed class Fixture
+    {
+        public ICharacter Character { get; } = Substitute.For<ICharacter>();
+        public ICharacterStatistics Statistics { get; } = Substitute.For<ICharacterStatistics>();
+        public IPlayerOwnedHouseService Houses { get; } = Substitute.For<IPlayerOwnedHouseService>();
+        public ComposedTestContainer Inventory { get; } = new(4);
+        public TestItemBuilder Items { get; } = new(ComposedTestContainer.CreateTestItem);
+        public HouseTea Tea { get; }
+        public HouseKitchenItem Script { get; }
+
+        public Fixture()
+        {
+            Character.Inventory.Returns(Inventory);
+            Character.Statistics.Returns(Statistics);
+            Houses.IsInHouse(Character).Returns(true);
+            Tea = new HouseTea(Houses, Items, NullLogger<HouseTea>.Instance);
+            Script = new HouseKitchenItem(Houses, Items, Tea);
+        }
+    }
+}

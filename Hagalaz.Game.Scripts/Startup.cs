@@ -85,6 +85,9 @@ namespace Hagalaz.Game.Scripts
             services.AddTransient<LeatherTask>();
             services.AddTransient<ForgeTask>();
             services.AddTransient<CookingTask>();
+            services.AddTransient<WaterContainerFiller>();
+            services.AddTransient<KitchenSupplies>();
+            services.AddTransient<HouseTea>();
             services.AddTransient<SmeltTask>();
             services.AddTransient<CutGemTask>();
             services.AddTransient<SilverTask>();

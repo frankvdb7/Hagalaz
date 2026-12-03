@@ -1,0 +1,73 @@
+using Hagalaz.Game.Abstractions.Builders.Item;
+using Hagalaz.Game.Abstractions.Builders.Widget;
+using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Model.GameObjects;
+using Hagalaz.Game.Abstractions.Model.Widgets;
+using Hagalaz.Game.Abstractions.Providers;
+using Hagalaz.Game.Abstractions.Services;
+using Hagalaz.Game.Abstractions.Services.Model;
+using Hagalaz.Game.Scripts.Dialogues.Generic;
+using Hagalaz.Game.Scripts.Model.GameObjects;
+using Hagalaz.Game.Scripts.Model.Widgets;
+using Hagalaz.Game.Scripts.Skills.Construction;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
+
+namespace Hagalaz.Game.Scripts.Tests.GameObjects;
+
+[TestClass]
+public sealed class ConstructionProductMenuTests
+{
+    [TestMethod]
+    public void WorkbenchPaginatesCategoriesAndOpensTheSelectedProducts()
+    {
+        var target = Substitute.For<IGameObject>();
+        var owner = Substitute.For<ICharacter>();
+        var widgets = Substitute.For<IWidgetContainer>();
+        owner.Widgets.Returns(widgets);
+        var provider = Substitute.For<IServiceProvider>();
+        owner.ServiceProvider.Returns(provider);
+        var context = Substitute.For<ICharacterContext>();
+        context.Character.Returns(owner);
+        var accessor = Substitute.For<ICharacterContextAccessor>();
+        accessor.Context.Returns(context);
+        var dialogue = new DefaultDialogueScript(accessor);
+        var widget = Substitute.For<IWidget>();
+        dialogue.Initialize(widget);
+        widgets.OpenDialogue(dialogue, false, target).Returns(true);
+        var itemService = Substitute.For<IItemService>();
+        var products = new InteractiveDialogueScript(accessor, itemService, Substitute.For<IWidgetOptionBuilder>());
+        provider.GetService(typeof(DefaultDialogueScript)).Returns(dialogue);
+        provider.GetService(typeof(InteractiveDialogueScript)).Returns(products);
+        widgets.GetOpenWidget((int)DialogueInterfaces.InteractiveChatBox).Returns(widget);
+        var catalog = Substitute.For<IConstructionCatalog>();
+        catalog.Furniture.Returns([
+            .. Recipes("Chair", 8309, 7), .. Recipes("KitchenTable", 8246, 3), .. Recipes("KitchenBarrel", 8239, 6),
+            .. Recipes("DiningTable", 8115, 7), .. Recipes("DiningBench", 8108, 7)
+        ]);
+        var houses = Substitute.For<IPlayerOwnedHouseService>();
+        houses.FindAction(owner, target, GameObjectClickType.Option1Click).Returns(MakeFlatpack);
+        var productIds = catalog.Furniture.Select(recipe => recipe.PreviewItemId).ToArray();
+        houses.FindFurnitureProducts(owner, target, MakeFlatpack).Returns(productIds);
+        var builder = Substitute.For<IItemBuilder>();
+        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(), new WaterContainerFiller(builder),
+            new KitchenSupplies(builder, itemService), new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
+        script.Initialize(target);
+
+        script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
+        widgets.Received(1).OpenDialogue(dialogue, false, target);
+        dialogue.PerformDialogueOptionClick("Next page");
+        dialogue.PerformDialogueOptionClick("Dining benches");
+
+        CollectionAssert.AreEqual(Enumerable.Range(8108, 7).ToArray(), products.ProductIds);
+        products.PerformMakeProductCallback(8121, 1);
+        products.PerformMakeProductCallback(8114, 1);
+        houses.DidNotReceive().Confirm(owner, target, MakeFlatpack, 8121);
+        houses.Received(1).Confirm(owner, target, MakeFlatpack, 8114);
+    }
+
+    private static IEnumerable<ConstructionFurnitureDefinition> Recipes(string group, int first, int count) =>
+        Enumerable.Range(first, count).Select(id => new ConstructionFurnitureDefinition($"{group}{id}", id, id,
+            1, [new(960, 1)], [], 0, 2347, 8794, 30, group));
+}

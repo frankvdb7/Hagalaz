@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
+using Hagalaz.Game.Abstractions.Services.Model;
 
 namespace Hagalaz.Game.Abstractions.Services;
 
@@ -11,8 +12,11 @@ public enum PlayerOwnedHouseAction
     EnterBuildingMode,
     BuildRoom,
     RemoveRoom,
-    BuildChair,
-    RemoveChair,
+    BuildFurniture,
+    UpgradeFurniture,
+    MakeFlatpack,
+    InstallFlatpack,
+    RemoveFurniture,
     Leave
 }
 
@@ -20,8 +24,11 @@ public sealed record HouseRoomOption(string RoomKey, int X, int Y, int Rotation,
 
 public interface IPlayerOwnedHouseService
 {
+    bool IsInHouse(ICharacter character);
+    ConstructionFurnitureDefinition? FindInstalledFurniture(ICharacter character, IGameObject target);
     PlayerOwnedHouseAction? FindAction(ICharacter character, IGameObject target, GameObjectClickType click);
     IReadOnlyList<HouseRoomOption> FindRoomOptions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action);
+    IReadOnlyList<int> FindFurnitureProducts(ICharacter character, IGameObject target, PlayerOwnedHouseAction action);
     void ConfirmRoom(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, HouseRoomOption option);
     void Confirm(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, int? previewItemId = null);
 }

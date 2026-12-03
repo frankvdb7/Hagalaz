@@ -3020,13 +3020,29 @@ namespace Hagalaz.Data
                 entity.Property(e => e.PlacedObjectId).HasColumnName("placed_object_id");
                 entity.Property(e => e.PreviewItemId).HasColumnType("smallint(6) unsigned").HasColumnName("preview_item_id");
                 entity.Property(e => e.RequiredLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_level");
-                entity.Property(e => e.PlankItemId).HasColumnType("smallint(6) unsigned").HasColumnName("plank_item_id");
-                entity.Property(e => e.PlankCount).HasColumnType("tinyint(3) unsigned").HasColumnName("plank_count");
+                entity.Property(e => e.HotspotGroup).HasMaxLength(32).HasDefaultValue("Chair").HasColumnName("hotspot_group");
+                entity.Property(e => e.RequiredCookingLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_cooking_level");
+                entity.Property(e => e.CompanionObjectId).HasColumnName("companion_object_id");
+                entity.Property(e => e.PredecessorKey).HasMaxLength(32).HasColumnName("predecessor_key");
+                entity.Property(e => e.FlatpackItemId).HasColumnType("smallint(6) unsigned").HasColumnName("flatpack_item_id");
+                entity.Property(e => e.FlatpackLevelLimit).HasColumnType("tinyint(3) unsigned").HasColumnName("flatpack_level_limit");
                 entity.Property(e => e.NailItemIds).HasMaxLength(40).HasColumnName("nail_item_ids");
                 entity.Property(e => e.NailCount).HasColumnType("tinyint(3) unsigned").HasColumnName("nail_count");
                 entity.Property(e => e.HammerItemId).HasColumnType("smallint(6) unsigned").HasColumnName("hammer_item_id");
                 entity.Property(e => e.SawItemId).HasColumnType("smallint(6) unsigned").HasColumnName("saw_item_id");
                 entity.Property(e => e.Experience).HasPrecision(11, 2).HasColumnName("experience");
+            });
+
+            modelBuilder.Entity<SkillsConstructionFurnitureIngredient>(entity =>
+            {
+                entity.HasKey(e => new { e.FurnitureKey, e.Order }).HasName("PRIMARY");
+                entity.ToTable("skills_construction_furniture_ingredients");
+                entity.Property(e => e.FurnitureKey).HasMaxLength(32).HasColumnName("furniture_key");
+                entity.Property(e => e.Order).HasColumnType("tinyint(3) unsigned").HasColumnName("ingredient_order");
+                entity.Property(e => e.ItemId).HasColumnType("smallint(6) unsigned").HasColumnName("item_id");
+                entity.Property(e => e.Count).HasColumnType("tinyint(3) unsigned").HasColumnName("item_count");
+                entity.HasOne<SkillsConstructionFurnitureDefinition>().WithMany(recipe => recipe.Ingredients)
+                    .HasForeignKey(e => e.FurnitureKey).HasConstraintName("fk_construction_furniture_ingredient");
             });
 
             modelBuilder.Entity<SkillsMagicMiscSpellDefinition>(entity =>
