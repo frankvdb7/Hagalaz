@@ -69,13 +69,16 @@ public sealed class ConstructionProductMenuTests
             .. Recipes("DiningTable", 8115, 7), .. Recipes("DiningBench", 8108, 7)
         ]);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
-        houses.FindAction(owner, target, GameObjectClickType.Option1Click).Returns(MakeFlatpack);
+        houses.CanPerformAction(owner, target, MakeFlatpack).Returns(true);
         var productIds = catalog.Furniture.Select(recipe => recipe.PreviewItemId).ToArray();
         houses.FindFurnitureProducts(owner, target, MakeFlatpack).Returns(productIds);
         var builder = Substitute.For<IItemBuilder>();
         var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(), new WaterContainerFiller(builder),
             new KitchenSupplies(builder, itemService), new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
         script.Initialize(target);
+
+        script.OnCharacterClickPerform(owner, GameObjectClickType.Option5Click);
+        houses.DidNotReceive().FindFurnitureProducts(owner, target, MakeFlatpack);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
         widgets.Received(1).OpenDialogue(dialogue, false, target);
@@ -85,8 +88,8 @@ public sealed class ConstructionProductMenuTests
         CollectionAssert.AreEqual(Enumerable.Range(8108, 7).ToArray(), products.ProductIds);
         products.PerformMakeProductCallback(8121, 1);
         products.PerformMakeProductCallback(8114, 1);
-        houses.DidNotReceive().Confirm(owner, target, MakeFlatpack, 8121);
-        houses.Received(1).Confirm(owner, target, MakeFlatpack, 8114);
+        houses.DidNotReceive().QueueFurnitureAction(owner, target, MakeFlatpack, 8121);
+        houses.Received(1).QueueFurnitureAction(owner, target, MakeFlatpack, 8114);
     }
 
     private static IEnumerable<ConstructionFurnitureDefinition> Recipes(string group, int first, int count) =>

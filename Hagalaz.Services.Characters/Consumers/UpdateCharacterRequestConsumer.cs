@@ -453,10 +453,10 @@ namespace Hagalaz.Services.Characters.Consumers
             if (plan.Entrance is not { } entrance)
                 return plan.Rooms.IsEmpty;
 
-            var tiles = new HashSet<HouseRoomTile>();
+            var positions = new HashSet<HouseRoomPosition>();
             foreach (var room in plan.Rooms)
             {
-                if (room is null || !room.Tile.IsWithinPlot() || !tiles.Add(room.Tile) || room.Rotation > 3 ||
+                if (room is null || !room.Position.IsWithinPlot() || !positions.Add(room.Position) || room.Rotation > 3 ||
                     string.IsNullOrWhiteSpace(room.RoomKey) || room.Furnishings.IsDefault)
                     return false;
 
@@ -469,7 +469,7 @@ namespace Hagalaz.Services.Characters.Consumers
                 }
             }
 
-            return entrance.Floor == 0 && tiles.Contains(entrance);
+            return entrance.Floor == 0 && positions.Contains(entrance);
         }
 
     }

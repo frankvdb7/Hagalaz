@@ -50,7 +50,7 @@ public sealed class PlayerOwnedHouseServiceTests
         using var fixture = new Fixture();
         using var player = CreatePlayer();
         var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
-        fixture.Houses.Confirm(owner, fixture.Portal, Enter);
+        fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
         await fixture.TickUntil(() => fixture.Houses.IsInHouse(owner));
         fixture.GiveHouseSupply(owner, 7740);
         fixture.Give(owner, 1917, 1);
@@ -67,7 +67,7 @@ public sealed class PlayerOwnedHouseServiceTests
         {
             var exit = fixture.Find(owner, 27, 27, 13405);
             fixture.MoveNear(owner, exit);
-            fixture.Houses.Confirm(owner, exit, Leave);
+            fixture.Houses.QueueAction(owner, exit, Leave);
         }
         await fixture.TickUntil(() => owner.Location.Dimension == 0);
         Assert.IsFalse(fixture.Houses.IsInHouse(owner));
@@ -96,27 +96,27 @@ public sealed class PlayerOwnedHouseServiceTests
         using var second = CreatePlayer();
         var owner = fixture.AddPlayer(first, 1, 2000);
         var other = fixture.AddPlayer(second, 2, 0, PlayerOwnedHousePlan.Starter);
-        Assert.AreEqual(BuyHouse, fixture.Houses.FindAction(owner, fixture.Portal, GameObjectClickType.Option1Click));
+        Assert.IsTrue(fixture.Houses.CanPerformAction(owner, fixture.Portal, BuyHouse));
 
-        fixture.Houses.Confirm(owner, fixture.Portal, BuyHouse);
-        fixture.Houses.Confirm(owner, fixture.Portal, BuyHouse);
+        fixture.Houses.QueueAction(owner, fixture.Portal, BuyHouse);
+        fixture.Houses.QueueAction(owner, fixture.Portal, BuyHouse);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         Assert.AreEqual(1000, owner.Inventory.Items.GetCountById(995));
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
 
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
-        fixture.Houses.Confirm(other, fixture.Portal, Enter);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(other, fixture.Portal, Enter);
         await fixture.TickUntil(() => owner.Location.Dimension != 0 && other.Location.Dimension != 0);
         Assert.AreNotEqual(owner.Location.Dimension, other.Location.Dimension);
         var ownerExit = fixture.Find(owner, 27, 27, 13405);
         var otherExit = fixture.Find(other, 27, 27, 13405);
         owner.Location.Returns(Location.Create(ownerExit.Location.X - 1, ownerExit.Location.Y, 0, owner.Location.Dimension));
-        Assert.AreEqual(Leave, fixture.Houses.FindAction(owner, ownerExit, GameObjectClickType.Option1Click));
-        Assert.IsNull(fixture.Houses.FindAction(owner, otherExit, GameObjectClickType.Option1Click));
+        Assert.IsTrue(fixture.Houses.CanPerformAction(owner, ownerExit, Leave));
+        Assert.IsFalse(fixture.Houses.CanPerformAction(owner, otherExit, Leave));
         var otherDoor = fixture.Find(other, 31, 27, 15313);
         fixture.MoveNear(other, otherDoor);
-        Assert.IsNull(fixture.Houses.FindAction(other, otherDoor, GameObjectClickType.Option5Click));
+        Assert.IsFalse(fixture.Houses.CanPerformAction(other, otherDoor, BuildRoom));
         Assert.AreEqual((2953, 3224, 0), (fixture.Houses.SnapshotReturnTile(owner)!.X, fixture.Houses.SnapshotReturnTile(owner)!.Y, fixture.Houses.SnapshotReturnTile(owner)!.Dimension));
     }
 
@@ -126,14 +126,14 @@ public sealed class PlayerOwnedHouseServiceTests
         using var fixture = new Fixture { FailNextSave = true };
         using var player = CreatePlayer();
         var character = fixture.AddPlayer(player, 1, 2000);
-        fixture.Houses.Confirm(character, fixture.Portal, BuyHouse);
+        fixture.Houses.QueueAction(character, fixture.Portal, BuyHouse);
         await fixture.TickUntil(() => character.Inventory.Items.GetCountById(995) == 1000);
         Assert.AreEqual(0, fixture.Saves.Count);
 
         fixture.AcknowledgeNextCapture(character);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.AreEqual(1000, character.Inventory.Items.GetCountById(995));
-        Assert.AreEqual(Enter, fixture.Houses.FindAction(character, fixture.Portal, GameObjectClickType.Option1Click));
+        Assert.IsTrue(fixture.Houses.CanPerformAction(character, fixture.Portal, Enter));
     }
 
     [TestMethod]
@@ -144,7 +144,7 @@ public sealed class PlayerOwnedHouseServiceTests
         var character = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
         var release = new TaskCompletionSource<MapRegionTemplate>(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.Loader.LoadAsync(7503, Arg.Any<int[]>(), Arg.Any<CancellationToken>()).Returns(release.Task);
-        fixture.Houses.Confirm(character, fixture.Portal, Enter);
+        fixture.Houses.QueueAction(character, fixture.Portal, Enter);
         fixture.Scheduler.Tick();
         _ = fixture.Loader.Received(1).LoadAsync(7503, Arg.Any<int[]>(), Arg.Any<CancellationToken>());
 
@@ -161,7 +161,7 @@ public sealed class PlayerOwnedHouseServiceTests
         using var fixture = new Fixture();
         using var player = CreatePlayer();
         var character = fixture.AddPlayer(player, 1, 1000, PlayerOwnedHousePlan.Starter);
-        fixture.Houses.Confirm(character, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(character, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => character.Location.Dimension != 0);
         var gardenDoor = fixture.Find(character, 31, 27, 15313);
         fixture.MoveNear(character, gardenDoor);
@@ -176,20 +176,41 @@ public sealed class PlayerOwnedHouseServiceTests
         fixture.Give(character, 960, 2);
         fixture.Give(character, 2347, 1);
         fixture.Give(character, 1539, 2);
-        fixture.Houses.Confirm(character, hotspot, BuildFurniture, 8309);
+        fixture.Houses.QueueFurnitureAction(character, hotspot, BuildFurniture, 8309);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.AreEqual((2, 2), (character.Inventory.Items.GetCountById(960), character.Inventory.Items.GetCountById(1539)));
         Assert.IsTrue(character.Inventory.TryRemoveItemExact(player.Builder.Create().WithId(1539).WithCount(1).Build()));
         fixture.Give(character, 8794, 1);
-        fixture.Houses.Confirm(character, hotspot, BuildFurniture, 8309);
+        fixture.Houses.QueueFurnitureAction(character, hotspot, BuildFurniture, 8309);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.AreEqual((2, 1), (character.Inventory.Items.GetCountById(960), character.Inventory.Items.GetCountById(1539)));
         Assert.AreEqual(0d, character.Statistics.GetSkillExperience(StatisticsConstants.Construction));
 
+        CharacterModel? captured = null;
+        (double Experience, int Planks, int IronNails, int SteelNails) progressAtSnapshot = default;
+        var houseSnapshot = new PlayerOwnedHouseSnapshot();
+        fixture.Dehydration.Dehydrate(character).Returns(_ =>
+        {
+            progressAtSnapshot = (character.Statistics.GetSkillExperience(StatisticsConstants.Construction), character.Inventory.Items.GetCountById(960),
+                character.Inventory.Items.GetCountById(1539), character.Inventory.Items.GetCountById(4820));
+            captured = houseSnapshot.Dehydrate(character, new CharacterModel());
+            return captured;
+        });
+
         fixture.Give(character, 4820, 1);
-        fixture.Houses.Confirm(character, hotspot, BuildFurniture, 8309);
-        fixture.Houses.Confirm(character, hotspot, BuildFurniture, 8309);
+        character.EventManager.ClearReceivedCalls();
+        fixture.Dehydration.ClearReceivedCalls();
+        fixture.Houses.QueueFurnitureAction(character, hotspot, BuildFurniture, 8309);
+        fixture.Houses.QueueFurnitureAction(character, hotspot, BuildFurniture, 8309);
         await fixture.TickUntil(() => fixture.Saves.Count == 2);
+        Received.InOrder(() =>
+        {
+            character.EventManager.SendEvent(Arg.Any<InventoryChangedEvent>());
+            character.OnSkillExperienceGain(StatisticsConstants.Construction, 66d);
+            fixture.Dehydration.Dehydrate(character);
+        });
+        Assert.AreEqual((66d, 0, 0, 0), progressAtSnapshot);
+        Assert.AreEqual("CrudeWoodenChair", captured?.HousePlan?.Rooms.Single(room => room.RoomKey == "Parlour").Furnishings.Single().RecipeKey);
         Assert.AreSame(hotspot, fixture.Find(character, 36, 27, 15412));
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -198,7 +219,7 @@ public sealed class PlayerOwnedHouseServiceTests
         Assert.AreEqual((0, 0, 0), (character.Inventory.Items.GetCountById(960), character.Inventory.Items.GetCountById(1539),
             character.Inventory.Items.GetCountById(4820)));
 
-        fixture.Houses.Confirm(character, chair, RemoveFurniture);
+        fixture.Houses.QueueAction(character, chair, RemoveFurniture);
         await fixture.TickUntil(() => fixture.Saves.Count == 3);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -207,7 +228,7 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var exit = fixture.Find(character, 27, 27, 13405);
         fixture.MoveNear(character, exit);
-        fixture.Houses.Confirm(character, exit, Leave);
+        fixture.Houses.QueueAction(character, exit, Leave);
         await fixture.TickUntil(() => character.Location.Dimension == 0);
         Assert.AreEqual((2953, 3224, 0), (character.Location.X, character.Location.Y, character.Location.Z));
         Assert.IsNull(fixture.Houses.SnapshotReturnTile(character));
@@ -224,12 +245,12 @@ public sealed class PlayerOwnedHouseServiceTests
         fixture.Give(owner, 2347, 1);
         fixture.Give(owner, 8794, 1);
 
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         var hotspot = fixture.Find(owner, 35, 31, 15418);
         fixture.MoveNear(owner, hotspot);
         CollectionAssert.Contains(fixture.Houses.FindFurnitureProducts(owner, hotspot, BuildFurniture).ToArray(), 8325);
-        fixture.Houses.Confirm(owner, hotspot, BuildFurniture, 8325);
+        fixture.Houses.QueueFurnitureAction(owner, hotspot, BuildFurniture, 8325);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -238,9 +259,9 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var exit = fixture.Find(owner, 27, 27, 13405);
         fixture.MoveNear(owner, exit);
-        fixture.Houses.Confirm(owner, exit, Leave);
+        fixture.Houses.QueueAction(owner, exit, Leave);
         await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.Confirm(owner, fixture.Portal, Enter);
+        fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         var fireplace = fixture.Find(owner, 35, 31, 13609);
         fixture.MoveNear(owner, fireplace);
@@ -255,12 +276,12 @@ public sealed class PlayerOwnedHouseServiceTests
         var plan = ParlourPlan;
         var furnished = plan.Rooms[1] with { Furnishings = [new("ChairEast", "CrudeWoodenChair")] };
         var owner = fixture.AddPlayer(player, 1, 0, plan with { Rooms = plan.Rooms.SetItem(1, furnished) });
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         var chair = fixture.Find(owner, 34, 28, 13581);
         fixture.MoveNear(owner, chair);
-        Assert.AreEqual(RemoveFurniture, fixture.Houses.FindAction(owner, chair, GameObjectClickType.Option5Click));
+        Assert.IsTrue(fixture.Houses.CanPerformAction(owner, chair, RemoveFurniture));
         Assert.AreEqual(15412, fixture.Find(owner, 36, 27, 15412).Id);
     }
 
@@ -277,12 +298,12 @@ public sealed class PlayerOwnedHouseServiceTests
         fixture.Give(owner, 2347, 1);
         fixture.Give(owner, 8794, 1);
         fixture.Give(owner, 8510, 1);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         var corner = Objects(15415)[0];
         fixture.MoveNear(owner, corner);
-        fixture.Houses.Confirm(owner, corner, BuildFurniture, 8316);
+        fixture.Houses.QueueFurnitureAction(owner, corner, BuildFurniture, 8316);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -295,7 +316,7 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var bookcaseSpace = Objects(15416)[0];
         fixture.MoveNear(owner, bookcaseSpace);
-        fixture.Houses.Confirm(owner, bookcaseSpace, InstallFlatpack, 8510);
+        fixture.Houses.QueueInstallFlatpack(owner, bookcaseSpace, 8510);
         await fixture.TickUntil(() => fixture.Saves.Count == 2);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -304,7 +325,7 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var curtainSpace = Objects(15419)[0];
         fixture.MoveNear(owner, curtainSpace);
-        fixture.Houses.Confirm(owner, curtainSpace, BuildFurniture, 8322);
+        fixture.Houses.QueueFurnitureAction(owner, curtainSpace, BuildFurniture, 8322);
         await fixture.TickUntil(() => fixture.Saves.Count == 3);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -312,9 +333,9 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var exit = fixture.Find(owner, 27, 27, 13405);
         fixture.MoveNear(owner, exit);
-        fixture.Houses.Confirm(owner, exit, Leave);
+        fixture.Houses.QueueAction(owner, exit, Leave);
         await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         Assert.HasCount(4, Objects(13588));
         Assert.HasCount(8, Objects(13589));
@@ -324,7 +345,7 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var edge = Objects(13589)[0];
         fixture.MoveNear(owner, edge);
-        fixture.Houses.Confirm(owner, edge, RemoveFurniture);
+        fixture.Houses.QueueAction(owner, edge, RemoveFurniture);
         await fixture.TickUntil(() => fixture.Saves.Count == 4);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -348,17 +369,17 @@ public sealed class PlayerOwnedHouseServiceTests
         fixture.Give(owner, 960, 2);
         fixture.Give(owner, 1539, 2);
         fixture.Give(owner, 8778, 2);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         var west = fixture.Find(owner, 34, 28, 15410);
         fixture.MoveNear(owner, west);
-        fixture.Houses.Confirm(owner, west, BuildFurniture, 8312);
+        fixture.Houses.QueueFurnitureAction(owner, west, BuildFurniture, 8312);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.AreEqual(2, owner.Inventory.Items.GetCountById(8778));
         Assert.IsEmpty(fixture.Saves);
 
-        fixture.Houses.Confirm(owner, west, BuildFurniture, 8309);
+        fixture.Houses.QueueFurnitureAction(owner, west, BuildFurniture, 8309);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -366,7 +387,7 @@ public sealed class PlayerOwnedHouseServiceTests
         owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 19);
         var northEast = fixture.Find(owner, 37, 28, 15411);
         fixture.MoveNear(owner, northEast);
-        fixture.Houses.Confirm(owner, northEast, BuildFurniture, 8312);
+        fixture.Houses.QueueFurnitureAction(owner, northEast, BuildFurniture, 8312);
         await fixture.TickUntil(() => fixture.Saves.Count == 2);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -375,14 +396,14 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var exit = fixture.Find(owner, 27, 27, 13405);
         fixture.MoveNear(owner, exit);
-        fixture.Houses.Confirm(owner, exit, Leave);
+        fixture.Houses.QueueAction(owner, exit, Leave);
         await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         var crude = fixture.Find(owner, 34, 28, 13581);
         fixture.MoveNear(owner, crude);
-        fixture.Houses.Confirm(owner, crude, RemoveFurniture);
+        fixture.Houses.QueueAction(owner, crude, RemoveFurniture);
         await fixture.TickUntil(() => fixture.Saves.Count == 3);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -402,28 +423,28 @@ public sealed class PlayerOwnedHouseServiceTests
         var plan = houseOwner.HousePlan!;
         houseOwner.HousePlan = plan with
         {
-            Rooms = plan.Rooms.Add(new HouseRoomPlacement(new HouseRoomTile(3, 4, 0), "Workshop", 0, []))
+            Rooms = plan.Rooms.Add(new HouseRoomPlacement(new HouseRoomPosition(3, 4, 0), "Workshop", 0, []))
         };
         owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 77);
         fixture.Give(owner, 2347, 1);
         fixture.Give(owner, 8794, 1);
         fixture.Give(owner, 8778, 10);
         fixture.Give(owner, 2353, 3);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         var hotspot = fixture.Find(owner, 27, 36, 15439);
         fixture.MoveNear(owner, hotspot);
         CollectionAssert.AreEqual(new[] { 8375, 8377 }, fixture.Houses.FindFurnitureProducts(owner, hotspot, BuildFurniture).ToArray());
-        fixture.Houses.Confirm(owner, hotspot, BuildFurniture, 8378);
-        fixture.Houses.Confirm(owner, hotspot, BuildFurniture, 8377);
+        fixture.Houses.QueueFurnitureAction(owner, hotspot, BuildFurniture, 8378);
+        fixture.Houses.QueueFurnitureAction(owner, hotspot, BuildFurniture, 8377);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.IsEmpty(fixture.Saves);
         Assert.AreEqual(10, owner.Inventory.Items.GetCountById(8778));
         Assert.AreEqual(3, owner.Inventory.Items.GetCountById(2353));
 
         fixture.Give(owner, 2353, 3);
-        fixture.Houses.Confirm(owner, hotspot, BuildFurniture, 8377);
+        fixture.Houses.QueueFurnitureAction(owner, hotspot, BuildFurniture, 8377);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         Assert.AreSame(hotspot, fixture.Find(owner, 27, 36, 15439));
         fixture.Acknowledge();
@@ -431,19 +452,19 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var steel = fixture.Find(owner, 27, 36, 13706);
         CollectionAssert.AreEqual(new[] { 8378 }, fixture.Houses.FindFurnitureProducts(owner, steel, UpgradeFurniture).ToArray());
-        fixture.Houses.Confirm(owner, steel, UpgradeFurniture, 8379);
+        fixture.Houses.QueueFurnitureAction(owner, steel, UpgradeFurniture, 8379);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(1, fixture.Saves);
 
-        fixture.Houses.Confirm(owner, steel, UpgradeFurniture, 8378);
-        fixture.Houses.Confirm(owner, steel, UpgradeFurniture, 8378);
+        fixture.Houses.QueueFurnitureAction(owner, steel, UpgradeFurniture, 8378);
+        fixture.Houses.QueueFurnitureAction(owner, steel, UpgradeFurniture, 8378);
         await fixture.TickUntil(() => fixture.Saves.Count == 2);
         Assert.AreSame(steel, fixture.Find(owner, 27, 36, 13706));
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
 
         var vice = fixture.Find(owner, 27, 36, 13707);
-        fixture.Houses.Confirm(owner, vice, UpgradeFurniture, 8379);
+        fixture.Houses.QueueFurnitureAction(owner, vice, UpgradeFurniture, 8379);
         await fixture.TickUntil(() => fixture.Saves.Count == 3);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -454,25 +475,25 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var exit = fixture.Find(owner, 27, 27, 13405);
         fixture.MoveNear(owner, exit);
-        fixture.Houses.Confirm(owner, exit, Leave);
+        fixture.Houses.QueueAction(owner, exit, Leave);
         await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.Confirm(owner, fixture.Portal, Enter);
+        fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         var lathe = fixture.Find(owner, 27, 36, 13708);
         fixture.MoveNear(owner, lathe);
-        Assert.IsNull(fixture.Houses.FindAction(owner, lathe, GameObjectClickType.Option5Click));
+        Assert.IsFalse(fixture.Houses.CanPerformAction(owner, lathe, RemoveFurniture));
 
         exit = fixture.Find(owner, 27, 27, 13405);
         fixture.MoveNear(owner, exit);
-        fixture.Houses.Confirm(owner, exit, Leave);
+        fixture.Houses.QueueAction(owner, exit, Leave);
         await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         lathe = fixture.Find(owner, 27, 36, 13708);
         fixture.MoveNear(owner, lathe);
-        fixture.Houses.Confirm(owner, lathe, RemoveFurniture);
+        fixture.Houses.QueueAction(owner, lathe, RemoveFurniture);
         await fixture.TickUntil(() => fixture.Saves.Count == 4);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -493,7 +514,7 @@ public sealed class PlayerOwnedHouseServiceTests
         var plan = houseOwner.HousePlan!;
         houseOwner.HousePlan = plan with
         {
-            Rooms = plan.Rooms.Add(new HouseRoomPlacement(new HouseRoomTile(3, 4, 0), "Workshop", 0, [new HouseFurnishing("Workbench", benchKey)]))
+            Rooms = plan.Rooms.Add(new HouseRoomPlacement(new HouseRoomPosition(3, 4, 0), "Workshop", 0, [new HouseFurnishing("Workbench", benchKey)]))
         };
         owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 50);
         fixture.Give(owner, 2347, 1);
@@ -503,7 +524,7 @@ public sealed class PlayerOwnedHouseServiceTests
         fixture.Give(owner, 8496, 1);
         fixture.Give(owner, 960, owner.Inventory.Items.FreeSlots);
         Assert.AreEqual(0, owner.Inventory.Items.FreeSlots);
-        fixture.Houses.Confirm(owner, fixture.Portal, Enter);
+        fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         var bench = fixture.Find(owner, 27, 36, benchId);
@@ -513,7 +534,7 @@ public sealed class PlayerOwnedHouseServiceTests
         Assert.AreEqual(canMakeMahogany, products.Contains(8247));
         if (!canMakeMahogany)
         {
-            fixture.Houses.Confirm(owner, bench, MakeFlatpack, 8315);
+            fixture.Houses.QueueFurnitureAction(owner, bench, MakeFlatpack, 8315);
             await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
             Assert.AreEqual(4, owner.Inventory.Items.GetCountById(8782));
             Assert.IsEmpty(fixture.Saves);
@@ -522,12 +543,12 @@ public sealed class PlayerOwnedHouseServiceTests
         var product = canMakeMahogany ? 8315 : 8312;
         var flatpack = canMakeMahogany ? 8508 : 8502;
         fixture.MoveNear(owner, fixture.Find(owner, 27, 27, 13405));
-        fixture.Houses.Confirm(owner, bench, MakeFlatpack, product);
+        fixture.Houses.QueueFurnitureAction(owner, bench, MakeFlatpack, product);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.IsEmpty(fixture.Saves);
         fixture.MoveNear(owner, bench);
-        fixture.Houses.Confirm(owner, bench, MakeFlatpack, product);
-        fixture.Houses.Confirm(owner, bench, MakeFlatpack, product);
+        fixture.Houses.QueueFurnitureAction(owner, bench, MakeFlatpack, product);
+        fixture.Houses.QueueFurnitureAction(owner, bench, MakeFlatpack, product);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -537,33 +558,33 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var chairSpace = fixture.Find(owner, 34, 28, 15410);
         fixture.MoveNear(owner, chairSpace);
-        fixture.Houses.Confirm(owner, chairSpace, InstallFlatpack, flatpack);
+        fixture.Houses.QueueInstallFlatpack(owner, chairSpace, flatpack);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(1, fixture.Saves);
 
         var exit = fixture.Find(owner, 27, 27, 13405);
         fixture.MoveNear(owner, exit);
-        fixture.Houses.Confirm(owner, exit, Leave);
+        fixture.Houses.QueueAction(owner, exit, Leave);
         await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         chairSpace = fixture.Find(owner, 34, 28, 15410);
         fixture.MoveNear(owner, chairSpace);
         owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 1);
-        fixture.Houses.Confirm(owner, chairSpace, InstallFlatpack, 8375);
+        fixture.Houses.QueueInstallFlatpack(owner, chairSpace, 8375);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(1, fixture.Saves);
 
-        fixture.Houses.Confirm(owner, chairSpace, InstallFlatpack, flatpack);
-        fixture.Houses.Confirm(owner, chairSpace, InstallFlatpack, flatpack);
+        fixture.Houses.QueueInstallFlatpack(owner, chairSpace, flatpack);
+        fixture.Houses.QueueInstallFlatpack(owner, chairSpace, flatpack);
         await fixture.TickUntil(() => fixture.Saves.Count == 2);
         Assert.AreSame(chairSpace, fixture.Find(owner, 34, 28, 15410));
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
 
         var chair = fixture.Find(owner, 34, 28, canMakeMahogany ? 13587 : 13584);
-        fixture.Houses.Confirm(owner, chair, InstallFlatpack, 8496);
+        fixture.Houses.QueueInstallFlatpack(owner, chair, 8496);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(2, fixture.Saves);
         Assert.AreEqual(0, owner.Inventory.Items.GetCountById(flatpack));
@@ -582,8 +603,8 @@ public sealed class PlayerOwnedHouseServiceTests
         houseOwner.HousePlan = plan with
         {
             Rooms = plan.Rooms
-                .Add(new HouseRoomPlacement(new HouseRoomTile(3, 4, 0), "Kitchen", 0, []))
-                .Add(new HouseRoomPlacement(new HouseRoomTile(4, 3, 0), "Workshop", 1, [new HouseFurnishing("Workbench", "WorkbenchWithLathe")]))
+                .Add(new HouseRoomPlacement(new HouseRoomPosition(3, 4, 0), "Kitchen", 0, []))
+                .Add(new HouseRoomPlacement(new HouseRoomPosition(4, 3, 0), "Workshop", 1, [new HouseFurnishing("Workbench", "WorkbenchWithLathe")]))
         };
         owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 32);
         fixture.Give(owner, 2347, 1);
@@ -592,13 +613,13 @@ public sealed class PlayerOwnedHouseServiceTests
         fixture.Give(owner, 1761, 1);
         fixture.Give(owner, 8247, 1);
         fixture.Give(owner, 8778, 3);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         var region = fixture.Maps.FindMapRegion(owner.Location.RegionId, owner.Location.Dimension)!;
         var bench = region.GetRegionPartByLocalPart(4, 3, 0).FindAllGameObjects().Single(obj => obj.Id == 13708);
         fixture.MoveNear(owner, bench);
-        fixture.Houses.Confirm(owner, bench, MakeFlatpack, 8247);
+        fixture.Houses.QueueFurnitureAction(owner, bench, MakeFlatpack, 8247);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -609,15 +630,15 @@ public sealed class PlayerOwnedHouseServiceTests
         var stove = fixture.Find(owner, 27, 39, 15398);
         fixture.MoveNear(owner, stove);
         CollectionAssert.AreEqual(new[] { 8216 }, fixture.Houses.FindFurnitureProducts(owner, stove, BuildFurniture).ToArray());
-        fixture.Houses.Confirm(owner, stove, BuildFurniture, 8216);
-        fixture.Houses.Confirm(owner, stove, InstallFlatpack, 8530);
+        fixture.Houses.QueueFurnitureAction(owner, stove, BuildFurniture, 8216);
+        fixture.Houses.QueueInstallFlatpack(owner, stove, 8530);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(1, fixture.Saves);
         Assert.AreEqual(1, owner.Inventory.Items.GetCountById(2353));
         Assert.AreEqual(1, owner.Inventory.Items.GetCountById(8530));
 
         fixture.Give(owner, 1761, 1);
-        fixture.Houses.Confirm(owner, stove, BuildFurniture, 8216);
+        fixture.Houses.QueueFurnitureAction(owner, stove, BuildFurniture, 8216);
         await fixture.TickUntil(() => fixture.Saves.Count == 2);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -627,10 +648,10 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var table = fixture.Find(owner, 27, 35, 15405);
         fixture.MoveNear(owner, table);
-        fixture.Houses.Confirm(owner, table, InstallFlatpack, 8247);
+        fixture.Houses.QueueInstallFlatpack(owner, table, 8247);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(2, fixture.Saves);
-        fixture.Houses.Confirm(owner, table, InstallFlatpack, 8530);
+        fixture.Houses.QueueInstallFlatpack(owner, table, 8530);
         await fixture.TickUntil(() => fixture.Saves.Count == 3);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -640,9 +661,9 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var exit = fixture.Find(owner, 27, 27, 13405);
         fixture.MoveNear(owner, exit);
-        fixture.Houses.Confirm(owner, exit, Leave);
+        fixture.Houses.QueueAction(owner, exit, Leave);
         await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.Confirm(owner, fixture.Portal, Enter);
+        fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         Assert.AreEqual(13528, fixture.Find(owner, 27, 39, 13528).Id);
         Assert.AreEqual(13578, fixture.Find(owner, 27, 35, 13578).Id);
@@ -658,7 +679,7 @@ public sealed class PlayerOwnedHouseServiceTests
         var plan = houseOwner.HousePlan!;
         houseOwner.HousePlan = plan with
         {
-            Rooms = plan.Rooms.Add(new HouseRoomPlacement(new HouseRoomTile(3, 4, 0), "Kitchen", 0, []))
+            Rooms = plan.Rooms.Add(new HouseRoomPlacement(new HouseRoomPosition(3, 4, 0), "Kitchen", 0, []))
         };
         owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 67);
         owner.Statistics.SetSkillLevel(StatisticsConstants.Cooking, 53);
@@ -670,12 +691,12 @@ public sealed class PlayerOwnedHouseServiceTests
         fixture.Give(owner, 8778, 3);
         fixture.Give(owner, 5755, 8);
         fixture.Give(owner, 2353, 2);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         var barrel = fixture.Find(owner, 24, 38, 15401);
         fixture.MoveNear(owner, barrel);
-        fixture.Houses.Confirm(owner, barrel, BuildFurniture, 8244);
+        fixture.Houses.QueueFurnitureAction(owner, barrel, BuildFurniture, 8244);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.IsEmpty(fixture.Saves);
         Assert.AreEqual(8, owner.Inventory.Items.GetCountById(5755));
@@ -686,14 +707,14 @@ public sealed class PlayerOwnedHouseServiceTests
         var shelf = fixture.Find(owner, 25, 39, 15400);
         fixture.MoveNear(owner, shelf);
         CollectionAssert.AreEqual(new[] { 8229 }, fixture.Houses.FindFurnitureProducts(owner, shelf, BuildFurniture).ToArray());
-        fixture.Houses.Confirm(owner, shelf, BuildFurniture, 8229);
+        fixture.Houses.QueueFurnitureAction(owner, shelf, BuildFurniture, 8229);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.IsEmpty(fixture.Saves);
         Assert.AreEqual(3, owner.Inventory.Items.GetCountById(8780));
         Assert.AreEqual(6, owner.Inventory.Items.GetCountById(1761));
 
         fixture.Give(owner, 8784, 1);
-        fixture.Houses.Confirm(owner, shelf, BuildFurniture, 8229);
+        fixture.Houses.QueueFurnitureAction(owner, shelf, BuildFurniture, 8229);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         Assert.AreSame(shelf, fixture.Find(owner, 25, 39, 15400));
         fixture.Acknowledge();
@@ -706,14 +727,14 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var exit = fixture.Find(owner, 27, 27, 13405);
         fixture.MoveNear(owner, exit);
-        fixture.Houses.Confirm(owner, exit, Leave);
+        fixture.Houses.QueueAction(owner, exit, Leave);
         await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         var shelfPiece = fixture.Find(owner, 25, 39, 13558);
         fixture.MoveNear(owner, shelfPiece);
         Assert.AreEqual("TeakShelves2", fixture.Houses.FindInstalledFurniture(owner, shelfPiece)?.Key);
-        fixture.Houses.Confirm(owner, shelfPiece, RemoveFurniture);
+        fixture.Houses.QueueAction(owner, shelfPiece, RemoveFurniture);
         await fixture.TickUntil(() => fixture.Saves.Count == 2);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -725,7 +746,7 @@ public sealed class PlayerOwnedHouseServiceTests
         owner.Statistics.SetSkillLevel(StatisticsConstants.Cooking, 54);
         barrel = fixture.Find(owner, 24, 38, 15401);
         fixture.MoveNear(owner, barrel);
-        fixture.Houses.Confirm(owner, barrel, BuildFurniture, 8244);
+        fixture.Houses.QueueFurnitureAction(owner, barrel, BuildFurniture, 8244);
         await fixture.TickUntil(() => fixture.Saves.Count == 3);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -745,7 +766,7 @@ public sealed class PlayerOwnedHouseServiceTests
         var plan = houseOwner.HousePlan!;
         houseOwner.HousePlan = plan with
         {
-            Rooms = plan.Rooms.Add(new HouseRoomPlacement(new HouseRoomTile(4, 3, 0), "DiningRoom", 2, []))
+            Rooms = plan.Rooms.Add(new HouseRoomPlacement(new HouseRoomPosition(4, 3, 0), "DiningRoom", 2, []))
         };
         owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 72);
         fixture.Give(owner, 2347, 1);
@@ -755,7 +776,7 @@ public sealed class PlayerOwnedHouseServiceTests
         fixture.Give(owner, 8784, 4);
         fixture.Give(owner, 8786, 1);
         fixture.Give(owner, 8562, 2);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         IGameObject[] DiningObjects(int id) => fixture.Maps.FindMapRegion(owner.Location.RegionId, owner.Location.Dimension)!
@@ -763,7 +784,7 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var table = DiningObjects(15298).Single();
         fixture.MoveNear(owner, table);
-        fixture.Houses.Confirm(owner, table, BuildFurniture, 8121);
+        fixture.Houses.QueueFurnitureAction(owner, table, BuildFurniture, 8121);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.IsEmpty(fixture.Saves);
         Assert.AreEqual(6, owner.Inventory.Items.GetCountById(8782));
@@ -771,7 +792,7 @@ public sealed class PlayerOwnedHouseServiceTests
         Assert.AreEqual(4, owner.Inventory.Items.GetCountById(8784));
 
         fixture.Give(owner, 8786, 1);
-        fixture.Houses.Confirm(owner, table, BuildFurniture, 8121);
+        fixture.Houses.QueueFurnitureAction(owner, table, BuildFurniture, 8121);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -783,7 +804,7 @@ public sealed class PlayerOwnedHouseServiceTests
         Assert.HasCount(4, north);
         Assert.HasCount(4, south);
         fixture.MoveNear(owner, north[2]);
-        fixture.Houses.Confirm(owner, north[2], InstallFlatpack, 8562);
+        fixture.Houses.QueueInstallFlatpack(owner, north[2], 8562);
         await fixture.TickUntil(() => fixture.Saves.Count == 2);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -792,7 +813,7 @@ public sealed class PlayerOwnedHouseServiceTests
         Assert.AreEqual(1, owner.Inventory.Items.GetCountById(8562));
 
         fixture.MoveNear(owner, south[3]);
-        fixture.Houses.Confirm(owner, south[3], InstallFlatpack, 8562);
+        fixture.Houses.QueueInstallFlatpack(owner, south[3], 8562);
         await fixture.TickUntil(() => fixture.Saves.Count == 3);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -800,16 +821,16 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var exit = fixture.Find(owner, 27, 27, 13405);
         fixture.MoveNear(owner, exit);
-        fixture.Houses.Confirm(owner, exit, Leave);
+        fixture.Houses.QueueAction(owner, exit, Leave);
         await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         Assert.HasCount(1, DiningObjects(13299));
         var rebuilt = DiningObjects(13300);
         Assert.HasCount(8, rebuilt);
         var seat = rebuilt.First(piece => piece.Location.X == north[0].Location.X && piece.Location.Y == north[0].Location.Y);
         fixture.MoveNear(owner, seat);
-        fixture.Houses.Confirm(owner, seat, RemoveFurniture);
+        fixture.Houses.QueueAction(owner, seat, RemoveFurniture);
         await fixture.TickUntil(() => fixture.Saves.Count == 4);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -827,29 +848,29 @@ public sealed class PlayerOwnedHouseServiceTests
         var plan = PlayerOwnedHousePlan.Starter;
         var workshop = new HouseRoomPlacement(new(3, 4, 0), "Workshop", 0, [new("Workbench", "SteelFramedWorkbench")]);
         var owner = fixture.AddPlayer(player, 1, 0, plan with { Rooms = plan.Rooms.Add(workshop) });
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         var bench = fixture.Find(owner, 27, 36, 13706);
         fixture.MoveNear(owner, bench);
-        Assert.AreEqual(UpgradeFurniture, fixture.Houses.FindAction(owner, bench, GameObjectClickType.Option4Click));
+        Assert.IsTrue(fixture.Houses.CanPerformAction(owner, bench, UpgradeFurniture));
         var exit = fixture.Find(owner, 27, 27, 13405);
         fixture.MoveNear(owner, exit);
         var remove = fixture.Houses.FindRoomOptions(owner, exit, RemoveRoom).Single();
-        fixture.Houses.ConfirmRoom(owner, exit, RemoveRoom, remove);
+        fixture.Houses.QueueRoomAction(owner, exit, RemoveRoom, remove);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         Assert.HasCount(1, ((IPlayerOwnedHouseOwner)owner).HousePlan!.Rooms);
 
         fixture.MoveNear(owner, bench);
         Assert.AreSame(bench, fixture.Find(owner, 27, 36, 13706));
-        Assert.IsNull(fixture.Houses.FindAction(owner, bench, GameObjectClickType.Option4Click));
+        Assert.IsFalse(fixture.Houses.CanPerformAction(owner, bench, UpgradeFurniture));
         Assert.IsEmpty(fixture.Houses.FindFurnitureProducts(owner, bench, UpgradeFurniture));
-        fixture.Houses.Confirm(owner, bench, UpgradeFurniture, 8378);
+        fixture.Houses.QueueFurnitureAction(owner, bench, UpgradeFurniture, 8378);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 1);
 
         fixture.MoveNear(owner, exit);
-        Assert.AreEqual(Leave, fixture.Houses.FindAction(owner, exit, GameObjectClickType.Option1Click));
-        fixture.Houses.Confirm(owner, exit, Leave);
+        Assert.IsTrue(fixture.Houses.CanPerformAction(owner, exit, Leave));
+        fixture.Houses.QueueAction(owner, exit, Leave);
         await fixture.TickUntil(() => owner.Location.Dimension == 0);
 
         fixture.Acknowledge();
@@ -863,7 +884,7 @@ public sealed class PlayerOwnedHouseServiceTests
         using var fixture = new Fixture();
         using var player = CreatePlayer();
         var owner = fixture.AddPlayer(player, 1, 7000, PlayerOwnedHousePlan.Starter);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         var door = fixture.Find(owner, 27, 31, 15314);
@@ -888,7 +909,7 @@ public sealed class PlayerOwnedHouseServiceTests
         Assert.IsFalse(region.FindGameObjects(27, 32, 0).Any(obj => obj.ShapeType == ShapeType.Wall));
 
         var staleOffer = offers.Single(offer => offer.RoomKey == "Kitchen" && offer.Rotation == 3);
-        fixture.Houses.ConfirmRoom(owner, door, BuildRoom, staleOffer);
+        fixture.Houses.QueueRoomAction(owner, door, BuildRoom, staleOffer);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(1, fixture.Saves);
 
@@ -903,7 +924,7 @@ public sealed class PlayerOwnedHouseServiceTests
         fixture.MoveNear(owner, currentExit);
         var leaf = fixture.Houses.FindRoomOptions(owner, currentExit, RemoveRoom).Single();
         Assert.AreEqual("Parlour", leaf.RoomKey);
-        fixture.Houses.ConfirmRoom(owner, currentExit, RemoveRoom, leaf);
+        fixture.Houses.QueueRoomAction(owner, currentExit, RemoveRoom, leaf);
         await fixture.TickUntil(() => fixture.Saves.Count == 3);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -912,7 +933,7 @@ public sealed class PlayerOwnedHouseServiceTests
         fixture.MoveNear(owner, exit);
         var kitchen = fixture.Houses.FindRoomOptions(owner, exit, RemoveRoom).Single();
         Assert.AreEqual("Kitchen", kitchen.RoomKey);
-        fixture.Houses.ConfirmRoom(owner, exit, RemoveRoom, kitchen);
+        fixture.Houses.QueueRoomAction(owner, exit, RemoveRoom, kitchen);
         await fixture.TickUntil(() => fixture.Saves.Count == 4);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -932,7 +953,7 @@ public sealed class PlayerOwnedHouseServiceTests
         using var second = CreatePlayer();
         var owner = fixture.AddPlayer(first, 1, 1000, PlayerOwnedHousePlan.Starter);
         var other = fixture.AddPlayer(second, 2, 0, PlayerOwnedHousePlan.Starter);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         var oldId = owner.Location.Dimension;
         var oldRegion = fixture.Maps.FindMapRegion(owner.Location.RegionId, oldId)!;
@@ -943,14 +964,14 @@ public sealed class PlayerOwnedHouseServiceTests
 
         var exit = fixture.Find(owner, 27, 27, 13405);
         fixture.MoveNear(owner, exit);
-        fixture.Houses.Confirm(owner, exit, Leave);
+        fixture.Houses.QueueAction(owner, exit, Leave);
         await fixture.TickUntil(() => owner.Location.Dimension == 0);
         var dimension = fixture.Maps.FindAllDimensions().Single(value => value.Id == oldId);
         Assert.IsTrue(fixture.Maps.TryRemoveMapRegion(oldRegion.Id, oldId, oldRegion));
         oldRegion.Destroy();
         Assert.IsTrue(fixture.Maps.TryRemoveEmptyDimension(dimension));
 
-        fixture.Houses.Confirm(other, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(other, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => other.Location.Dimension == oldId);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -958,9 +979,9 @@ public sealed class PlayerOwnedHouseServiceTests
         var replacement = fixture.Maps.FindMapRegion(other.Location.RegionId, oldId)!;
         Assert.IsFalse(replacement.FindRegionPartByLocalPart(4, 3, 0)?.HasDrawSource ?? false);
         fixture.MoveNear(other, door);
-        Assert.IsNull(fixture.Houses.FindAction(other, door, GameObjectClickType.Option5Click));
+        Assert.IsFalse(fixture.Houses.CanPerformAction(other, door, BuildRoom));
 
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         Assert.AreEqual(15412, fixture.Find(owner, 36, 27, 15412).Id);
     }
@@ -977,14 +998,14 @@ public sealed class PlayerOwnedHouseServiceTests
         var characters = new Dictionary<int, ICharacter> { [owner.Index] = owner };
         for (var visit = 0; visit < 260; visit++)
         {
-            fixture.Houses.Confirm(owner, fixture.Portal, Enter);
+            fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
             await fixture.TickUntil(() => owner.Location.Dimension != 0);
             var oldId = owner.Location.Dimension;
             var exit = fixture.Find(owner, 27, 27, 13405);
             var region = fixture.Maps.FindMapRegion(exit.Location.RegionId, oldId)!;
 
             fixture.MoveNear(owner, exit);
-            fixture.Houses.Confirm(owner, exit, Leave);
+            fixture.Houses.QueueAction(owner, exit, Leave);
             await fixture.TickUntil(() => owner.Location.Dimension == 0);
 
             if (visit == 0)
@@ -1011,7 +1032,7 @@ public sealed class PlayerOwnedHouseServiceTests
         using var fixture = new Fixture(missingHotspot: 15412);
         using var player = CreatePlayer();
         var owner = fixture.AddPlayer(player, 1, 1000, PlayerOwnedHousePlan.Starter);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         var door = fixture.Find(owner, 31, 27, 15313);
         fixture.MoveNear(owner, door);
@@ -1036,13 +1057,13 @@ public sealed class PlayerOwnedHouseServiceTests
         fixture.Give(owner, 2347, 1);
         fixture.Give(owner, 8794, 1);
         fixture.Give(owner, 1539, 2);
-        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         var hotspot = fixture.Find(owner, 36, 27, 15412);
         fixture.MoveNear(owner, hotspot);
         fixture.FailNextSpawnOf = 13581;
 
-        fixture.Houses.Confirm(owner, hotspot, BuildFurniture, 8309);
+        fixture.Houses.QueueFurnitureAction(owner, hotspot, BuildFurniture, 8309);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -1052,7 +1073,7 @@ public sealed class PlayerOwnedHouseServiceTests
         Assert.IsFalse(fixture.Houses.IsInHouse(owner));
         await fixture.Cleanup.ProcessRegionsIfDueAsync(new Dictionary<int, ICharacter> { [owner.Index] = owner });
         Assert.IsNull(fixture.Maps.FindMapRegion(hotspot.Location.RegionId, hotspot.Location.Dimension));
-        fixture.Houses.Confirm(owner, fixture.Portal, Enter);
+        fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         Assert.AreEqual(13581, fixture.Find(owner, 36, 27, 13581).Id);
         Assert.HasCount(1, fixture.Saves);
@@ -1084,6 +1105,7 @@ public sealed class PlayerOwnedHouseServiceTests
         public readonly IdleClock Clock = new();
         public readonly CharacterLogoutState Logouts = new();
         public readonly IMapRegionTemplateLoader Loader = Substitute.For<IMapRegionTemplateLoader>();
+        public readonly ICharacterDehydrationService Dehydration = Substitute.For<ICharacterDehydrationService>();
         public bool FailNextSave { get; set; }
         public MapRegionService Maps { get; }
         public PlayerOwnedHouseService Houses { get; }
@@ -1168,8 +1190,7 @@ public sealed class PlayerOwnedHouseServiceTests
                 new ConstructionFurnitureDefinition("WorkbenchWithLathe", 13708, 8379, 77, [new(8778, 2), new(2353, 1)], [], 0,
                     2347, 8794, 140, "Workbench", "WorkbenchWithVice", FlatpackLevelLimit: 99)
             ]);
-            var dehydrate = Substitute.For<ICharacterDehydrationService>();
-            dehydrate.Dehydrate(Arg.Any<ICharacter>()).Returns(new CharacterModel());
+            Dehydration.Dehydrate(Arg.Any<ICharacter>()).Returns(new CharacterModel());
             var persistence = Substitute.For<ICharacterPersistenceService>();
             persistence.PersistAsync(Arg.Any<uint>(), Arg.Any<CharacterModel>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
                 .Returns(call =>
@@ -1211,7 +1232,7 @@ public sealed class PlayerOwnedHouseServiceTests
                 .AddSingleton<IRsTaskService>(Scheduler)
                 .AddSingleton(Loader)
                 .AddSingleton(objectService)
-                .AddSingleton(dehydrate)
+                .AddSingleton(Dehydration)
                 .AddSingleton(persistence);
             services.Add(ConstructionRegistration.Value);
             _services = services.BuildServiceProvider();
@@ -1288,7 +1309,7 @@ public sealed class PlayerOwnedHouseServiceTests
         {
             var option = Houses.FindRoomOptions(character, target, PlayerOwnedHouseAction.BuildRoom)
                 .Single(option => option.RoomKey == key && option.Rotation == rotation);
-            Houses.ConfirmRoom(character, target, PlayerOwnedHouseAction.BuildRoom, option);
+            Houses.QueueRoomAction(character, target, PlayerOwnedHouseAction.BuildRoom, option);
         }
 
         public void Acknowledge()

@@ -23,18 +23,18 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
             roomCount < 19 + RoomLevels.Count(required => required <= level);
     }
 
-    public bool TryBuyHouse(ICharacter character, Action applyLayout) => TrySpendCoins(character, 1, HousePrice, applyLayout);
+    public bool TryBuyHouse(ICharacter character) => TrySpendCoins(character, 1, HousePrice);
 
-    public bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room, Action applyLayout) =>
-        TrySpendCoins(character, room.RequiredLevel, room.CoinCost, applyLayout);
+    public bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room) =>
+        TrySpendCoins(character, room.RequiredLevel, room.CoinCost);
 
-    public bool TryBuildFurniture(ICharacter character, ConstructionFurnitureDefinition recipe, Action applyLayout) =>
-        TryCraft(character, recipe, applyLayout);
+    public bool TryBuildFurniture(ICharacter character, ConstructionFurnitureDefinition recipe) =>
+        TryCraft(character, recipe, outputItemId: null);
 
     public bool TryMakeFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe) =>
-        recipe.FlatpackItemId != 0 && TryCraft(character, recipe, null);
+        recipe.FlatpackItemId != 0 && TryCraft(character, recipe, recipe.FlatpackItemId);
 
-    public bool TryInstallFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe, Action applyLayout)
+    public bool TryInstallFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe)
     {
         if (recipe.FlatpackItemId == 0)
             return false;
@@ -44,11 +44,10 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
             return false;
 
         Commit(transaction, character);
-        applyLayout();
         return true;
     }
 
-    private bool TryCraft(ICharacter character, ConstructionFurnitureDefinition recipe, Action? applyLayout)
+    private bool TryCraft(ICharacter character, ConstructionFurnitureDefinition recipe, int? outputItemId)
     {
         if (!HasLevel(character, recipe.RequiredLevel) ||
             (recipe.RequiredCookingLevel > 0 && character.Statistics.GetSkillLevel(StatisticsConstants.Cooking) < recipe.RequiredCookingLevel))
@@ -76,16 +75,15 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
         if (nailsRemaining != 0)
             return false;
 
-        if (applyLayout is null && !character.Inventory.AddItem(items.Create().WithId(recipe.FlatpackItemId).WithCount(1).Build()))
+        if (outputItemId is { } itemId && !character.Inventory.AddItem(items.Create().WithId(itemId).WithCount(1).Build()))
             return false;
 
         Commit(transaction, character);
-        applyLayout?.Invoke();
         character.Statistics.AddExperience(StatisticsConstants.Construction, recipe.BaseExperience);
         return true;
     }
 
-    private bool TrySpendCoins(ICharacter character, int requiredLevel, int cost, Action applyLayout)
+    private bool TrySpendCoins(ICharacter character, int requiredLevel, int cost)
     {
         if (!HasLevel(character, requiredLevel))
             return false;
@@ -95,7 +93,6 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
             return false;
 
         Commit(transaction, character);
-        applyLayout();
         return true;
     }
 

@@ -26,9 +26,11 @@ public interface IPlayerOwnedHouseService
 {
     bool IsInHouse(ICharacter character);
     ConstructionFurnitureDefinition? FindInstalledFurniture(ICharacter character, IGameObject target);
-    PlayerOwnedHouseAction? FindAction(ICharacter character, IGameObject target, GameObjectClickType click);
+    bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action);
     IReadOnlyList<HouseRoomOption> FindRoomOptions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action);
     IReadOnlyList<int> FindFurnitureProducts(ICharacter character, IGameObject target, PlayerOwnedHouseAction action);
-    void ConfirmRoom(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, HouseRoomOption option);
-    void Confirm(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, int? previewItemId = null);
+    void QueueRoomAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, HouseRoomOption option);
+    void QueueAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action);
+    void QueueFurnitureAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, int previewItemId);
+    void QueueInstallFlatpack(ICharacter character, IGameObject target, int flatpackItemId);
 }

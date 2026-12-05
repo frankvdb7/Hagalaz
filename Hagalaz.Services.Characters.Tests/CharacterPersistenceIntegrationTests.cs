@@ -90,8 +90,8 @@ public sealed class CharacterPersistenceIntegrationTests
         {
             Rooms = baseline.Rooms.AddRange(new[]
             {
-                baseline.Rooms[1] with { Tile = new HouseRoomTile(3, 4, 0), Rotation = 1 },
-                new HouseRoomPlacement(new HouseRoomTile(4, 4, 0), "PortalChamber", 2,
+                baseline.Rooms[1] with { Position = new HouseRoomPosition(3, 4, 0), Rotation = 1 },
+                new HouseRoomPlacement(new HouseRoomPosition(4, 4, 0), "PortalChamber", 2,
                     [new HouseFurnishing("PortalEast", "TeakPortal", new HousePortalConfiguration("Varrock"))])
             })
         };

@@ -31,7 +31,7 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
 
     public override void OnCharacterClickPerform(ICharacter clicker, GameObjectClickType clickType)
     {
-        var action = houses.FindAction(clicker, Owner, clickType);
+        var action = FindAction(clicker, clickType);
         switch (action)
         {
             case BuyHouse:
@@ -55,9 +55,9 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
                 var target = Owner;
                 var roomOptions = houses.FindRoomOptions(clicker, target, RemoveRoom);
                 if (roomOptions.Count == 0)
-                    houses.Confirm(clicker, target, Leave);
+                    houses.QueueAction(clicker, target, Leave);
                 else
-                    OfferChoices(clicker, target, [("Leave your house", () => houses.Confirm(clicker, target, Leave)),
+                    OfferChoices(clicker, target, [("Leave your house", () => houses.QueueAction(clicker, target, Leave)),
                         ("Remove a room", () => OfferRooms(clicker, target, RemoveRoom, roomOptions))]);
                 break;
             default:
@@ -84,6 +84,19 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
         }
     }
 
+    private PlayerOwnedHouseAction? FindAction(ICharacter character, GameObjectClickType click) => click switch
+    {
+        GameObjectClickType.Option1Click when houses.CanPerformAction(character, Owner, BuyHouse) => BuyHouse,
+        GameObjectClickType.Option1Click when houses.CanPerformAction(character, Owner, Enter) => Enter,
+        GameObjectClickType.Option1Click when houses.CanPerformAction(character, Owner, Leave) => Leave,
+        GameObjectClickType.Option1Click when houses.CanPerformAction(character, Owner, MakeFlatpack) => MakeFlatpack,
+        GameObjectClickType.Option4Click when houses.CanPerformAction(character, Owner, UpgradeFurniture) => UpgradeFurniture,
+        GameObjectClickType.Option5Click when houses.CanPerformAction(character, Owner, BuildRoom) => BuildRoom,
+        GameObjectClickType.Option5Click when houses.CanPerformAction(character, Owner, RemoveFurniture) => RemoveFurniture,
+        GameObjectClickType.Option5Click when houses.CanPerformAction(character, Owner, BuildFurniture) => BuildFurniture,
+        _ => null
+    };
+
     public override bool UseItemOnGameObject(IItem used, ICharacter character)
     {
         var installed = houses.FindInstalledFurniture(character, Owner);
@@ -105,7 +118,7 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
         if (recipe is null || !houses.FindFurnitureProducts(character, Owner, BuildFurniture).Contains(recipe.PreviewItemId))
             return base.UseItemOnGameObject(used, character);
 
-        houses.Confirm(character, Owner, InstallFlatpack, used.Id);
+        houses.QueueInstallFlatpack(character, Owner, used.Id);
         return true;
     }
 
@@ -193,7 +206,7 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
 
         const int pageSize = 3;
         var choices = rooms.Skip(offset).Take(pageSize)
-            .Select(room => (Label(room, action), (Action)(() => houses.ConfirmRoom(clicker, target, action, room)))).ToList();
+            .Select(room => (Label(room, action), (Action)(() => houses.QueueRoomAction(clicker, target, action, room)))).ToList();
         if (rooms.Count > pageSize)
         {
             var next = offset + pageSize < rooms.Count ? offset + pageSize : 0;
@@ -282,7 +295,7 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
             if (!accepted && count == 1 && visible.Contains(productId))
             {
                 accepted = true;
-                houses.Confirm(clicker, target, action, productId);
+                houses.QueueFurnitureAction(clicker, target, action, productId);
             }
             return true;
         };
@@ -294,7 +307,7 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
     private void Offer(ICharacter clicker, params (string Text, PlayerOwnedHouseAction Action)[] options)
     {
         var target = Owner;
-        OfferChoices(clicker, target, options.Select(option => (option.Text, (Action)(() => houses.Confirm(clicker, target, option.Action)))));
+        OfferChoices(clicker, target, options.Select(option => (option.Text, (Action)(() => houses.QueueAction(clicker, target, option.Action)))));
     }
 
     private static void OfferChoices(ICharacter clicker, IGameObject target, IEnumerable<(string Text, Action Run)> options)

@@ -10,26 +10,26 @@ internal static class HouseRoomGeometry
 {
     internal static bool IsDoor(int id, ShapeType shape) => id is 15313 or 15314 && shape == ShapeType.Wall;
 
-    internal static HouseRoomTile Adjacent(HouseRoomTile tile, int side) => side switch
+    internal static HouseRoomPosition Adjacent(HouseRoomPosition position, int side) => side switch
     {
-        0 => tile with { X = tile.X - 1 },
-        1 => tile with { Y = tile.Y + 1 },
-        2 => tile with { X = tile.X + 1 },
-        3 => tile with { Y = tile.Y - 1 },
+        0 => position with { X = position.X - 1 },
+        1 => position with { Y = position.Y + 1 },
+        2 => position with { X = position.X + 1 },
+        3 => position with { Y = position.Y - 1 },
         _ => throw new ArgumentOutOfRangeException(nameof(side))
     };
 
-    internal static (int X, int Y) DoorPosition(HouseRoomTile tile, int side, int half) => side switch
+    internal static (int X, int Y) DoorPosition(HouseRoomPosition position, int side, int half) => side switch
     {
-        0 => (tile.X * 8, tile.Y * 8 + 3 + half),
-        1 => (tile.X * 8 + 3 + half, tile.Y * 8 + 7),
-        2 => (tile.X * 8 + 7, tile.Y * 8 + 3 + half),
-        3 => (tile.X * 8 + 3 + half, tile.Y * 8),
+        0 => (position.X * 8, position.Y * 8 + 3 + half),
+        1 => (position.X * 8 + 3 + half, position.Y * 8 + 7),
+        2 => (position.X * 8 + 7, position.Y * 8 + 3 + half),
+        3 => (position.X * 8 + 3 + half, position.Y * 8),
         _ => throw new ArgumentOutOfRangeException(nameof(side))
     };
 
     internal static MapRegionPartMapping Mapping(HouseRoomPlacement room, ConstructionRoomDefinition recipe) =>
-        new(room.Tile.X, room.Tile.Y, 0, recipe.SourceX, recipe.SourceY, 0, room.Rotation);
+        new(room.Position.X, room.Position.Y, 0, recipe.SourceX, recipe.SourceY, 0, room.Rotation);
 
     internal static bool HasDoor(ConstructionRoomDefinition recipe, int rotation, int side,
         IReadOnlyDictionary<int, MapRegionTemplate> templates)
@@ -39,11 +39,11 @@ internal static class HouseRoomGeometry
             return false;
 
         var sourceSide = (side - rotation) & 3;
-        var sourceTile = new HouseRoomTile(recipe.SourceX & 7, recipe.SourceY & 7, 0);
-        var objects = template.GetSourceObjects(0, sourceTile.X, sourceTile.Y);
+        var sourcePosition = new HouseRoomPosition(recipe.SourceX & 7, recipe.SourceY & 7, 0);
+        var objects = template.GetSourceObjects(0, sourcePosition.X, sourcePosition.Y);
         for (var half = 0; half < 2; half++)
         {
-            var (x, y) = DoorPosition(sourceTile, sourceSide, half);
+            var (x, y) = DoorPosition(sourcePosition, sourceSide, half);
             if (!objects.Any(obj => obj.LocalX == x && obj.LocalY == y && obj.Rotation == sourceSide && IsDoor(obj.Id, obj.Shape)))
                 return false;
         }
@@ -57,21 +57,21 @@ internal static class HouseRoomGeometry
         if (plan.Entrance is not { } entrance)
             return false;
 
-        var byTile = plan.Rooms.ToDictionary(room => room.Tile);
-        if (!byTile.ContainsKey(entrance))
+        var byPosition = plan.Rooms.ToDictionary(room => room.Position);
+        if (!byPosition.ContainsKey(entrance))
             return false;
 
         var byKey = recipes.ToDictionary(recipe => recipe.Key, StringComparer.Ordinal);
-        var reachable = new HashSet<HouseRoomTile> { entrance };
-        var pending = new Queue<HouseRoomTile>();
+        var reachable = new HashSet<HouseRoomPosition> { entrance };
+        var pending = new Queue<HouseRoomPosition>();
         pending.Enqueue(entrance);
-        while (pending.TryDequeue(out var tile))
+        while (pending.TryDequeue(out var position))
         {
-            var room = byTile[tile];
+            var room = byPosition[position];
             for (var side = 0; side < 4; side++)
             {
-                var next = Adjacent(tile, side);
-                if (!reachable.Contains(next) && byTile.TryGetValue(next, out var neighbor) &&
+                var next = Adjacent(position, side);
+                if (!reachable.Contains(next) && byPosition.TryGetValue(next, out var neighbor) &&
                     HasDoor(byKey[room.RoomKey], room.Rotation, side, templates) &&
                     HasDoor(byKey[neighbor.RoomKey], neighbor.Rotation, (side + 2) & 3, templates))
                 {
@@ -81,6 +81,6 @@ internal static class HouseRoomGeometry
             }
         }
 
-        return reachable.Count == byTile.Count;
+        return reachable.Count == byPosition.Count;
     }
 }
