@@ -179,24 +179,17 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
 
     private void OfferSupplies(ICharacter clicker, IGameObject target, ConstructionFurnitureDefinition furnishing, int offset = 0)
     {
-        const int pageSize = 3;
-        var supplies = kitchen.GetItems(furnishing);
         if (houses.FindInstalledFurniture(clicker, target)?.Key != furnishing.Key)
             return;
 
-        var options = supplies.Skip(offset).Take(pageSize).Select(itemId =>
+        var supplies = kitchen.GetItems(furnishing);
+        var options = supplies.Select(itemId =>
             ($"Take {kitchen.ItemName(itemId)}", (Action)(() =>
             {
                 if (houses.FindInstalledFurniture(clicker, target)?.Key == furnishing.Key)
                     kitchen.Take(clicker, furnishing, itemId);
-            }))).ToList();
-        if (supplies.Count > pageSize)
-        {
-            var next = offset + pageSize < supplies.Count ? offset + pageSize : 0;
-            options.Add((next == 0 ? "First page" : "Next page", () => OfferSupplies(clicker, target, furnishing, next)));
-        }
-
-        OfferChoices(clicker, target, options);
+            })));
+        OfferPage(clicker, target, options, supplies.Count, offset, next => OfferSupplies(clicker, target, furnishing, next));
     }
 
     private void OfferRooms(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action, IReadOnlyList<HouseRoomOption> rooms, int offset = 0)

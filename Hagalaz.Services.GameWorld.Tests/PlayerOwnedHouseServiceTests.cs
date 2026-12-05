@@ -221,9 +221,11 @@ public sealed class PlayerOwnedHouseServiceTests
 
         fixture.Houses.QueueAction(character, chair, RemoveFurniture);
         await fixture.TickUntil(() => fixture.Saves.Count == 3);
+        Assert.AreEqual("CrudeWoodenChair", fixture.Houses.FindInstalledFurniture(character, chair)?.Key);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.AreSame(hotspot, fixture.Find(character, 36, 27, 15412));
+        Assert.IsNull(fixture.Houses.FindInstalledFurniture(character, chair));
         Assert.AreEqual(66d, character.Statistics.GetSkillExperience(StatisticsConstants.Construction));
 
         var exit = fixture.Find(character, 27, 27, 13405);

@@ -46,23 +46,11 @@ public sealed class ConstructionProductMenuTests
     {
         var target = Substitute.For<IGameObject>();
         var owner = Substitute.For<ICharacter>();
-        var widgets = Substitute.For<IWidgetContainer>();
-        owner.Widgets.Returns(widgets);
-        var provider = Substitute.For<IServiceProvider>();
-        owner.ServiceProvider.Returns(provider);
-        var context = Substitute.For<ICharacterContext>();
-        context.Character.Returns(owner);
-        var accessor = Substitute.For<ICharacterContextAccessor>();
-        accessor.Context.Returns(context);
-        var dialogue = new DefaultDialogueScript(accessor);
-        var widget = Substitute.For<IWidget>();
-        dialogue.Initialize(widget);
-        widgets.OpenDialogue(dialogue, false, target).Returns(true);
+        var (dialogue, accessor, widget) = SetUpDialogue(owner, target);
         var itemService = Substitute.For<IItemService>();
         var products = new InteractiveDialogueScript(accessor, itemService, Substitute.For<IWidgetOptionBuilder>());
-        provider.GetService(typeof(DefaultDialogueScript)).Returns(dialogue);
-        provider.GetService(typeof(InteractiveDialogueScript)).Returns(products);
-        widgets.GetOpenWidget((int)DialogueInterfaces.InteractiveChatBox).Returns(widget);
+        owner.ServiceProvider.GetService(typeof(InteractiveDialogueScript)).Returns(products);
+        owner.Widgets.GetOpenWidget((int)DialogueInterfaces.InteractiveChatBox).Returns(widget);
         var catalog = Substitute.For<IConstructionCatalog>();
         catalog.Furniture.Returns([
             .. Recipes("Chair", 8309, 7), .. Recipes("KitchenTable", 8246, 3), .. Recipes("KitchenBarrel", 8239, 6),
@@ -81,7 +69,7 @@ public sealed class ConstructionProductMenuTests
         houses.DidNotReceive().FindFurnitureProducts(owner, target, MakeFlatpack);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
-        widgets.Received(1).OpenDialogue(dialogue, false, target);
+        owner.Widgets.Received(1).OpenDialogue(dialogue, false, target);
         dialogue.PerformDialogueOptionClick("Next page");
         dialogue.PerformDialogueOptionClick("Dining benches");
 
@@ -90,6 +78,66 @@ public sealed class ConstructionProductMenuTests
         products.PerformMakeProductCallback(8114, 1);
         houses.DidNotReceive().QueueFurnitureAction(owner, target, MakeFlatpack, 8121);
         houses.Received(1).QueueFurnitureAction(owner, target, MakeFlatpack, 8114);
+    }
+
+    [TestMethod]
+    public void SuppliesWrapToFirstPageAndRecheckInstalledFurnitureBeforePagingOrTaking()
+    {
+        var target = Substitute.For<IGameObject>();
+        var owner = Substitute.For<ICharacter>();
+        var (dialogue, _, _) = SetUpDialogue(owner, target);
+        var itemService = Substitute.For<IItemService>();
+        itemService.FindItemDefinitionById(7738).Name.Returns("Tea leaves");
+        itemService.FindItemDefinitionById(1927).Name.Returns("Bucket of milk");
+        itemService.FindItemDefinitionById(1944).Name.Returns("Egg");
+        itemService.FindItemDefinitionById(1933).Name.Returns("Pot of flour");
+        var catalog = Substitute.For<IConstructionCatalog>();
+        var houses = Substitute.For<IPlayerOwnedHouseService>();
+        var larder = new ConstructionFurnitureDefinition("OakLarder", 13566, 8234, 33, [], [], 0, 2347, 8794, 480, "KitchenLarder");
+        houses.FindInstalledFurniture(owner, target).Returns(larder);
+        var builder = Substitute.For<IItemBuilder>();
+        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(), new WaterContainerFiller(builder),
+            new KitchenSupplies(builder, itemService), new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
+        script.Initialize(target);
+
+        script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
+        dialogue.PerformDialogueOptionClick("Next page");
+        dialogue.PerformDialogueOptionClick("First page");
+        dialogue.PerformDialogueOptionClick("Next page");
+        owner.Widgets.Received(4).OpenDialogue(dialogue, false, target);
+
+        dialogue.PerformDialogueOptionClick("Take Pot of flour");
+        builder.Received(1).Create();
+
+        script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
+        dialogue.PerformDialogueOptionClick("Next page");
+        houses.FindInstalledFurniture(owner, target).Returns(_ => null);
+        dialogue.PerformDialogueOptionClick("Take Pot of flour");
+        builder.Received(1).Create();
+
+        houses.FindInstalledFurniture(owner, target).Returns(larder);
+        script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
+        houses.FindInstalledFurniture(owner, target).Returns(_ => null);
+        dialogue.PerformDialogueOptionClick("Next page");
+        owner.Widgets.Received(7).OpenDialogue(dialogue, false, target);
+    }
+
+    private static (DefaultDialogueScript Dialogue, ICharacterContextAccessor Accessor, IWidget Widget) SetUpDialogue(ICharacter owner, IGameObject target)
+    {
+        var widgets = Substitute.For<IWidgetContainer>();
+        owner.Widgets.Returns(widgets);
+        var provider = Substitute.For<IServiceProvider>();
+        owner.ServiceProvider.Returns(provider);
+        var context = Substitute.For<ICharacterContext>();
+        context.Character.Returns(owner);
+        var accessor = Substitute.For<ICharacterContextAccessor>();
+        accessor.Context.Returns(context);
+        var dialogue = new DefaultDialogueScript(accessor);
+        var widget = Substitute.For<IWidget>();
+        dialogue.Initialize(widget);
+        widgets.OpenDialogue(dialogue, false, target).Returns(true);
+        provider.GetService(typeof(DefaultDialogueScript)).Returns(dialogue);
+        return (dialogue, accessor, widget);
     }
 
     private static IEnumerable<ConstructionFurnitureDefinition> Recipes(string group, int first, int count) =>
