@@ -108,6 +108,7 @@ public sealed class OracleProviderIntegrationTests
         Assert.Contains("20261203222533_AddPlayerOwnedHousing", applied);
         Assert.IsTrue(await TableExistsAsync(context, "characters_houses"));
         Assert.IsTrue(await TableExistsAsync(context, "skills_construction_rooms"));
+        Assert.IsTrue(await TableExistsAsync(context, "skills_construction_hotspots"));
         Assert.IsTrue(await TableExistsAsync(context, "skills_construction_furniture"));
         Assert.IsTrue(await TableExistsAsync(context, "skills_construction_furniture_ingredients"));
         Assert.IsTrue(await TableExistsAsync(context, "aspnetroles"));

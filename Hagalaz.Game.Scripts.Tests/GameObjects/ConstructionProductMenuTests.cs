@@ -20,6 +20,28 @@ namespace Hagalaz.Game.Scripts.Tests.GameObjects;
 public sealed class ConstructionProductMenuTests
 {
     [TestMethod]
+    public async Task HouseScriptFactoryBindsCatalogMarkersAndPlacedPieces()
+    {
+        var catalog = Substitute.For<IConstructionCatalog>();
+        catalog.Hotspots.Returns([
+            new ConstructionHotspotDefinition("Parlour", "Rug", "Rug", 20001, 20002, 20003),
+            new ConstructionHotspotDefinition("Bedroom", "Rug", "Rug", 20001, 20002, 20003)
+        ]);
+        catalog.Furniture.Returns([
+            new ConstructionFurnitureDefinition("BrownRug", 13590, 8316, 2, [new(8790, 2)], [], 0, 2347, 8794,
+                30, "Rug", CompanionObjectId: 13589)
+        ]);
+
+        var registrations = new List<(int ObjectId, Type ScriptType)>();
+        await foreach (var script in new HouseFurnitureScriptFactory(catalog).GetScripts())
+            registrations.Add(script);
+
+        CollectionAssert.AreEquivalent(new[] { 20001, 20002, 20003, 13588, 13589, 13590 },
+            registrations.Select(script => script.ObjectId).ToArray());
+        Assert.IsTrue(registrations.All(script => script.ScriptType == typeof(HouseObject)));
+    }
+
+    [TestMethod]
     public void WorkbenchPaginatesCategoriesAndOpensTheSelectedProducts()
     {
         var target = Substitute.For<IGameObject>();

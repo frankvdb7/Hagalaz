@@ -119,6 +119,34 @@ public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGa
         new("PoshBellPull", 13309, 8101, 60, [(8780, 1), (8790, 2), (8784, 1)], 0, 420m, "BellPull"),
     ];
 
+    private sealed record HotspotSeed(string Room, string Key, string Group, int Primary, int? Companion = null, int? Corner = null);
+
+    private static readonly HotspotSeed[] Hotspots =
+    [
+        new("Parlour", "ChairWest", "Chair", 15410),
+        new("Parlour", "ChairNorthEast", "Chair", 15411),
+        new("Parlour", "ChairEast", "Chair", 15412),
+        new("Parlour", "Fireplace", "Fireplace", 15418),
+        new("Parlour", "Rug", "Rug", 15413, 15414, 15415),
+        new("Parlour", "Bookcase", "Bookcase", 15416),
+        new("Parlour", "Curtains", "Curtain", 15419),
+        new("Workshop", "Workbench", "Workbench", 15439, 15440),
+        new("Kitchen", "Stove", "KitchenStove", 15398),
+        new("Kitchen", "Basket", "KitchenBasket", 15402),
+        new("Kitchen", "Larder", "KitchenLarder", 15403),
+        new("Kitchen", "Table", "KitchenTable", 15405),
+        new("Kitchen", "Shelf", "KitchenShelf", 15399, 15400),
+        new("Kitchen", "Barrel", "KitchenBarrel", 15401),
+        new("Kitchen", "Sink", "KitchenSink", 15404),
+        new("DiningRoom", "Table", "DiningTable", 15298),
+        new("DiningRoom", "BenchNorth", "DiningBench", 15299),
+        new("DiningRoom", "BenchSouth", "DiningBench", 15300),
+        new("DiningRoom", "Fireplace", "Fireplace", 15301),
+        new("DiningRoom", "Curtains", "Curtain", 15302),
+        new("DiningRoom", "BellPull", "BellPull", 15304),
+        new("Bedroom", "Fireplace", "Fireplace", 15267),
+    ];
+
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
         var existingRooms = await context.SkillsConstructionRooms.Select(room => room.RoomKey).ToListAsync(cancellationToken);
@@ -133,6 +161,25 @@ public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGa
                 RoomKey = key,
                 RequiredLevel = level,
                 CoinCost = coins
+            });
+        }
+
+        var existingHotspots = await context.SkillsConstructionHotspots
+            .Select(hotspot => new { hotspot.RoomKey, hotspot.HotspotKey }).ToListAsync(cancellationToken);
+        var hotspotKeys = existingHotspots.ToLookup(hotspot => hotspot.RoomKey, hotspot => hotspot.HotspotKey, StringComparer.OrdinalIgnoreCase);
+        foreach (var hotspot in Hotspots)
+        {
+            if (hotspotKeys[hotspot.Room].Contains(hotspot.Key, StringComparer.OrdinalIgnoreCase))
+                continue;
+
+            context.SkillsConstructionHotspots.Add(new SkillsConstructionHotspotDefinition
+            {
+                RoomKey = hotspot.Room,
+                HotspotKey = hotspot.Key,
+                FurnitureGroup = hotspot.Group,
+                PrimaryMarkerId = hotspot.Primary,
+                CompanionMarkerId = hotspot.Companion,
+                CornerMarkerId = hotspot.Corner
             });
         }
 

@@ -5,6 +5,7 @@
 - [x] 1.1 Extract room and floor variants, relevant build menu definitions, and hotspot occurrences from the pinned 742 fixture. Record the cache hash, asset checks, and any missing evidence in a reproducible coverage ledger. Reconcile the 21 named room candidates with the reported total of 23.
 - [ ] 1.2 Verify recipe costs, ingredients, alternatives, tools, XP, upgrade and unlock rules, and workshop products. Verify at least one entry from each recipe category against direct client/cache evidence and document the source or Hagalaz tuning decision for all gameplay values.
 - [ ] 1.3 Add catalog tables and a Construction seeder using `IGameWorldSeeder`. Seed the verified catalog, including equivalents for the existing Parlour and chair. Test fresh and repeat seeding, reference integrity, and agreement between catalog queries and the coverage ledger.
+    - `skills_construction_hotspots` stores room hotspot keys, their recipe groups, and the marker IDs used to validate and project furnishings. Repeat seeding preserves existing mappings.
 
 ## 2. Persist an expanded layout
 

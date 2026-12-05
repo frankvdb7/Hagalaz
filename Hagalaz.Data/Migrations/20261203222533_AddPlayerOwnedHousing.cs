@@ -73,6 +73,30 @@ namespace Hagalaz.Data.Migrations
                 .Annotation("Relational:Collation", "utf8mb4_0900_ai_ci");
 
             migrationBuilder.CreateTable(
+                name: "skills_construction_hotspots",
+                columns: table => new
+                {
+                    room_key = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false),
+                    hotspot_key = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false),
+                    furniture_group = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false),
+                    primary_marker_id = table.Column<int>(type: "int", nullable: false),
+                    companion_marker_id = table.Column<int>(type: "int", nullable: true),
+                    corner_marker_id = table.Column<int>(type: "int", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PRIMARY", x => new { x.room_key, x.hotspot_key });
+                    table.ForeignKey(
+                        name: "fk_construction_hotspot_room",
+                        column: x => x.room_key,
+                        principalTable: "skills_construction_rooms",
+                        principalColumn: "room_key",
+                        onDelete: ReferentialAction.Cascade);
+                })
+                .Annotation("MySQL:Charset", "utf8mb4")
+                .Annotation("Relational:Collation", "utf8mb4_0900_ai_ci");
+
+            migrationBuilder.CreateTable(
                 name: "skills_construction_furniture_ingredients",
                 columns: table => new
                 {
@@ -103,6 +127,9 @@ namespace Hagalaz.Data.Migrations
 
             migrationBuilder.DropTable(
                 name: "skills_construction_furniture_ingredients");
+
+            migrationBuilder.DropTable(
+                name: "skills_construction_hotspots");
 
             migrationBuilder.DropTable(
                 name: "skills_construction_rooms");

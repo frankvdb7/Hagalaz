@@ -3654,6 +3654,42 @@ namespace Hagalaz.Data.Migrations
                     b.ToTable("skills_construction_furniture_ingredients", (string)null);
                 });
 
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionHotspotDefinition", b =>
+                {
+                    b.Property<string>("RoomKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("room_key");
+
+                    b.Property<string>("HotspotKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("hotspot_key");
+
+                    b.Property<int?>("CompanionMarkerId")
+                        .HasColumnType("int")
+                        .HasColumnName("companion_marker_id");
+
+                    b.Property<int?>("CornerMarkerId")
+                        .HasColumnType("int")
+                        .HasColumnName("corner_marker_id");
+
+                    b.Property<string>("FurnitureGroup")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("furniture_group");
+
+                    b.Property<int>("PrimaryMarkerId")
+                        .HasColumnType("int")
+                        .HasColumnName("primary_marker_id");
+
+                    b.HasKey("RoomKey", "HotspotKey")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("skills_construction_hotspots", (string)null);
+                });
+
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionRoomDefinition", b =>
                 {
                     b.Property<string>("RoomKey")
@@ -6836,6 +6872,16 @@ namespace Hagalaz.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_construction_furniture_ingredient");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionHotspotDefinition", b =>
+                {
+                    b.HasOne("Hagalaz.Data.Entities.SkillsConstructionRoomDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("RoomKey")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_construction_hotspot_room");
                 });
 
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition", b =>

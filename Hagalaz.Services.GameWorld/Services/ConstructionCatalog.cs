@@ -30,6 +30,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         }.ToImmutableDictionary(room => room.Key, room => (room.Name, room.X, room.Y), StringComparer.Ordinal);
 
     public ImmutableArray<ConstructionRoomDefinition> Rooms { get; private set; } = [];
+    public ImmutableArray<ConstructionHotspotDefinition> Hotspots { get; private set; } = [];
     public ImmutableArray<ConstructionFurnitureDefinition> Furniture { get; private set; } = [];
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
@@ -37,6 +38,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         await using var scope = scopeFactory.CreateAsyncScope();
         var repository = scope.ServiceProvider.GetRequiredService<ConstructionDefinitionRepository>();
         var roomRows = await repository.FindRoomsAsync(cancellationToken);
+        var hotspotRows = await repository.FindHotspotsAsync(cancellationToken);
         var furnitureRows = await repository.FindFurnitureAsync(cancellationToken);
 
         var rooms = roomRows.Where(row => GroundTemplates.ContainsKey(row.RoomKey)).Select(row =>
@@ -53,7 +55,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         var previewIds = furniture.Select(recipe => recipe.PreviewItemId).ToHashSet();
         var flatpackIds = furniture.Where(recipe => recipe.FlatpackItemId != 0).Select(recipe => recipe.FlatpackItemId).ToArray();
         if (!furniture.Any(recipe => recipe.Key == "CrudeWoodenChair") ||
-            furniture.SelectMany(recipe => new[] { recipe.ObjectId, recipe.CompanionObjectId, recipe.RugCornerObjectId }.Where(id => id > 0))
+            furniture.SelectMany(recipe => recipe.PlacedObjectIds())
                 .GroupBy(id => id).Any(group => group.Count() > 1) ||
             previewIds.Count != furniture.Length || flatpackIds.Distinct().Count() != flatpackIds.Length || flatpackIds.Any(previewIds.Contains))
             throw new InvalidOperationException("The Construction furniture catalog is missing the starter chair or has duplicate product IDs.");
@@ -63,8 +65,36 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
                 previous.RequiredLevel < recipe.RequiredLevel))
                 throw new InvalidOperationException($"The Construction recipe '{recipe.Key}' has an invalid predecessor.");
 
+        var hotspots = hotspotRows.Select(row => new ConstructionHotspotDefinition(row.RoomKey, row.HotspotKey, row.FurnitureGroup,
+            row.PrimaryMarkerId, row.CompanionMarkerId, row.CornerMarkerId)).ToImmutableArray();
+        ValidateHotspots(hotspots, rooms, furniture);
+
         Rooms = rooms;
+        Hotspots = hotspots;
         Furniture = furniture;
+    }
+
+    private static void ValidateHotspots(ImmutableArray<ConstructionHotspotDefinition> hotspots,
+        ImmutableArray<ConstructionRoomDefinition> rooms, ImmutableArray<ConstructionFurnitureDefinition> furniture)
+    {
+        var roomKeys = rooms.Select(room => room.Key).ToHashSet(StringComparer.Ordinal);
+        var recipes = furniture.ToLookup(recipe => recipe.HotspotGroup, StringComparer.Ordinal);
+        foreach (var hotspot in hotspots)
+        {
+            if (!roomKeys.Contains(hotspot.RoomKey) || string.IsNullOrWhiteSpace(hotspot.Key) ||
+                !recipes.Contains(hotspot.FurnitureGroup) || hotspot.MarkerIds().Any(id => id <= 0))
+                throw new InvalidOperationException($"Construction hotspot '{hotspot.RoomKey}/{hotspot.Key}' is invalid.");
+
+            var group = recipes[hotspot.FurnitureGroup];
+            var missingCompanion = hotspot.CompanionMarkerId is null && group.Any(recipe => recipe.CompanionObjectId > 0);
+            var invalidCorner = (hotspot.CornerMarkerId is not null) != group.Any(recipe => recipe.RugCornerObjectId > 0);
+            if (missingCompanion || invalidCorner)
+                throw new InvalidOperationException($"Construction hotspot '{hotspot.RoomKey}/{hotspot.Key}' has invalid companion markers.");
+        }
+
+        if (hotspots.IsEmpty || hotspots.GroupBy(hotspot => hotspot.RoomKey)
+            .Any(room => room.SelectMany(hotspot => hotspot.MarkerIds()).GroupBy(id => id).Any(markers => markers.Count() > 1)))
+            throw new InvalidOperationException("The Construction hotspot catalog is empty or reuses a marker in the same room.");
     }
 
     private static ConstructionFurnitureDefinition CreateFurniture(Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition recipe)

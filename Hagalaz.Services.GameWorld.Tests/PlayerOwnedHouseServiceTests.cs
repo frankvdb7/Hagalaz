@@ -248,6 +248,23 @@ public sealed class PlayerOwnedHouseServiceTests
     }
 
     [TestMethod]
+    public async Task Enter_UsesCatalogMarkerForTheSavedHotspotKey()
+    {
+        using var fixture = new Fixture(swapChairMarkers: true);
+        using var player = CreatePlayer();
+        var plan = ParlourPlan;
+        var furnished = plan.Rooms[1] with { Furnishings = [new("ChairEast", "CrudeWoodenChair")] };
+        var owner = fixture.AddPlayer(player, 1, 0, plan with { Rooms = plan.Rooms.SetItem(1, furnished) });
+        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+
+        var chair = fixture.Find(owner, 34, 28, 13581);
+        fixture.MoveNear(owner, chair);
+        Assert.AreEqual(RemoveFurniture, fixture.Houses.FindAction(owner, chair, GameObjectClickType.Option5Click));
+        Assert.AreEqual(15412, fixture.Find(owner, 36, 27, 15412).Id);
+    }
+
+    [TestMethod]
     public async Task ParlourFurnishingsProjectAndPersistAllTheirPieces()
     {
         using var fixture = new Fixture();
@@ -803,6 +820,44 @@ public sealed class PlayerOwnedHouseServiceTests
     }
 
     [TestMethod]
+    public async Task RemoveRoom_BlocksStaleConstructionUntilAcknowledgedAndStillAllowsLeave()
+    {
+        using var fixture = new Fixture();
+        using var player = CreatePlayer();
+        var plan = PlayerOwnedHousePlan.Starter;
+        var workshop = new HouseRoomPlacement(new(3, 4, 0), "Workshop", 0, [new("Workbench", "SteelFramedWorkbench")]);
+        var owner = fixture.AddPlayer(player, 1, 0, plan with { Rooms = plan.Rooms.Add(workshop) });
+        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+
+        var bench = fixture.Find(owner, 27, 36, 13706);
+        fixture.MoveNear(owner, bench);
+        Assert.AreEqual(UpgradeFurniture, fixture.Houses.FindAction(owner, bench, GameObjectClickType.Option4Click));
+        var exit = fixture.Find(owner, 27, 27, 13405);
+        fixture.MoveNear(owner, exit);
+        var remove = fixture.Houses.FindRoomOptions(owner, exit, RemoveRoom).Single();
+        fixture.Houses.ConfirmRoom(owner, exit, RemoveRoom, remove);
+        await fixture.TickUntil(() => fixture.Saves.Count == 1);
+        Assert.HasCount(1, ((IPlayerOwnedHouseOwner)owner).HousePlan!.Rooms);
+
+        fixture.MoveNear(owner, bench);
+        Assert.AreSame(bench, fixture.Find(owner, 27, 36, 13706));
+        Assert.IsNull(fixture.Houses.FindAction(owner, bench, GameObjectClickType.Option4Click));
+        Assert.IsEmpty(fixture.Houses.FindFurnitureProducts(owner, bench, UpgradeFurniture));
+        fixture.Houses.Confirm(owner, bench, UpgradeFurniture, 8378);
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 1);
+
+        fixture.MoveNear(owner, exit);
+        Assert.AreEqual(Leave, fixture.Houses.FindAction(owner, exit, GameObjectClickType.Option1Click));
+        fixture.Houses.Confirm(owner, exit, Leave);
+        await fixture.TickUntil(() => owner.Location.Dimension == 0);
+
+        fixture.Acknowledge();
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+        Assert.HasCount(1, fixture.Saves);
+    }
+
+    [TestMethod]
     public async Task RoomChoices_RotateAndConnectThenRemoveWithoutRefund()
     {
         using var fixture = new Fixture();
@@ -1037,7 +1092,7 @@ public sealed class PlayerOwnedHouseServiceTests
         public MapRegionBackgroundService Cleanup { get; }
         public int? FailNextSpawnOf { get; set; }
 
-        public Fixture(int? missingHotspot = null)
+        public Fixture(int? missingHotspot = null, bool swapChairMarkers = false)
         {
             foreach (var id in new[] { 960, 1761, 8778, 8782, 8790, 8496, 8502, 8508, 8510 })
             {
@@ -1064,6 +1119,23 @@ public sealed class PlayerOwnedHouseServiceTests
                 new ConstructionRoomDefinition("Kitchen", "Kitchen", 5, 5000, 234, 639),
                 new ConstructionRoomDefinition("DiningRoom", "Dining room", 10, 5000, 236, 639),
                 new ConstructionRoomDefinition("Workshop", "Workshop", 15, 10000, 232, 637)
+            ]);
+            definitions.Hotspots.Returns([
+                new("Parlour", "ChairWest", "Chair", swapChairMarkers ? 15412 : 15410),
+                new("Parlour", "ChairNorthEast", "Chair", 15411),
+                new("Parlour", "ChairEast", "Chair", swapChairMarkers ? 15410 : 15412),
+                new("Parlour", "Fireplace", "Fireplace", 15418),
+                new("Parlour", "Rug", "Rug", 15413, 15414, 15415),
+                new("Parlour", "Bookcase", "Bookcase", 15416),
+                new("Parlour", "Curtains", "Curtain", 15419),
+                new("Workshop", "Workbench", "Workbench", 15439, 15440),
+                new("Kitchen", "Stove", "KitchenStove", 15398),
+                new("Kitchen", "Table", "KitchenTable", 15405),
+                new("Kitchen", "Shelf", "KitchenShelf", 15399, 15400),
+                new("Kitchen", "Barrel", "KitchenBarrel", 15401),
+                new("DiningRoom", "Table", "DiningTable", 15298),
+                new("DiningRoom", "BenchNorth", "DiningBench", 15299),
+                new("DiningRoom", "BenchSouth", "DiningBench", 15300),
             ]);
             definitions.Furniture.Returns([
                 new ConstructionFurnitureDefinition("CrudeWoodenChair", 13581, 8309, 1, [new(960, 2)], [1539, 4820], 2, 2347, 8794, 66, FlatpackItemId: 8496),

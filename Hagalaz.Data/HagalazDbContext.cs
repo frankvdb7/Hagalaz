@@ -108,6 +108,7 @@ namespace Hagalaz.Data
         public virtual DbSet<SkillsThievingStallDefinition> SkillsThievingStallDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsThievingStallGameObject> SkillsThievingStallGameObjects { get; set; } = null!;
         public virtual DbSet<SkillsConstructionRoomDefinition> SkillsConstructionRooms { get; set; } = null!;
+        public virtual DbSet<SkillsConstructionHotspotDefinition> SkillsConstructionHotspots { get; set; } = null!;
         public virtual DbSet<SkillsConstructionFurnitureDefinition> SkillsConstructionFurniture { get; set; } = null!;
         public virtual DbSet<SkillsMagicCombatDefinition> SkillsMagicCombatDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMagicEnchantDefinition> SkillsMagicEnchantDefinitions { get; set; } = null!;
@@ -3009,6 +3010,20 @@ namespace Hagalaz.Data
                 entity.Property(e => e.RoomKey).HasMaxLength(32).HasColumnName("room_key");
                 entity.Property(e => e.RequiredLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_level");
                 entity.Property(e => e.CoinCost).HasColumnType("int(11)").HasColumnName("coin_cost");
+            });
+
+            modelBuilder.Entity<SkillsConstructionHotspotDefinition>(entity =>
+            {
+                entity.HasKey(e => new { e.RoomKey, e.HotspotKey }).HasName("PRIMARY");
+                entity.ToTable("skills_construction_hotspots");
+                entity.Property(e => e.RoomKey).HasMaxLength(32).HasColumnName("room_key");
+                entity.Property(e => e.HotspotKey).HasMaxLength(32).HasColumnName("hotspot_key");
+                entity.Property(e => e.FurnitureGroup).HasMaxLength(32).HasColumnName("furniture_group");
+                entity.Property(e => e.PrimaryMarkerId).HasColumnName("primary_marker_id");
+                entity.Property(e => e.CompanionMarkerId).HasColumnName("companion_marker_id");
+                entity.Property(e => e.CornerMarkerId).HasColumnName("corner_marker_id");
+                entity.HasOne<SkillsConstructionRoomDefinition>().WithMany().HasForeignKey(e => e.RoomKey)
+                    .HasConstraintName("fk_construction_hotspot_room");
             });
 
             modelBuilder.Entity<SkillsConstructionFurnitureDefinition>(entity =>

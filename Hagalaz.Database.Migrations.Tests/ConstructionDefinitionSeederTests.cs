@@ -27,6 +27,7 @@ public sealed class ConstructionDefinitionSeederTests
             (await context.Database.GetPendingMigrationsAsync()).ToArray());
         await context.Database.MigrateAsync();
         Assert.IsFalse(await context.SkillsConstructionFurniture.AnyAsync());
+        Assert.IsFalse(await context.SkillsConstructionHotspots.AnyAsync());
 
         var seeder = new ConstructionDefinitionSeeder(context);
         await seeder.SeedAsync();
@@ -34,6 +35,8 @@ public sealed class ConstructionDefinitionSeederTests
             .ExecuteUpdateAsync(update => update.SetProperty(room => room.CoinCost, 1050));
         await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == "CrudeWoodenChair")
             .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.NailItemIds, "1539"));
+        await context.SkillsConstructionHotspots.Where(hotspot => hotspot.RoomKey == "Parlour" && hotspot.HotspotKey == "ChairEast")
+            .ExecuteUpdateAsync(update => update.SetProperty(hotspot => hotspot.PrimaryMarkerId, 50000));
         context.ChangeTracker.Clear();
         await seeder.SeedAsync();
 
@@ -49,6 +52,12 @@ public sealed class ConstructionDefinitionSeederTests
         Assert.AreEqual(10000, rooms["DungeonPit"].CoinCost);
         Assert.AreEqual((byte)75, rooms["TreasureRoom"].RequiredLevel);
         Assert.AreEqual(250000, rooms["TreasureRoom"].CoinCost);
+        var hotspots = await context.SkillsConstructionHotspots.AsNoTracking().ToDictionaryAsync(hotspot => (hotspot.RoomKey, hotspot.HotspotKey));
+        Assert.HasCount(22, hotspots);
+        Assert.AreEqual(50000, hotspots[("Parlour", "ChairEast")].PrimaryMarkerId);
+        var rugHotspot = hotspots[("Parlour", "Rug")];
+        Assert.AreEqual(("Rug", 15413, (int?)15414, (int?)15415),
+            (rugHotspot.FurnitureGroup, rugHotspot.PrimaryMarkerId, rugHotspot.CompanionMarkerId, rugHotspot.CornerMarkerId));
 
         var chairs = await context.SkillsConstructionFurniture.AsNoTracking().Include(recipe => recipe.Ingredients).ToListAsync();
         Assert.HasCount(73, chairs);
