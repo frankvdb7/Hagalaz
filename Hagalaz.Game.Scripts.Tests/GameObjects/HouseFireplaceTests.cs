@@ -44,7 +44,7 @@ public sealed class HouseFireplaceTests
         timer.Tick();
         Assert.AreEqual(unlitId, fixture.Target.Id);
         fixture.Objects.Received(2).UpdateGameObject(Arg.Is<GameObjectUpdate>(update =>
-            update.Instance == fixture.Target && update.Rotation == 2));
+            ReferenceEquals(update.Instance, fixture.Target) && update.Rotation == 2));
     }
 
     [TestMethod]
@@ -100,8 +100,8 @@ public sealed class HouseFireplaceTests
             Target.Id.Returns(unlitId);
             Target.Location.Returns(Location.Create(10, 12, 0, 7));
             Target.Rotation.Returns(2);
-            Character.Inventory.Items.GetById(590).Returns((IItem?)null);
-            Character.Inventory.Items.GetById(1511).Returns((IItem?)null);
+            Character.Inventory.Items.GetById(590).Returns(static _ => null);
+            Character.Inventory.Items.GetById(1511).Returns(static _ => null);
             Objects.When(objects => objects.UpdateGameObject(Arg.Any<GameObjectUpdate>())).Do(call =>
                 Target.Id.Returns(call.Arg<GameObjectUpdate>().Id));
             var scheduler = Substitute.For<IRsTaskService>();

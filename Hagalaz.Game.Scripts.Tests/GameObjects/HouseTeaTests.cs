@@ -35,7 +35,7 @@ public sealed class HouseTeaTests
         var interrupted = queued;
         interrupted.Tick();
         Assert.AreSame(kettle, fixture.Inventory.Items[0]);
-        fixture.Houses.FindInstalledFurniture(fixture.Character, stove).Returns((ConstructionFurnitureDefinition?)null);
+        fixture.Houses.FindInstalledFurniture(fixture.Character, stove).Returns(static _ => null);
         interrupted.Tick();
         interrupted.Tick();
         Assert.AreSame(kettle, fixture.Inventory.Items[0]);

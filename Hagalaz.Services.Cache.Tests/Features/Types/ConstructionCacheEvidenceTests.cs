@@ -108,9 +108,8 @@ public sealed class ConstructionCacheEvidenceTests
     {
         using var services = OpenPinnedCache();
         var objects = services.GetRequiredService<ITypeProvider<IObjectType>>();
-        foreach (var id in Enumerable.Range(13300, 7))
+        foreach (var seat in Enumerable.Range(13300, 7).Select(objects.Get))
         {
-            var seat = objects.Get(id);
             Assert.AreEqual("Sit-on", seat.Actions[0]);
             Assert.AreEqual("Remove", seat.Actions[4]);
             Assert.AreEqual(1, seat.SizeX);

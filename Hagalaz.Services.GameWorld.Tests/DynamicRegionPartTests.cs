@@ -163,8 +163,8 @@ public sealed class DynamicRegionPartTests
         const int roomSourceRegion = 7503;
         var sourceMap = maps.Get(roomSourceRegion);
         var rawMap = maps.DecodeRegion(roomSourceRegion, [], CancellationToken.None);
-        var objects = rawMap.RawObjectPlacements.Where(obj => obj.Z == 0 &&
-                (obj.X < 8 && obj.Y is >= 8 and < 16 or >= 56 and < 64 || obj.X is >= 16 and < 24 && obj.Y >= 56))
+        var objects = rawMap.RawObjectPlacements.Where(obj => obj.Z == 0)
+            .Where(obj => (obj.X / 8, obj.Y / 8) is (0, 1) or (0, 7) or (2, 7))
             .Select(obj => new MapRegionTemplateObject(obj.Id, obj.X, obj.Y, obj.Z, obj.Rotation, (ShapeType)obj.ShapeType, DefinitionFor(obj.Id), true))
             .ToArray();
         var template = new MapRegionTemplate(roomSourceRegion, [], rawMap.BlockedTiles, objects, sourceMap.TerrainData);

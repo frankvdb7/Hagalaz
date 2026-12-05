@@ -46,7 +46,8 @@ namespace Hagalaz.Services.Characters.Consumers
                 if (house?.PlotData is { } plotData)
                 {
                     var plan = JsonSerializer.Deserialize<PlayerOwnedHousePlan>(plotData) ?? throw new JsonException("Missing saved house plan.");
-                    return (snapshotRevision, result, HouseLayout: (PlayerOwnedHouseLayout?)null, HousePlan: plan);
+                    PlayerOwnedHouseLayout? houseLayout = null;
+                    return (snapshotRevision, result, HouseLayout: houseLayout, HousePlan: plan);
                 }
 
                 var compactLayout = house is null ? PlayerOwnedHouseLayout.Unowned : (PlayerOwnedHouseLayout)house.Layout;

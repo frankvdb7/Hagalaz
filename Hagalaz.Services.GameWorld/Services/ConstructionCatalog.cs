@@ -69,13 +69,20 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
 
     private static ConstructionFurnitureDefinition CreateFurniture(Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition recipe)
     {
-        if (recipe.RequiredLevel is < 1 or > 99 || recipe.PlacedObjectId <= 0 || recipe.PreviewItemId == 0 ||
-            recipe.Ingredients.Count == 0 || recipe.Ingredients.Any(ingredient => ingredient.ItemId == 0 || ingredient.Count == 0) ||
-            recipe.HammerItemId == 0 || recipe.SawItemId == 0 || recipe.Experience <= 0 ||
-            string.IsNullOrWhiteSpace(recipe.HotspotGroup) || recipe.RequiredCookingLevel > 99 ||
-            recipe.CompanionObjectId < 0 || (recipe.HotspotGroup is "KitchenShelf" or "Rug") != (recipe.CompanionObjectId > 0) ||
-            (recipe.HotspotGroup == "Rug" && (recipe.PlacedObjectId < 3 || recipe.CompanionObjectId != recipe.PlacedObjectId - 1)) ||
-            recipe.FlatpackLevelLimit > 99 || (recipe.FlatpackItemId != 0 && (recipe.FlatpackLevelLimit != 0 || recipe.PredecessorKey is not null)))
+        var invalidProduct = recipe.PlacedObjectId <= 0 || recipe.PreviewItemId == 0 || recipe.Experience <= 0 ||
+            string.IsNullOrWhiteSpace(recipe.HotspotGroup);
+        var invalidRequirements = recipe.RequiredLevel is < 1 or > 99 || recipe.RequiredCookingLevel > 99 ||
+            recipe.HammerItemId == 0 || recipe.SawItemId == 0;
+        var invalidIngredients = recipe.Ingredients.Count == 0 ||
+            recipe.Ingredients.Any(ingredient => ingredient.ItemId == 0 || ingredient.Count == 0);
+        var requiresCompanion = recipe.HotspotGroup is "KitchenShelf" or "Rug";
+        var invalidCompanion = recipe.CompanionObjectId < 0 || requiresCompanion != (recipe.CompanionObjectId > 0);
+        var invalidRug = recipe.HotspotGroup == "Rug" &&
+            (recipe.PlacedObjectId < 3 || recipe.CompanionObjectId != recipe.PlacedObjectId - 1);
+        var invalidPlacement = invalidCompanion || invalidRug;
+        var invalidFlatpack = recipe.FlatpackLevelLimit > 99 ||
+            (recipe.FlatpackItemId != 0 && (recipe.FlatpackLevelLimit != 0 || recipe.PredecessorKey is not null));
+        if (invalidProduct || invalidRequirements || invalidIngredients || invalidPlacement || invalidFlatpack)
             throw new InvalidOperationException($"The Construction furniture definition '{recipe.FurnitureKey}' is invalid.");
 
         var nails = recipe.NailItemIds.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(value =>
