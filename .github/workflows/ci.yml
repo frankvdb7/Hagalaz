@@ -104,6 +104,54 @@ jobs:
         with:
           sarif_file: report/jscpd-report.sarif
 
+      - name: Enforce C# complexity against the PR base
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          report_dir="$(mktemp -d)"
+          mkdir "$report_dir/base"
+          git archive "$BASE_SHA" | tar -xf - -C "$report_dir/base"
+
+          jscpd --config .jscpd.json --complexity --summary-top 10000 --reporters json --output "$report_dir/head"
+          (
+            cd "$report_dir/base"
+            jscpd --config "$GITHUB_WORKSPACE/.jscpd.json" --complexity --summary-top 10000 --reporters json --output "$report_dir/baseline"
+          )
+          git diff --name-only -z --find-renames --diff-filter=AMRT "$BASE_SHA" HEAD -- > "$report_dir/changed"
+          git diff --name-status -z --find-renames --diff-filter=R "$BASE_SHA" HEAD -- > "$report_dir/renamed"
+          jq -ner --slurpfile config .jscpd.json \
+            --slurpfile base "$report_dir/baseline/jscpd-complexity.json" \
+            --slurpfile head "$report_dir/head/jscpd-complexity.json" \
+            --rawfile changed "$report_dir/changed" --rawfile renamed "$report_dir/renamed" '
+            def scores:
+              .summary
+              | if .totalFiles > 0 and (.files | length) == .totalFiles
+                then INDEX(.files[]; .path)
+                else error("Incomplete jscpd complexity report.")
+                end;
+
+            ($config[0].health.complexFile
+             | if type == "number" and . > 0 and . == floor then .
+               else error("Set health.complexFile to a positive integer in .jscpd.json.")
+               end) as $limit
+            | ($base[0] | scores) as $before
+            | ($head[0] | scores) as $after
+            # Each rename record contains its status, old path, and new path.
+            | ($renamed | split("\u0000")) as $moves
+            | INDEX(range(0; ($moves | length) - 1; 3)
+                    | { old: $moves[. + 1], new: $moves[. + 2] }; .new) as $original
+            | [
+                ($changed | split("\u0000")[] | select(length > 0)) as $path
+                | ($after[$path].complexity // 0) as $current
+                | ($before[$original[$path].old // $path].complexity // 0) as $previous
+                | select($current > $limit and $current > $previous)
+                | "\($path) has complexity \($current) (base \($previous), limit \($limit))."
+              ]
+            | if length == 0 then "No changed C# file increased complexity above the limit of \($limit)."
+              else (join("\n") + "\n") | halt_error(1)
+              end'
+
       - name: Enforce duplication result
         if: always()
         env:
