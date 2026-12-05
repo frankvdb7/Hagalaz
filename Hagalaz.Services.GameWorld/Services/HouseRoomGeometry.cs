@@ -10,6 +10,8 @@ internal static class HouseRoomGeometry
 {
     internal static bool IsDoor(int id, ShapeType shape) => id is 15313 or 15314 && shape == ShapeType.Wall;
 
+    internal static int OppositeSide(int side) => (side + 2) & 3;
+
     internal static HouseRoomPosition Adjacent(HouseRoomPosition position, int side) => side switch
     {
         0 => position with { X = position.X - 1 },
@@ -31,7 +33,7 @@ internal static class HouseRoomGeometry
     internal static MapRegionPartMapping Mapping(HouseRoomPlacement room, ConstructionRoomDefinition recipe) =>
         new(room.Position.X, room.Position.Y, 0, recipe.SourceX, recipe.SourceY, 0, room.Rotation);
 
-    internal static bool HasDoor(ConstructionRoomDefinition recipe, int rotation, int side,
+    private static bool HasDoor(ConstructionRoomDefinition recipe, int rotation, int side,
         IReadOnlyDictionary<int, MapRegionTemplate> templates)
     {
         var regionId = ((recipe.SourceX >> 3) << 8) | (recipe.SourceY >> 3);
@@ -50,6 +52,11 @@ internal static class HouseRoomGeometry
 
         return true;
     }
+
+    internal static bool Connects((ConstructionRoomDefinition Recipe, int Rotation) room,
+        (ConstructionRoomDefinition Recipe, int Rotation) neighbor, int side, IReadOnlyDictionary<int, MapRegionTemplate> templates) =>
+        HasDoor(room.Recipe, room.Rotation, side, templates) &&
+        HasDoor(neighbor.Recipe, neighbor.Rotation, OppositeSide(side), templates);
 
     internal static bool IsConnected(PlayerOwnedHousePlan plan, IReadOnlyList<ConstructionRoomDefinition> recipes,
         IReadOnlyDictionary<int, MapRegionTemplate> templates)
@@ -72,8 +79,7 @@ internal static class HouseRoomGeometry
             {
                 var next = Adjacent(position, side);
                 if (!reachable.Contains(next) && byPosition.TryGetValue(next, out var neighbor) &&
-                    HasDoor(byKey[room.RoomKey], room.Rotation, side, templates) &&
-                    HasDoor(byKey[neighbor.RoomKey], neighbor.Rotation, (side + 2) & 3, templates))
+                    Connects((byKey[room.RoomKey], room.Rotation), (byKey[neighbor.RoomKey], neighbor.Rotation), side, templates))
                 {
                     reachable.Add(next);
                     pending.Enqueue(next);

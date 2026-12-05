@@ -137,14 +137,16 @@ public sealed class PlayerOwnedHouseServiceTests
     }
 
     [TestMethod]
-    public async Task Enter_AbandonsTheLoadedDimensionWhenTheOwnerDisconnects()
+    [DataRow(Enter)]
+    [DataRow(BuyHouse)]
+    public async Task PortalAction_StopsBeforeEnteringOrChargingWhenTheCharacterDisconnects(PlayerOwnedHouseAction action)
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var character = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
+        var character = fixture.AddPlayer(player, 1, 1000, action == Enter ? PlayerOwnedHousePlan.Starter : PlayerOwnedHousePlan.Unowned);
         var release = new TaskCompletionSource<MapRegionTemplate>(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.Loader.LoadAsync(7503, Arg.Any<int[]>(), Arg.Any<CancellationToken>()).Returns(release.Task);
-        fixture.Houses.QueueAction(character, fixture.Portal, Enter);
+        fixture.Houses.QueueAction(character, fixture.Portal, action);
         fixture.Scheduler.Tick();
         _ = fixture.Loader.Received(1).LoadAsync(7503, Arg.Any<int[]>(), Arg.Any<CancellationToken>());
 
@@ -153,6 +155,8 @@ public sealed class PlayerOwnedHouseServiceTests
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.AreEqual(0, character.Location.Dimension);
         Assert.AreEqual(1, fixture.Maps.FindAllDimensions().Count);
+        Assert.AreEqual(1000, character.Inventory.Items.GetCountById(995));
+        Assert.IsEmpty(fixture.Saves);
     }
 
     [TestMethod]
