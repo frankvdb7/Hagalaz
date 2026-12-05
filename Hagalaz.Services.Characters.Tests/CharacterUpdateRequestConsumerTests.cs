@@ -29,12 +29,12 @@ public sealed class CharacterUpdateRequestConsumerTests
         await using var provider = new ServiceCollection()
             .AddScoped(_ => CreateContext(databaseName))
             .AddScoped<ICharacterUnitOfWork>(serviceProvider =>
-                new FailingCharacterUnitOfWork(
+                CreateUnitOfWorkWithCommitFailure(
                     new CharacterUnitOfWork(serviceProvider.GetRequiredService<HagalazDbContext>()),
                     () =>
                     {
                         Interlocked.Increment(ref totalCommits);
-                        return Interlocked.Decrement(ref remainingFailures) >= 0;
+                        return Interlocked.Decrement(ref remainingFailures) >= 0 ? CreateCommitFailure() : null;
                     },
                     onCommitted: () => commitCompleted.TrySetResult()))
             .AddAutoMapper(_ => { }, typeof(Program))
@@ -76,7 +76,7 @@ public sealed class CharacterUpdateRequestConsumerTests
         await using var provider = new ServiceCollection()
             .AddScoped(_ => CreateContext(databaseName))
             .AddScoped<ICharacterUnitOfWork>(serviceProvider =>
-                new FailingCharacterUnitOfWork(
+                CreateUnitOfWorkWithCommitFailure(
                     new CharacterUnitOfWork(serviceProvider.GetRequiredService<HagalazDbContext>()),
                     () =>
                     {
@@ -531,7 +531,7 @@ public sealed class CharacterUpdateRequestConsumerTests
         var databaseName = Guid.NewGuid().ToString();
         await SeedCharacterAsync(databaseName);
         await using var context = CreateContext(databaseName);
-        var unitOfWork = new FailingCharacterUnitOfWork(new CharacterUnitOfWork(context));
+        var unitOfWork = CreateUnitOfWorkWithCommitFailure(new CharacterUnitOfWork(context), CreateCommitFailure);
         var mapper = CreateMapper();
         var consumer = new UpdateCharacterRequestConsumer(unitOfWork, mapper);
         var consumeContext = new Mock<ConsumeContext<UpdateCharacterRequest>>();
@@ -747,89 +747,23 @@ public sealed class CharacterUpdateRequestConsumerTests
         }
     }
 
-    private sealed class FailingCharacterUnitOfWork : ICharacterUnitOfWork
-    {
-        private readonly ICharacterUnitOfWork _inner;
-        private readonly Func<Exception?> _failureFactory;
-        private readonly Action? _onReset;
-        private readonly Action? _onCommitted;
-
-        public FailingCharacterUnitOfWork(ICharacterUnitOfWork inner)
-            : this(inner, static () => true)
+    private static ICharacterUnitOfWork CreateUnitOfWorkWithCommitFailure(
+        ICharacterUnitOfWork inner,
+        Func<Exception?> failureFactory,
+        Action? onReset = null,
+        Action? onCommitted = null) =>
+        new DelegatingCharacterUnitOfWork(inner, async () =>
         {
-        }
-
-        public FailingCharacterUnitOfWork(ICharacterUnitOfWork inner, Func<bool> shouldFail)
-            : this(inner, shouldFail, null)
-        {
-        }
-
-        public FailingCharacterUnitOfWork(
-            ICharacterUnitOfWork inner,
-            Func<bool> shouldFail,
-            Action? onCommitted)
-            : this(
-                inner,
-                () => shouldFail()
-                    ? new InvalidOperationException("The character update could not be committed.")
-                    : null,
-                null,
-                onCommitted)
-        {
-        }
-
-        public FailingCharacterUnitOfWork(
-            ICharacterUnitOfWork inner,
-            Func<Exception?> failureFactory,
-            Action? onReset,
-            Action? onCommitted = null)
-        {
-            _inner = inner;
-            _failureFactory = failureFactory;
-            _onReset = onReset;
-            _onCommitted = onCommitted;
-        }
-
-        public ICharacterRepository CharacterRepository => _inner.CharacterRepository;
-        public ICharacterStatisticsRepository CharacterStatisticsRepository => _inner.CharacterStatisticsRepository;
-        public ICharacterItemRepository CharacterItemRepository => _inner.CharacterItemRepository;
-        public ICharacterLookRepository CharacterLookRepository => _inner.CharacterLookRepository;
-        public ICharacterItemLookRepository CharacterItemLookRepository => _inner.CharacterItemLookRepository;
-        public ICharacterFamiliarRepository CharacterFamiliarRepository => _inner.CharacterFamiliarRepository;
-        public ICharacterMusicRepository CharacterMusicRepository => _inner.CharacterMusicRepository;
-        public ICharacterMusicPlaylistRepository CharacterMusicPlaylistRepository => _inner.CharacterMusicPlaylistRepository;
-        public ICharacterFarmingRepository CharacterFarmingRepository => _inner.CharacterFarmingRepository;
-        public ICharacterSlayerRepository CharacterSlayerRepository => _inner.CharacterSlayerRepository;
-        public ICharacterNotesRepository CharacterNotesRepository => _inner.CharacterNotesRepository;
-        public ICharacterProfileRepository CharacterProfileRepository => _inner.CharacterProfileRepository;
-        public Task<CharacterHouse?> FindHouseAsync(uint masterId, CancellationToken cancellationToken = default) =>
-            _inner.FindHouseAsync(masterId, cancellationToken);
-        public ICharacterStateRepository CharacterStateRepository => _inner.CharacterStateRepository;
-
-        public void Add<TEntity>(TEntity entity) where TEntity : class => _inner.Add(entity);
-        public void Remove<TEntity>(TEntity entity) where TEntity : class => _inner.Remove(entity);
-        public void Reset()
-        {
-            _inner.Reset();
-            _onReset?.Invoke();
-        }
-
-        public Task<TResult> ExecuteConsistentReadAsync<TResult>(
-            Func<CancellationToken, Task<TResult>> operation,
-            CancellationToken cancellationToken = default) =>
-            _inner.ExecuteConsistentReadAsync(operation, cancellationToken);
-
-        public ValueTask RollbackAsync() => _inner.RollbackAsync();
-        public async ValueTask CommitAsync()
-        {
-            var failure = _failureFactory();
+            var failure = failureFactory();
             if (failure != null)
             {
                 throw failure;
             }
 
-            await _inner.CommitAsync();
-            _onCommitted?.Invoke();
-        }
-    }
+            await inner.CommitAsync();
+            onCommitted?.Invoke();
+        }, onReset);
+
+    private static InvalidOperationException CreateCommitFailure() =>
+        new("The character update could not be committed.");
 }

@@ -828,43 +828,4 @@ public sealed class CharacterPersistenceIntegrationTests
         }
     }
 
-    private sealed class DelegatingCharacterUnitOfWork : ICharacterUnitOfWork
-    {
-        private readonly ICharacterUnitOfWork _inner;
-        private readonly Func<ValueTask> _commit;
-
-        public DelegatingCharacterUnitOfWork(ICharacterUnitOfWork inner, Func<ValueTask> commit)
-        {
-            _inner = inner;
-            _commit = commit;
-        }
-
-        public ICharacterRepository CharacterRepository => _inner.CharacterRepository;
-        public ICharacterStatisticsRepository CharacterStatisticsRepository => _inner.CharacterStatisticsRepository;
-        public ICharacterItemRepository CharacterItemRepository => _inner.CharacterItemRepository;
-        public ICharacterLookRepository CharacterLookRepository => _inner.CharacterLookRepository;
-        public ICharacterItemLookRepository CharacterItemLookRepository => _inner.CharacterItemLookRepository;
-        public ICharacterFamiliarRepository CharacterFamiliarRepository => _inner.CharacterFamiliarRepository;
-        public ICharacterMusicRepository CharacterMusicRepository => _inner.CharacterMusicRepository;
-        public ICharacterMusicPlaylistRepository CharacterMusicPlaylistRepository => _inner.CharacterMusicPlaylistRepository;
-        public ICharacterFarmingRepository CharacterFarmingRepository => _inner.CharacterFarmingRepository;
-        public ICharacterSlayerRepository CharacterSlayerRepository => _inner.CharacterSlayerRepository;
-        public ICharacterNotesRepository CharacterNotesRepository => _inner.CharacterNotesRepository;
-        public ICharacterProfileRepository CharacterProfileRepository => _inner.CharacterProfileRepository;
-        public Task<CharacterHouse?> FindHouseAsync(uint masterId, CancellationToken cancellationToken = default) =>
-            _inner.FindHouseAsync(masterId, cancellationToken);
-        public ICharacterStateRepository CharacterStateRepository => _inner.CharacterStateRepository;
-
-        public void Add<TEntity>(TEntity entity) where TEntity : class => _inner.Add(entity);
-        public void Remove<TEntity>(TEntity entity) where TEntity : class => _inner.Remove(entity);
-        public void Reset() => _inner.Reset();
-        public Task<TResult> ExecuteConsistentReadAsync<TResult>(
-            Func<CancellationToken, Task<TResult>> operation,
-            CancellationToken cancellationToken = default) =>
-            _inner.ExecuteConsistentReadAsync(operation, cancellationToken);
-        public ValueTask RollbackAsync() => _inner.RollbackAsync();
-
-        public ValueTask CommitAsync() => _commit();
-    }
-
 }
