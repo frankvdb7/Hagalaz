@@ -26,6 +26,8 @@ The first housing migration creates the table with one required JSON plan per ho
 
 GameWorld supplies action eligibility and room choices. It rechecks eligibility when the queued action runs and validates the room choice against the active layout. `Hagalaz.Game.Scripts` maps object clicks to eligible actions and owns Construction's menus and skill rules, including plot size and room-count limits, purchase price, recipe requirements, costs, and XP. The GameWorld host loads that skill service through the same plugin registration as other scripted skills. Use `MapRegionService` for template and collision changes. A hotspot ID used outside the active house scene retains its normal behavior.
 
+The house scene owns the published rooms, exit, and furniture slots. Each installed slot keeps its recipe with its placed objects so an in-place object ID change preserves furniture identity.
+
 The scripted skill uses the existing inventory transaction for debits and outputs and the standard skill path for XP. GameWorld applies the validated layout synchronously on the game scheduler after payment succeeds, then awards any furniture XP before capturing the snapshot. An XP notification failure after payment still allows the save to proceed. Validate the entire transformation and reserve output capacity before debiting. Keep one pending housing action per owner and the existing revisioned snapshot path as the retry owner. Only a covering receipt publishes the change into the canonical instance. Stale callbacks and retired dimensions cannot publish. Reentering rebuilds the scene from the committed layout, and exiting or signing out resolves the safe overworld tile.
 
 ### Reuse existing gameplay services for built features

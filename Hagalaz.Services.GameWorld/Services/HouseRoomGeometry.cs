@@ -1,5 +1,6 @@
 using System.Linq;
 using Hagalaz.Characters.Messages.Model;
+using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Model.Maps;
 using Hagalaz.Game.Abstractions.Services.Model;
@@ -11,6 +12,8 @@ internal static class HouseRoomGeometry
     internal static bool IsDoor(int id, ShapeType shape) => id is 15313 or 15314 && shape == ShapeType.Wall;
 
     internal static int OppositeSide(int side) => (side + 2) & 3;
+
+    internal static HouseRoomPosition PositionOf(ILocation tile) => new(tile.RegionLocalX >> 3, tile.RegionLocalY >> 3, tile.Z);
 
     internal static HouseRoomPosition Adjacent(HouseRoomPosition position, int side) => side switch
     {

@@ -1,4 +1,5 @@
 using AutoMapper;
+using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Characters.Messages;
 using Hagalaz.Characters.Messages.Model;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
@@ -22,6 +23,7 @@ using Hagalaz.Game.Common.Events.Character;
 using Hagalaz.Game.Configuration;
 using Hagalaz.Services.GameWorld.Builders;
 using Hagalaz.Services.GameWorld.Data;
+using Hagalaz.Services.GameWorld.Data.Model;
 using Hagalaz.Services.GameWorld.Logic.Characters;
 using Hagalaz.Services.GameWorld.Model.Creatures;
 using Hagalaz.Services.GameWorld.Model.Creatures.Characters;
@@ -319,7 +321,15 @@ public sealed class PlayerOwnedHouseServiceTests
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         var fireplace = fixture.Find(owner, 35, 31, 13609);
         fixture.MoveNear(owner, fireplace);
-        Assert.AreEqual("ClayFireplace", fixture.Houses.FindInstalledFurniture(owner, fireplace)?.Key);
+        var installed = fixture.Houses.FindInstalledFurniture(owner, fireplace);
+        Assert.AreEqual("ClayFireplace", installed?.Key);
+
+        var objects = new GameObjectService(fixture.Maps, Substitute.For<IGameObjectDefinitionRepository>(),
+            Substitute.For<ITypeProvider<GameObjectDefinition>>());
+        objects.UpdateGameObject(new GameObjectUpdate { Instance = fireplace, Id = 13610, Rotation = fireplace.Rotation });
+
+        Assert.AreSame(fireplace, fixture.Find(owner, 35, 31, 13610));
+        Assert.AreSame(installed, fixture.Houses.FindInstalledFurniture(owner, fireplace));
     }
 
     [TestMethod]
