@@ -553,8 +553,7 @@ namespace Hagalaz.Services.GameWorld.Services
             var destinationDimension = AddPendingDynamicDestination(null, destination, dimension);
             try
             {
-                var parts = mappings.Select(part => new SourcePart(part.LocalPartX, part.LocalPartY, part.Z,
-                    part.SourcePartX, part.SourcePartY, part.SourceZ, part.Rotation, true)).ToArray();
+                var parts = GetMappedSourceParts(mappings).ToArray();
                 var templates = await LoadSourceTemplatesAsync(parts, cancellationToken).WaitAsync(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 return (PublishPopulatedDynamicRegion(destination, destinationDimension, null, parts, templates), templates);
@@ -567,6 +566,14 @@ namespace Hagalaz.Services.GameWorld.Services
                 }
             }
         }
+
+        internal Task<Dictionary<int, MapRegionTemplate>> LoadMappedRegionTemplatesAsync(
+            IReadOnlyList<MapRegionPartMapping> mappings, CancellationToken cancellationToken) =>
+            LoadSourceTemplatesAsync(GetMappedSourceParts(mappings), cancellationToken);
+
+        private static IEnumerable<SourcePart> GetMappedSourceParts(IReadOnlyList<MapRegionPartMapping> mappings) =>
+            mappings.Select(part => new SourcePart(part.LocalPartX, part.LocalPartY, part.Z,
+                part.SourcePartX, part.SourcePartY, part.SourceZ, part.Rotation, true));
 
         /// <summary>
         /// Registers the destination while holding the residency gate, after re-checking that its dimension, an

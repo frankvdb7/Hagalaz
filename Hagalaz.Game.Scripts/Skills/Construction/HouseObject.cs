@@ -92,23 +92,20 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
 
     public override bool UseItemOnGameObject(IItem used, ICharacter character)
     {
-        if (used.Id is FireplaceLog or FiremakingConstants.Tinderbox &&
-            houses.FindInstalledFurniture(character, Owner) is { } fireplace &&
-            TryLightFireplace(character, fireplace, used.Id == FireplaceLog ? used : null))
-            return true;
-
-        if (used.Id == KitchenSupplies.BeerGlass)
-            return houses.FindInstalledFurniture(character, Owner) is { } barrel && kitchen.TryFillGlass(character, barrel, used);
-
-        if (used.Id == HouseTea.FullKettle)
-            return tea.TryBoil(character, Owner, used);
-
-        if (used.ItemScript is RawFood food && catalog.Furniture.Any(recipe => recipe.ObjectId == Owner.Id && recipe.HotspotGroup == "KitchenStove"))
-            return food.TryCookFood(character, Owner, used);
-
-        if (catalog.Furniture.Any(recipe => recipe.ObjectId == Owner.Id && recipe.HotspotGroup == "KitchenSink") &&
-            water.TryFill(used, character, "the sink"))
-            return true;
+        var installed = houses.FindInstalledFurniture(character, Owner);
+        switch (installed?.HotspotGroup)
+        {
+            case "Fireplace" when used.Id is FireplaceLog or FiremakingConstants.Tinderbox:
+                return TryLightFireplace(character, installed, used.Id == FireplaceLog ? used : null);
+            case "KitchenBarrel" when used.Id == KitchenSupplies.BeerGlass:
+                return kitchen.TryFillGlass(character, installed, used);
+            case "KitchenStove" when used.Id == HouseTea.FullKettle:
+                return tea.TryBoil(character, Owner, used, installed);
+            case "KitchenStove" when used.ItemScript is RawFood food:
+                return food.TryCookFood(character, Owner, used);
+            case "KitchenSink" when water.TryFill(used, character, "the sink"):
+                return true;
+        }
 
         var recipe = catalog.Furniture.FirstOrDefault(recipe => recipe.FlatpackItemId != 0 && recipe.FlatpackItemId == used.Id);
         if (recipe is null || !houses.FindFurnitureProducts(character, Owner, BuildFurniture).Contains(recipe.PreviewItemId))

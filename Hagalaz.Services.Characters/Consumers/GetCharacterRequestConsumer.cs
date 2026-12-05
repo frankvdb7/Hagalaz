@@ -43,16 +43,9 @@ namespace Hagalaz.Services.Characters.Consumers
                 var snapshotRevision = (await _characterService.GetSnapshotRevisionAsync(message.MasterId, cancellationToken)).Value;
                 var result = await GetCharacterAsync(message.MasterId, cancellationToken);
                 var house = await _characterUnitOfWork.FindHouseAsync(message.MasterId, cancellationToken);
-                if (house?.PlotData is { } plotData)
-                {
-                    var plan = JsonSerializer.Deserialize<PlayerOwnedHousePlan>(plotData) ?? throw new JsonException("Missing saved house plan.");
-                    PlayerOwnedHouseLayout? houseLayout = null;
-                    return (snapshotRevision, result, HouseLayout: houseLayout, HousePlan: plan);
-                }
-
-                var compactLayout = house is null ? PlayerOwnedHouseLayout.Unowned : (PlayerOwnedHouseLayout)house.Layout;
-                return (snapshotRevision, result, HouseLayout: (PlayerOwnedHouseLayout?)compactLayout,
-                    HousePlan: PlayerOwnedHousePlan.FromCompactLayout(compactLayout));
+                var plan = house is null ? PlayerOwnedHousePlan.Unowned :
+                    JsonSerializer.Deserialize<PlayerOwnedHousePlan>(house.PlotData) ?? throw new JsonException("Missing saved house plan.");
+                return (snapshotRevision, result, HousePlan: plan);
             }, context.CancellationToken);
             var snapshotRevision = hydration.snapshotRevision;
             var result = hydration.result;
@@ -71,7 +64,6 @@ namespace Hagalaz.Services.Characters.Consumers
 
             await context.RespondAsync(new GetCharacterResponse(message.CorrelationId, message.MasterId, appearance, details, statistics, itemCollection, familiar, music, farming, slayer, notes, profile, itemAppearanceCollection, state, snapshotRevision)
             {
-                HouseLayout = hydration.HouseLayout,
                 HousePlan = hydration.HousePlan
             });
         }

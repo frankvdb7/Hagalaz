@@ -503,21 +503,15 @@ namespace Hagalaz.Data.Migrations
                         .HasColumnType("int(11) unsigned")
                         .HasColumnName("master_id");
 
-                    b.Property<byte>("Layout")
-                        .HasColumnType("tinyint(3) unsigned")
-                        .HasColumnName("layout");
-
                     b.Property<string>("PlotData")
+                        .IsRequired()
                         .HasColumnType("json")
                         .HasColumnName("plot_data");
 
                     b.HasKey("MasterId")
                         .HasName("PRIMARY");
 
-                    b.ToTable("characters_houses", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_characters_houses_layout", "layout BETWEEN 1 AND 3");
-                        });
+                    b.ToTable("characters_houses", (string)null);
                 });
 
             modelBuilder.Entity("Hagalaz.Data.Entities.CharactersAppeal", b =>

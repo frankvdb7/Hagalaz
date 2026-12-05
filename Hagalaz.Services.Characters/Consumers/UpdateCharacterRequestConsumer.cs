@@ -203,30 +203,22 @@ namespace Hagalaz.Services.Characters.Consumers
         private async Task UpdateHouseAsync(ICharacterPersistenceMessage message)
         {
             var plan = message.HousePlan;
-            if (plan is null && message.HouseLayout is null)
+            if (plan is null)
                 return;
 
             var house = await _unitOfWork.FindHouseAsync(message.MasterId);
-            if (plan is null && house?.PlotData is not null)
-                return;
-
-            var unowned = plan is null ? message.HouseLayout == PlayerOwnedHouseLayout.Unowned : plan.Entrance is null;
-            if (unowned)
+            if (plan.Entrance is null)
             {
                 if (house is not null)
                     _unitOfWork.Remove(house);
                 return;
             }
 
-            var layout = plan is null ? message.HouseLayout.GetValueOrDefault() : plan.GetCompactLayout() ?? PlayerOwnedHouseLayout.Garden;
-            var plotData = plan is null ? null : JsonSerializer.Serialize(plan);
+            var plotData = JsonSerializer.Serialize(plan);
             if (house is null)
-                _unitOfWork.Add(new CharacterHouse { MasterId = message.MasterId, Layout = (byte)layout, PlotData = plotData });
+                _unitOfWork.Add(new CharacterHouse { MasterId = message.MasterId, PlotData = plotData });
             else
-            {
-                house.Layout = (byte)layout;
                 house.PlotData = plotData;
-            }
         }
 
         private async Task UpdateFamiliarAsync(ICharacterPersistenceMessage message)
@@ -439,8 +431,6 @@ namespace Hagalaz.Services.Characters.Consumers
             ArgumentNullException.ThrowIfNull(message.State);
 
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message.SnapshotRevision);
-            if (message.HouseLayout is { } layout && !Enum.IsDefined(layout))
-                throw new ArgumentOutOfRangeException(nameof(message), layout, "Unknown player-owned house layout.");
             if (message.HousePlan is { } plan && !IsValidHousePlan(plan))
                 throw new ArgumentException("Invalid player-owned house plan.", nameof(message));
 

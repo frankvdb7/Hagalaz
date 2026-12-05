@@ -404,10 +404,9 @@ namespace Hagalaz.Data
 
             modelBuilder.Entity<CharacterHouse>(entity =>
             {
-                entity.ToTable("characters_houses", table => table.HasCheckConstraint("ck_characters_houses_layout", "layout BETWEEN 1 AND 3"));
+                entity.ToTable("characters_houses");
                 entity.HasKey(e => e.MasterId).HasName("PRIMARY");
                 entity.Property(e => e.MasterId).ValueGeneratedNever().HasColumnType("int(11) unsigned").HasColumnName("master_id");
-                entity.Property(e => e.Layout).HasColumnType("tinyint(3) unsigned").HasColumnName("layout");
                 entity.Property(e => e.PlotData).HasColumnType("json").HasColumnName("plot_data");
                 entity.HasOne<Character>().WithOne().HasForeignKey<CharacterHouse>(e => e.MasterId)
                     .OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_characters_houses_master_id");

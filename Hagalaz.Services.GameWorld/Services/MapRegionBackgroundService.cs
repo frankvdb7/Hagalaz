@@ -5,6 +5,7 @@ using System.Threading.Channels;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Maps;
 using Hagalaz.Game.Abstractions.Services;
+using Hagalaz.Services.GameWorld.Model.Maps.Regions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -20,6 +21,7 @@ namespace Hagalaz.Services.GameWorld.Services
         private readonly IMapRegionService _regionService;
         private readonly ILogger<MapRegionBackgroundService> _logger;
         private readonly Channel<IMapRegion> _detachedRegions = Channel.CreateUnbounded<IMapRegion>();
+        private readonly HashSet<IDimension> _vacatedDimensions = new(ReferenceEqualityComparer.Instance);
         private DateTime _lastProcessedAt = DateTime.MinValue;
 
         public MapRegionBackgroundService(IMapRegionService regionService, ILogger<MapRegionBackgroundService> logger)
@@ -44,6 +46,7 @@ namespace Hagalaz.Services.GameWorld.Services
 
         internal async Task ProcessRegionsIfDueAsync(IReadOnlyDictionary<int, ICharacter> characters)
         {
+            ReclaimVacatedDimensions(characters);
             var now = DateTime.UtcNow;
             if (now - _lastProcessedAt < ProcessingInterval)
             {
@@ -52,6 +55,41 @@ namespace Hagalaz.Services.GameWorld.Services
 
             await ProcessRegionsOnceAsync(characters);
             _lastProcessedAt = now;
+        }
+
+        internal void ReclaimWhenVacant(IDimension dimension) => _vacatedDimensions.Add(dimension);
+
+        private void ReclaimVacatedDimensions(IReadOnlyDictionary<int, ICharacter> characters)
+        {
+            if (_vacatedDimensions.Count == 0)
+                return;
+
+            var liveDimensions = _regionService.FindAllDimensions().ToHashSet(ReferenceEqualityComparer.Instance);
+            var viewedDimensions = characters.Values.SelectMany(character => character.Viewport.VisibleRegions
+                .Select(region => region.BaseLocation.Dimension).Append(character.Location.Dimension)).ToHashSet();
+            foreach (var dimension in _vacatedDimensions.ToArray())
+            {
+                if (!liveDimensions.Contains(dimension))
+                {
+                    _vacatedDimensions.Remove(dimension);
+                    continue;
+                }
+
+                if (viewedDimensions.Contains(dimension.Id))
+                    continue;
+
+                foreach (var region in _regionService.FindRegionsByDimension(dimension.Id).Where(region => region.State == MapRegionState.Ready))
+                    _regionService.TrySuspendMapRegion(region);
+
+                var idle = _regionService.FindIdleRegionsByDimension(dimension.Id);
+                if (idle.Any(region => region is not MapRegion worldRegion || !worldRegion.CanDestroyContents()) ||
+                    !_regionService.TryRemoveIdleDimension(dimension, idle))
+                    continue;
+
+                _vacatedDimensions.Remove(dimension);
+                foreach (var region in idle)
+                    EnqueueDetachedRegion(region);
+            }
         }
 
         internal Task ProcessRegionsOnceAsync(IReadOnlyDictionary<int, ICharacter> characters)

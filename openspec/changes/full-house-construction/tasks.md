@@ -8,7 +8,7 @@
 
 ## 2. Persist an expanded layout
 
-- [x] 2.1 Define typed room, hotspot, and feature state and evolve the dedicated `characters_houses` schema. Test upgrading every existing layout state and keeping unowned characters without a house row.
+- [x] 2.1 Define typed room, hotspot, and feature state and store the plan in `characters_houses`. Verify that characters without a house row hydrate as unowned.
 - [x] 2.2 Hydrate and save the expanded layout through the Characters transaction and existing receipt path. Verify two rooms with independently placed furniture, consistent position and inventory during hydration, rollback before acknowledgement, duplicate delivery, and replay of legacy or omitted layout data.
 
 ## 3. Build and remove rooms

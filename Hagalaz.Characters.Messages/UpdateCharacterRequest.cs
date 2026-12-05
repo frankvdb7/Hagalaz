@@ -18,7 +18,6 @@ namespace Hagalaz.Characters.Messages
                                        StateDto State,
                                        long SnapshotRevision) : ICharacterPersistenceMessage
     {
-        public PlayerOwnedHouseLayout? HouseLayout { get; init; }
         public PlayerOwnedHousePlan? HousePlan { get; init; }
     }
 }

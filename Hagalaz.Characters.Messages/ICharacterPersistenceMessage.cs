@@ -19,6 +19,5 @@ public interface ICharacterPersistenceMessage
     ItemAppearanceCollectionDto ItemAppearanceCollection { get; }
     StateDto State { get; }
     long SnapshotRevision { get; }
-    PlayerOwnedHouseLayout? HouseLayout { get; }
     PlayerOwnedHousePlan? HousePlan { get; }
 }

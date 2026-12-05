@@ -28,7 +28,9 @@ public sealed class KitchenSupplyTests
         var barrel = Substitute.For<IGameObject>();
         barrel.Id.Returns(13573);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
-        var script = new HouseObject(houses, Substitute.For<IConstructionCatalog>(), Substitute.For<IConstructionSkillService>(),
+        var catalog = Substitute.For<IConstructionCatalog>();
+        catalog.Furniture.Returns([]);
+        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(),
             new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>()),
             new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
         script.Initialize(barrel);

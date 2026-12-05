@@ -5,6 +5,7 @@ using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Model.Items;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Abstractions.Tasks;
 using Microsoft.Extensions.Logging;
 
@@ -33,9 +34,9 @@ public sealed class HouseTea(IPlayerOwnedHouseService houses, IItemBuilder items
     private static readonly Teapot[] Teapots = [new(7702, 7700, 7692), new(7714, 7712, 7704), new(7726, 7724, 7716)];
     private static readonly Cup[] Cups = [new(7728, 7730, 7731, 1), new(7732, 7733, 7734, 2), new(7735, 7736, 7737, 3)];
 
-    public bool TryBoil(ICharacter character, IGameObject stove, IItem kettle)
+    public bool TryBoil(ICharacter character, IGameObject stove, IItem kettle, ConstructionFurnitureDefinition? installed = null)
     {
-        if (kettle.Id != FullKettle || !CanBoil(character, stove))
+        if (kettle.Id != FullKettle || !CanBoil(installed ?? houses.FindInstalledFurniture(character, stove)))
             return false;
 
         if (character.Inventory.Items.GetInstanceSlot(kettle) < 0)
@@ -44,7 +45,7 @@ public sealed class HouseTea(IPlayerOwnedHouseService houses, IItemBuilder items
         character.SendChatMessage("You put the kettle on to boil.");
         character.QueueTask(new RsTask(() =>
         {
-            if (!CanBoil(character, stove) || !Replace(character, kettle, HotKettle))
+            if (!CanBoil(houses.FindInstalledFurniture(character, stove)) || !Replace(character, kettle, HotKettle))
                 return;
 
             character.SendChatMessage("The kettle boils.");
@@ -52,8 +53,8 @@ public sealed class HouseTea(IPlayerOwnedHouseService houses, IItemBuilder items
         return true;
     }
 
-    private bool CanBoil(ICharacter character, IGameObject stove) =>
-        houses.FindInstalledFurniture(character, stove) is { HotspotGroup: "KitchenStove" } recipe && recipe.Key != "Firepit";
+    private static bool CanBoil(ConstructionFurnitureDefinition? stove) =>
+        stove is { HotspotGroup: "KitchenStove", Key: not "Firepit" };
 
     public bool TryPrepare(ICharacter character, IItem first, IItem second)
     {

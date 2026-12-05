@@ -2,7 +2,7 @@
 
 ## Context
 
-The baseline `minimal-player-owned-house` change owns purchase, entry, the first two room mappings, receipt-backed building, and private dimension cleanup. Its four-value layout and two typed catalog entries are enough for the first visit. A general plot needs to identify independent room tiles, room orientations, multiple occurrences of the same hotspot, and the settings of functional furnishings.
+The baseline `minimal-player-owned-house` change owns purchase, entry, the first two room mappings, receipt-backed building, and private dimension cleanup. A general plot needs to identify independent room tiles, room orientations, multiple occurrences of the same hotspot, and the settings of functional furnishings.
 
 ## Goals and non-goals
 
@@ -20,7 +20,7 @@ Seed the catalog through the existing `IGameWorldSeeder` coordinator, following 
 
 Evolve `characters_houses` to store a versioned layout document typed in the snapshot contract. Save room placements keyed by plot coordinates and floor with orientation, furnishings keyed by room placement and hotspot occurrence, and durable configuration required by built features. Keep the entrance identity explicit. Runtime dimensions, scene handles, and construction offers are GameWorld state. Only Characters writes and reads the layout with its existing revision and consistent-read transaction. A document fits whole-layout hydration and save, so separate per-object persistence or a second queue would add coordination to every build.
 
-Read each baseline housing layout as its equivalent typed room set and chair state. Upgrade the dedicated row on the first typed save so the schema can be applied before the services are replaced. Preserve the existing fingerprint and omission behavior for previously queued snapshots. A compact-layout snapshot can still write a compact row, and cannot overwrite a plot after its first typed save. Hydration exposes the compact field only for rows that can still accept it. Use the normal maintenance drain and deploy Characters before GameWorld. Any rollback after expanded layouts exist requires restoring application and data to a mutually compatible version.
+The first housing migration creates the table with one required JSON plan per homeowner. An absent row means unowned. Pre-housing snapshots that omit the plan keep their existing fingerprint and leave housing untouched.
 
 ### Validate, commit, and project through the existing services
 

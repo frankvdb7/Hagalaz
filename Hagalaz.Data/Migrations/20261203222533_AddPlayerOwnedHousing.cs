@@ -15,13 +15,11 @@ namespace Hagalaz.Data.Migrations
                 columns: table => new
                 {
                     master_id = table.Column<uint>(type: "int(11) unsigned", nullable: false),
-                    layout = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
-                    plot_data = table.Column<string>(type: "json", nullable: true)
+                    plot_data = table.Column<string>(type: "json", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PRIMARY", x => x.master_id);
-                    table.CheckConstraint("ck_characters_houses_layout", "layout BETWEEN 1 AND 3");
                     table.ForeignKey(
                         name: "fk_characters_houses_master_id",
                         column: x => x.master_id,

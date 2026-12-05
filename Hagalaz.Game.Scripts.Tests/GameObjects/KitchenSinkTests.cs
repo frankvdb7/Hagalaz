@@ -7,6 +7,7 @@ using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Scripts.Model.GameObjects;
 using Hagalaz.Game.Scripts.Skills.Construction;
+using Hagalaz.Game.Scripts.Skills.Cooking;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -15,6 +16,28 @@ namespace Hagalaz.Game.Scripts.Tests.GameObjects;
 [TestClass]
 public sealed class KitchenSinkTests
 {
+    [TestMethod]
+    public void MatchingStoveOutsideTheActiveHouseDoesNotStartHouseCooking()
+    {
+        var target = Substitute.For<IGameObject>();
+        target.Id.Returns(13533);
+        var catalog = Substitute.For<IConstructionCatalog>();
+        catalog.Furniture.Returns([
+            new ConstructionFurnitureDefinition("SmallOven", 13533, 8219, 24, [new(2353, 4)], [], 0, 2347, 8794, 80, "KitchenStove")
+        ]);
+        var houses = Substitute.For<IPlayerOwnedHouseService>();
+        var builder = Substitute.For<IItemBuilder>();
+        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(), new WaterContainerFiller(builder),
+            new KitchenSupplies(builder, Substitute.For<IItemService>()), new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
+        script.Initialize(target);
+        var cooking = Substitute.For<ICookingService>();
+        var used = Substitute.For<IItem>();
+        used.ItemScript.Returns(new RawFood(cooking));
+
+        Assert.IsFalse(script.UseItemOnGameObject(used, Substitute.For<ICharacter>()));
+        Assert.IsEmpty(cooking.ReceivedCalls());
+    }
+
     [TestMethod]
     [DataRow(229, 227)]
     [DataRow(1923, 1921)]
@@ -42,9 +65,8 @@ public sealed class KitchenSinkTests
         inventoryItems.GetInstanceSlot(empty).Returns(-1, 4);
 
         var catalog = Substitute.For<IConstructionCatalog>();
-        catalog.Furniture.Returns([
-            new ConstructionFurnitureDefinition("PumpAndDrain", 13559, 8230, 7, [new(2353, 5)], [], 0, 2347, 8794, 100, "KitchenSink")
-        ]);
+        var recipe = new ConstructionFurnitureDefinition("PumpAndDrain", 13559, 8230, 7, [new(2353, 5)], [], 0, 2347, 8794, 100, "KitchenSink");
+        catalog.Furniture.Returns([recipe]);
         var sink = Substitute.For<IGameObject>();
         sink.Id.Returns(13559);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
@@ -53,6 +75,9 @@ public sealed class KitchenSinkTests
             new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
         script.Initialize(sink);
 
+        Assert.IsFalse(script.UseItemOnGameObject(empty, character));
+        inventoryItems.DidNotReceive().GetInstanceSlot(empty);
+        houses.FindInstalledFurniture(character, sink).Returns(recipe);
         Assert.IsFalse(script.UseItemOnGameObject(empty, character));
         Assert.IsTrue(script.UseItemOnGameObject(empty, character));
         inventory.Received(1).ReplaceItem(4, filled);

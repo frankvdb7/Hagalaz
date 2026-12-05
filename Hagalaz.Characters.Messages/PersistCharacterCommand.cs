@@ -23,6 +23,5 @@ public record PersistCharacterCommand(
     StateDto State,
     long SnapshotRevision) : ICharacterPersistenceMessage
 {
-    public PlayerOwnedHouseLayout? HouseLayout { get; init; }
     public PlayerOwnedHousePlan? HousePlan { get; init; }
 }

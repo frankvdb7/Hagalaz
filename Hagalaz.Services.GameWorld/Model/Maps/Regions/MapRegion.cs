@@ -262,6 +262,11 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
                 return false;
             }
 
+            return CanDestroyContents();
+        }
+
+        internal bool CanDestroyContents()
+        {
             if (AnyCreature(c => !c.CanDestroy()))
             {
                 return false;

@@ -49,7 +49,7 @@ public sealed class PlayerOwnedHouseServiceTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseLayout.Garden);
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
         fixture.Houses.Confirm(owner, fixture.Portal, Enter);
         await fixture.TickUntil(() => fixture.Houses.IsInHouse(owner));
         fixture.GiveHouseSupply(owner, 7740);
@@ -81,7 +81,7 @@ public sealed class PlayerOwnedHouseServiceTests
         using var player = CreatePlayer();
         using var restored = CreatePlayer();
         var binding = new PlayerOwnedHouseSnapshot();
-        var plan = PlayerOwnedHousePlan.FromCompactLayout(PlayerOwnedHouseLayout.FurnishedParlour);
+        var plan = ParlourPlan with { Rooms = ParlourPlan.Rooms.SetItem(1, ParlourPlan.Rooms[1] with { Furnishings = [new("ChairEast", "CrudeWoodenChair")] }) };
         var model = new CharacterModel { HousePlan = plan };
         binding.Hydrate(player.Owner, model);
         binding.Hydrate(restored.Owner, binding.Dehydrate(player.Owner, new CharacterModel()));
@@ -95,7 +95,7 @@ public sealed class PlayerOwnedHouseServiceTests
         using var first = CreatePlayer();
         using var second = CreatePlayer();
         var owner = fixture.AddPlayer(first, 1, 2000);
-        var other = fixture.AddPlayer(second, 2, 0, PlayerOwnedHouseLayout.Garden);
+        var other = fixture.AddPlayer(second, 2, 0, PlayerOwnedHousePlan.Starter);
         Assert.AreEqual(BuyHouse, fixture.Houses.FindAction(owner, fixture.Portal, GameObjectClickType.Option1Click));
 
         fixture.Houses.Confirm(owner, fixture.Portal, BuyHouse);
@@ -141,7 +141,7 @@ public sealed class PlayerOwnedHouseServiceTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var character = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseLayout.Garden);
+        var character = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
         var release = new TaskCompletionSource<MapRegionTemplate>(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.Loader.LoadAsync(7503, Arg.Any<int[]>(), Arg.Any<CancellationToken>()).Returns(release.Task);
         fixture.Houses.Confirm(character, fixture.Portal, Enter);
@@ -160,7 +160,7 @@ public sealed class PlayerOwnedHouseServiceTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var character = fixture.AddPlayer(player, 1, 1000, PlayerOwnedHouseLayout.Garden);
+        var character = fixture.AddPlayer(player, 1, 1000, PlayerOwnedHousePlan.Starter);
         fixture.Houses.Confirm(character, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => character.Location.Dimension != 0);
         var gardenDoor = fixture.Find(character, 31, 27, 15313);
@@ -218,7 +218,7 @@ public sealed class PlayerOwnedHouseServiceTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseLayout.EmptyParlour);
+        var owner = fixture.AddPlayer(player, 1, 0, ParlourPlan);
         owner.Statistics.AddExperience(StatisticsConstants.Construction, 200);
         fixture.Give(owner, 1761, 3);
         fixture.Give(owner, 2347, 1);
@@ -252,7 +252,7 @@ public sealed class PlayerOwnedHouseServiceTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseLayout.EmptyParlour);
+        var owner = fixture.AddPlayer(player, 1, 0, ParlourPlan);
         owner.Statistics.AddExperience(StatisticsConstants.Construction, 300);
         fixture.Give(owner, 8790, 5);
         fixture.Give(owner, 960, 3);
@@ -325,7 +325,7 @@ public sealed class PlayerOwnedHouseServiceTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseLayout.EmptyParlour);
+        var owner = fixture.AddPlayer(player, 1, 0, ParlourPlan);
         fixture.Give(owner, 2347, 1);
         fixture.Give(owner, 8794, 1);
         fixture.Give(owner, 960, 2);
@@ -380,7 +380,7 @@ public sealed class PlayerOwnedHouseServiceTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseLayout.Garden);
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
         var houseOwner = (IPlayerOwnedHouseOwner)owner;
         var plan = houseOwner.HousePlan!;
         houseOwner.HousePlan = plan with
@@ -471,7 +471,7 @@ public sealed class PlayerOwnedHouseServiceTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseLayout.EmptyParlour);
+        var owner = fixture.AddPlayer(player, 1, 0, ParlourPlan);
         var houseOwner = (IPlayerOwnedHouseOwner)owner;
         var plan = houseOwner.HousePlan!;
         houseOwner.HousePlan = plan with
@@ -559,7 +559,7 @@ public sealed class PlayerOwnedHouseServiceTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseLayout.Garden);
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
         var houseOwner = (IPlayerOwnedHouseOwner)owner;
         var plan = houseOwner.HousePlan!;
         houseOwner.HousePlan = plan with
@@ -636,7 +636,7 @@ public sealed class PlayerOwnedHouseServiceTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseLayout.Garden);
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
         var houseOwner = (IPlayerOwnedHouseOwner)owner;
         var plan = houseOwner.HousePlan!;
         houseOwner.HousePlan = plan with
@@ -723,7 +723,7 @@ public sealed class PlayerOwnedHouseServiceTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseLayout.Garden);
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
         var houseOwner = (IPlayerOwnedHouseOwner)owner;
         var plan = houseOwner.HousePlan!;
         houseOwner.HousePlan = plan with
@@ -807,7 +807,7 @@ public sealed class PlayerOwnedHouseServiceTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 7000, PlayerOwnedHouseLayout.Garden);
+        var owner = fixture.AddPlayer(player, 1, 7000, PlayerOwnedHousePlan.Starter);
         fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
@@ -875,8 +875,8 @@ public sealed class PlayerOwnedHouseServiceTests
         using var fixture = new Fixture();
         using var first = CreatePlayer();
         using var second = CreatePlayer();
-        var owner = fixture.AddPlayer(first, 1, 1000, PlayerOwnedHouseLayout.Garden);
-        var other = fixture.AddPlayer(second, 2, 0, PlayerOwnedHouseLayout.Garden);
+        var owner = fixture.AddPlayer(first, 1, 1000, PlayerOwnedHousePlan.Starter);
+        var other = fixture.AddPlayer(second, 2, 0, PlayerOwnedHousePlan.Starter);
         fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         var oldId = owner.Location.Dimension;
@@ -911,28 +911,102 @@ public sealed class PlayerOwnedHouseServiceTests
     }
 
     [TestMethod]
-    public async Task Leave_ReclaimsTheVacatedPrivateDimensionAfterTheNormalIdlePeriod()
+    public async Task Leave_ReclaimsVacatedDimensionsAcrossMoreVisitsThanTheSharedCapacity()
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseLayout.Garden);
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
+        await fixture.Cleanup.StartAsync(CancellationToken.None);
+        Assert.IsTrue(fixture.Maps.TryCreateDimension(out var otherInstance));
+        fixture.Maps.GetOrCreateMapRegion(fixture.Portal.Location.RegionId, otherInstance.Id);
+        var characters = new Dictionary<int, ICharacter> { [owner.Index] = owner };
+        for (var visit = 0; visit < 260; visit++)
+        {
+            fixture.Houses.Confirm(owner, fixture.Portal, Enter);
+            await fixture.TickUntil(() => owner.Location.Dimension != 0);
+            var oldId = owner.Location.Dimension;
+            var exit = fixture.Find(owner, 27, 27, 13405);
+            var region = fixture.Maps.FindMapRegion(exit.Location.RegionId, oldId)!;
+
+            fixture.MoveNear(owner, exit);
+            fixture.Houses.Confirm(owner, exit, Leave);
+            await fixture.TickUntil(() => owner.Location.Dimension == 0);
+
+            if (visit == 0)
+            {
+                owner.Viewport.VisibleRegions.Returns([region]);
+                await fixture.Cleanup.ProcessRegionsIfDueAsync(characters);
+                Assert.AreSame(region, fixture.Maps.FindMapRegion(region.Id, oldId));
+                owner.Viewport.VisibleRegions.Returns([]);
+            }
+
+            await fixture.Cleanup.ProcessRegionsIfDueAsync(characters);
+            Assert.IsFalse(fixture.Maps.FindAllDimensions().Any(dimension => dimension.Id == oldId));
+        }
+
+        Assert.IsTrue(fixture.Maps.TryCreateDimension(out var newInstance));
+        Assert.AreNotSame(otherInstance, newInstance);
+        Assert.Contains(otherInstance, fixture.Maps.FindAllDimensions());
+        await fixture.Cleanup.StopAsync(CancellationToken.None);
+    }
+
+    [TestMethod]
+    public async Task BuildRoom_MissingTemplateHotspotRejectsThePlanBeforePayment()
+    {
+        using var fixture = new Fixture(missingHotspot: 15412);
+        using var player = CreatePlayer();
+        var owner = fixture.AddPlayer(player, 1, 1000, PlayerOwnedHousePlan.Starter);
+        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        var door = fixture.Find(owner, 31, 27, 15313);
+        fixture.MoveNear(owner, door);
+
+        fixture.BuildRoom(owner, door, "Parlour", 0);
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+
+        Assert.IsEmpty(fixture.Saves);
+        Assert.AreEqual(1000, owner.Inventory.Items.GetCountById(995));
+        Assert.AreSame(PlayerOwnedHousePlan.Starter, ((IPlayerOwnedHouseOwner)owner).HousePlan);
+        Assert.IsTrue(fixture.Houses.IsInHouse(owner));
+        Assert.AreSame(door, fixture.Find(owner, 31, 27, 15313));
+    }
+
+    [TestMethod]
+    public async Task BuildFurniture_PostCommitSpawnFailureClosesTheSceneAndAllowsReentry()
+    {
+        using var fixture = new Fixture();
+        using var player = CreatePlayer();
+        var owner = fixture.AddPlayer(player, 1, 0, ParlourPlan);
+        fixture.Give(owner, 960, 2);
+        fixture.Give(owner, 2347, 1);
+        fixture.Give(owner, 8794, 1);
+        fixture.Give(owner, 1539, 2);
+        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        var hotspot = fixture.Find(owner, 36, 27, 15412);
+        fixture.MoveNear(owner, hotspot);
+        fixture.FailNextSpawnOf = 13581;
+
+        fixture.Houses.Confirm(owner, hotspot, BuildFurniture, 8309);
+        await fixture.TickUntil(() => fixture.Saves.Count == 1);
+        fixture.Acknowledge();
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+
+        Assert.AreEqual(0, owner.Location.Dimension);
+        Assert.AreEqual(0, owner.Inventory.Items.GetCountById(960));
+        Assert.IsFalse(fixture.Houses.IsInHouse(owner));
+        await fixture.Cleanup.ProcessRegionsIfDueAsync(new Dictionary<int, ICharacter> { [owner.Index] = owner });
+        Assert.IsNull(fixture.Maps.FindMapRegion(hotspot.Location.RegionId, hotspot.Location.Dimension));
         fixture.Houses.Confirm(owner, fixture.Portal, Enter);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
-        var oldId = owner.Location.Dimension;
-        var exit = fixture.Find(owner, 27, 27, 13405);
-
-        fixture.MoveNear(owner, exit);
-        fixture.Houses.Confirm(owner, exit, Leave);
-        await fixture.TickUntil(() => owner.Location.Dimension == 0);
-
-        using var cleanup = new MapRegionBackgroundService(fixture.Maps, NullLogger<MapRegionBackgroundService>.Instance);
-        await cleanup.ProcessRegionsOnceAsync(new Dictionary<int, ICharacter> { [owner.Index] = owner });
-        Assert.IsTrue(fixture.Maps.FindAllDimensions().Any(dimension => dimension.Id == oldId));
-
-        fixture.Clock.Advance(TimeSpan.FromMinutes(6));
-        await cleanup.ProcessRegionsOnceAsync(new Dictionary<int, ICharacter> { [owner.Index] = owner });
-        Assert.IsFalse(fixture.Maps.FindAllDimensions().Any(dimension => dimension.Id == oldId));
+        Assert.AreEqual(13581, fixture.Find(owner, 36, 27, 13581).Id);
+        Assert.HasCount(1, fixture.Saves);
     }
+
+    private static PlayerOwnedHousePlan ParlourPlan => PlayerOwnedHousePlan.Starter with
+    {
+        Rooms = PlayerOwnedHousePlan.Starter.Rooms.Add(new(new(4, 3, 0), "Parlour", 0, []))
+    };
 
     private sealed class Fixture : IDisposable
     {
@@ -960,13 +1034,18 @@ public sealed class PlayerOwnedHouseServiceTests
         public PlayerOwnedHouseService Houses { get; }
         public IGameObject Portal { get; }
 
-        public Fixture()
+        public MapRegionBackgroundService Cleanup { get; }
+        public int? FailNextSpawnOf { get; set; }
+
+        public Fixture(int? missingHotspot = null)
         {
             foreach (var id in new[] { 960, 1761, 8778, 8782, 8790, 8496, 8502, 8508, 8510 })
             {
                 _itemScenario.DefineItem(id, stackable: false);
             }
             var template = Template();
+            if (missingHotspot is { } missing)
+                template = new MapRegionTemplate(template.RegionId, template.SourceObjects.Where(obj => obj.Id != missing), template.BlockedTiles);
             Loader.LoadAsync(7503, Arg.Any<int[]>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(template));
             var objectService = Substitute.For<IGameObjectService>();
             IReadOnlyDictionary<int, IGameObjectDefinition> objects = new Dictionary<int, IGameObjectDefinition>
@@ -1041,6 +1120,15 @@ public sealed class PlayerOwnedHouseServiceTests
                 .AddTransient(_ =>
                 {
                     var script = Substitute.For<IGameObjectScript>();
+                    IGameObject? owner = null;
+                    script.When(x => x.Initialize(Arg.Any<IGameObject>())).Do(call => owner = call.Arg<IGameObject>());
+                    script.When(x => x.OnSpawn()).Do(_ =>
+                    {
+                        if (FailNextSpawnOf is not { } id || owner?.Id != id)
+                            return;
+                        FailNextSpawnOf = null;
+                        throw new InvalidOperationException("Injected house furniture spawn failure.");
+                    });
                     script.CanSuspend().Returns(true);
                     script.CanDestroy().Returns(true);
                     return script;
@@ -1059,7 +1147,8 @@ public sealed class PlayerOwnedHouseServiceTests
             Maps = new MapRegionService(_services, new LocationBuilder(), builder, Substitute.For<IGroundItemBuilder>(),
                 NullLogger<MapRegionService>.Instance, Substitute.For<IMapper>(), _services.GetRequiredService<IMapRegionLoadScheduler>(),
                 Scheduler, _services.GetRequiredService<IEntityStore>(), Clock);
-            Houses = new(Maps, builder, _services.GetRequiredService<IConstructionSkillService>(), definitions, _characters, Logouts,
+            Cleanup = new(Maps, NullLogger<MapRegionBackgroundService>.Instance);
+            Houses = new(Maps, Cleanup, builder, _services.GetRequiredService<IConstructionSkillService>(), definitions, _characters, Logouts,
                 _state, _services.GetRequiredService<IServiceScopeFactory>(), Scheduler, NullLogger<PlayerOwnedHouseService>.Instance);
             var entrance = Location.Create(2951, 3222, 0);
             var region = Maps.GetOrCreateMapRegion(entrance.RegionId, 0);
@@ -1068,7 +1157,7 @@ public sealed class PlayerOwnedHouseServiceTests
             region.Add(Portal);
         }
 
-        public ICharacter AddPlayer(Scenario player, uint id, int coins, PlayerOwnedHouseLayout layout = PlayerOwnedHouseLayout.Unowned)
+        public ICharacter AddPlayer(Scenario player, uint id, int coins, PlayerOwnedHousePlan? plan = null)
         {
             var character = player.Owner;
             var session = Substitute.For<IGameSession>();
@@ -1076,7 +1165,7 @@ public sealed class PlayerOwnedHouseServiceTests
             character.MasterId.Returns(id);
             character.Session.Returns(session);
             character.Location.Returns(Location.Create(2953, 3224, 0));
-            ((IPlayerOwnedHouseOwner)character).HousePlan = PlayerOwnedHousePlan.FromCompactLayout(layout);
+            ((IPlayerOwnedHouseOwner)character).HousePlan = plan ?? PlayerOwnedHousePlan.Unowned;
             var statistics = new CharacterStatistics(character, Options.Create(new CombatOptions()),
                 Options.Create(new SkillOptions { ExpRate = 1 }), Substitute.For<IHitSplatBuilder>(), new CreatureCombatRules());
             character.Statistics.Returns(statistics);
@@ -1232,6 +1321,7 @@ public sealed class PlayerOwnedHouseServiceTests
 
         public void Dispose()
         {
+            Cleanup.Dispose();
             _services.Dispose();
             _itemScenario.Dispose();
         }

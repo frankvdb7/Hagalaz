@@ -15,6 +15,7 @@ using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Common.Events;
 using Hagalaz.Game.Common.Events.Character;
 using Hagalaz.Services.GameWorld.Model.Creatures.Characters;
+using Hagalaz.Services.GameWorld.Model.Maps.Regions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
@@ -23,6 +24,7 @@ namespace Hagalaz.Services.GameWorld.Services;
 
 internal sealed class PlayerOwnedHouseService(
     MapRegionService maps,
+    MapRegionBackgroundService regionCleanup,
     IGameObjectBuilder objects,
     IConstructionSkillService construction,
     IConstructionCatalog catalog,
@@ -200,6 +202,8 @@ internal sealed class PlayerOwnedHouseService(
         if (!_visits.Remove(character, out var visit))
             return;
 
+        regionCleanup.ReclaimWhenVacant(visit.Dimension);
+
         var supplies = character.Inventory.Items.Where(item => item?.ItemScript.IsHouseSupply == true).ToArray();
         foreach (var item in supplies)
             character.Inventory.TryRemoveItemExact(item!, character.Inventory.Items.GetInstanceSlot(item!));
@@ -231,8 +235,7 @@ internal sealed class PlayerOwnedHouseService(
 
         if (action == Leave)
         {
-            _visits[character].Leaving = true;
-            character.Movement.Teleport(Teleport.Create(ReturnTile));
+            CloseVisit(character, _visits[character]);
             return;
         }
 
@@ -278,12 +281,40 @@ internal sealed class PlayerOwnedHouseService(
             var recipe = action == BuildRoom ? Room(roomOption!.RoomKey) : null;
             var next = action switch
             {
-                BuyHouse => PlayerOwnedHousePlan.FromCompactLayout(PlayerOwnedHouseLayout.Garden),
+                BuyHouse => PlayerOwnedHousePlan.Starter,
                 BuildRoom => plan with { Rooms = plan.Rooms.Add(new HouseRoomPlacement(selectedTile, recipe!.Key, (byte)roomOption!.Rotation, [])) },
                 RemoveRoom => plan with { Rooms = plan.Rooms.Remove(plan.Rooms.Single(room => room.Tile == selectedTile)) },
                 BuildFurniture or UpgradeFurniture or InstallFlatpack or RemoveFurniture => ChangeFurniture(plan, slot, furniture),
                 _ => throw new InvalidOperationException($"Unexpected housing action {action}.")
             };
+            IGameObject?[]? prepared = null;
+            try
+            {
+                if (active is not null)
+                {
+                    ValidateProjection(next, active.Templates, active.Definitions);
+                    if (furniture is not null)
+                        prepared = PrepareFurniture(active, slot, furniture);
+                }
+                else if (action == BuyHouse)
+                {
+                    var templates = await maps.LoadMappedRegionTemplatesAsync(Mappings(next), token);
+                    await using var scope = scopeFactory.CreateAsyncScope();
+                    var definitions = await scope.ServiceProvider.GetRequiredService<IGameObjectService>()
+                        .FindGameObjectDefinitionsByIdsAsync([ExitPortal], token);
+                    token.ThrowIfCancellationRequested();
+                    if (!IsCurrent(character, target))
+                        return;
+                    ValidateProjection(next, templates, definitions);
+                }
+            }
+            catch (Exception exception) when (!token.IsCancellationRequested)
+            {
+                logger.LogWarning(exception, "Rejected unbuildable house plan for {MasterId}", character.MasterId);
+                character.SendChatMessage("That construction cannot be placed in your house.");
+                return;
+            }
+
             if (!TryApplyConstruction(character, action, next, furniture, recipe))
             {
                 character.SendChatMessage("You don't meet the requirements for that construction.");
@@ -302,40 +333,61 @@ internal sealed class PlayerOwnedHouseService(
                 !maps.IsCurrentMapRegion(active.Region.Id, active.Region.BaseLocation.Dimension, active.Region))
                 return;
 
-            active.Generation++;
-            switch (action)
+            try
             {
-                case BuildRoom:
-                case RemoveRoom:
-                    foreach (var placed in active.Furniture.Values.SelectMany(pieces => pieces))
-                        active.Region.Remove(placed);
-                    active.Region.Remove(active.Exit!);
-                    if (action == RemoveRoom)
-                        active.Region.DeleteBlockByIndex(selectedTile.X, selectedTile.Y, 0, active.Templates);
-                    active.Region.WriteBlocksByIndex(Mappings(next), active.Templates);
-                    Project(active, next);
-                    if (action == RemoveRoom && TileOf(character.Location) == selectedTile)
-                        MoveToEntrance(character, active);
-                    character.UpdateMap(true);
-                    break;
-                case BuildFurniture:
-                case UpgradeFurniture:
-                case InstallFlatpack:
-                    PlaceFurniture(active, slot, furniture!);
-                    break;
-                case RemoveFurniture:
-                    foreach (var piece in active.Furniture[slot])
-                        active.Region.Remove(piece);
-                    active.Furniture.Remove(slot);
-                    foreach (var hotspot in active.FurnitureHotspots[slot])
-                        active.Region.Add(hotspot);
-                    break;
+                PublishConstruction(character, active, action, next, selectedTile, slot, prepared);
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "House projection failed after saving construction for {MasterId}", character.MasterId);
+                CloseVisit(character, active);
+                character.SendChatMessage("Your construction was saved. Re-enter your house to reload it.");
             }
         }
         finally
         {
             _pending.Remove(character);
         }
+    }
+
+    private void PublishConstruction(ICharacter character, Visit active, PlayerOwnedHouseAction action, PlayerOwnedHousePlan next,
+        HouseRoomTile selectedTile, (HouseRoomTile Tile, string Key) slot, IGameObject?[]? prepared)
+    {
+        active.Generation++;
+        switch (action)
+        {
+            case BuildRoom:
+            case RemoveRoom:
+                foreach (var placed in active.Furniture.Values.SelectMany(pieces => pieces))
+                    active.Region.Remove(placed);
+                active.Region.Remove(active.Exit!);
+                if (action == RemoveRoom)
+                    active.Region.DeleteBlockByIndex(selectedTile.X, selectedTile.Y, 0, active.Templates);
+                active.Region.WriteBlocksByIndex(Mappings(next), active.Templates);
+                Project(active, next);
+                if (action == RemoveRoom && TileOf(character.Location) == selectedTile)
+                    MoveToEntrance(character, active);
+                character.UpdateMap(true);
+                break;
+            case BuildFurniture:
+            case UpgradeFurniture:
+            case InstallFlatpack:
+                PlaceFurniture(active, slot, prepared!);
+                break;
+            case RemoveFurniture:
+                foreach (var piece in active.Furniture[slot])
+                    active.Region.Remove(piece);
+                active.Furniture.Remove(slot);
+                foreach (var hotspot in active.FurnitureHotspots[slot])
+                    active.Region.Add(hotspot);
+                break;
+        }
+    }
+
+    private static void CloseVisit(ICharacter character, Visit visit)
+    {
+        visit.Leaving = true;
+        character.Movement.Teleport(Teleport.Create(ReturnTile));
     }
 
     private bool TryApplyConstruction(ICharacter character, PlayerOwnedHouseAction action, PlayerOwnedHousePlan next,
@@ -401,8 +453,13 @@ internal sealed class PlayerOwnedHouseService(
             .. catalog.Furniture.Where(recipe => recipe.RugCornerObjectId > 0).Select(recipe => recipe.RugCornerObjectId)];
         var definitions = await scope.ServiceProvider.GetRequiredService<IGameObjectService>()
             .FindGameObjectDefinitionsByIdsAsync(objectIds, token);
-        if (!IsCurrent(character, target) || !maps.TryCreateDimension(out var dimension))
+        if (!IsCurrent(character, target))
             return;
+        if (!maps.TryCreateDimension(out var dimension))
+        {
+            character.SendChatMessage("No house instances are available right now. Please try again shortly.");
+            return;
+        }
 
         var destination = Location.Create(15360, 15360, 0, dimension.Id);
         IMapRegion? region = null;
@@ -414,7 +471,8 @@ internal sealed class PlayerOwnedHouseService(
             if (!IsCurrent(character, target) || !HouseRoomGeometry.IsConnected(plan, catalog.Rooms, result.Templates))
                 return;
 
-            var visit = new Visit(region, result.Templates, definitions, buildingMode);
+            var visit = new Visit(dimension, region, result.Templates, definitions, buildingMode);
+            ValidateProjection(plan, visit.Templates, visit.Definitions);
             Project(visit, plan);
 
             _visits.Add(character, visit);
@@ -423,7 +481,7 @@ internal sealed class PlayerOwnedHouseService(
                 if (!_visits.TryGetValue(character, out var current) || !ReferenceEquals(current, visit))
                     return false;
                 var location = walk.TargetLocation;
-                return location.RegionId != visit.Region.Id || !visit.Rooms.Contains(TileOf(location));
+                return visit.Leaving || location.RegionId != visit.Region.Id || !visit.Rooms.Contains(TileOf(location));
             }));
             visit.LocationHandler = character.RegisterEventHandler(new EventHappened<CreatureLocationChangedEvent>(change =>
             {
@@ -438,6 +496,11 @@ internal sealed class PlayerOwnedHouseService(
             }));
             MoveToEntrance(character, visit);
             region = null;
+        }
+        catch (Exception exception) when (!token.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Could not project the house for {MasterId}", character.MasterId);
+            character.SendChatMessage("This world can't open that house layout right now.");
         }
         finally
         {
@@ -473,6 +536,57 @@ internal sealed class PlayerOwnedHouseService(
         visit.FurnitureHotspots.FirstOrDefault(entry => entry.Value.Any(piece => ReferenceEquals(piece, target)) ||
             (visit.Furniture.TryGetValue(entry.Key, out var placed) && placed.Any(piece => ReferenceEquals(piece, target)))).Key;
 
+    private void ValidateProjection(PlayerOwnedHousePlan plan, IReadOnlyDictionary<int, MapRegionTemplate> templates,
+        IReadOnlyDictionary<int, IGameObjectDefinition> definitions)
+    {
+        if (!CanDisplay(plan) || !HouseRoomGeometry.IsConnected(plan, catalog.Rooms, templates))
+            throw new InvalidOperationException("The house plan cannot be projected.");
+
+        _ = definitions[ExitPortal];
+        foreach (var room in plan.Rooms)
+        {
+            var source = Room(room.RoomKey);
+            var regionId = ((source.SourceX >> 3) << 8) | (source.SourceY >> 3);
+            var markers = templates[regionId].GetSourceObjects(0, source.SourceX & 7, source.SourceY & 7);
+            if (room.Tile == plan.Entrance && markers.Count(marker => marker.Id == GardenCentre) != 1)
+                throw new InvalidOperationException("The house entrance template must contain one centrepiece.");
+
+            foreach (var (_, key, hotspotId, _, companionId) in FurnitureSlots.Where(slot => slot.Room == room.RoomKey))
+            {
+                var roomMarkers = markers.Where(marker => IsHotspotPiece(marker.Id, hotspotId, companionId)).ToArray();
+                if (!roomMarkers.Any(marker => marker.Id == hotspotId) ||
+                    (companionId != 0 && !roomMarkers.Any(marker => marker.Id == companionId)) ||
+                    (hotspotId == ParlourRugCentre && !roomMarkers.Any(marker => marker.Id == ParlourRugCorner)) ||
+                    roomMarkers.Any(marker => !FitsMappedRoom(marker, room.Rotation)))
+                    throw new InvalidOperationException($"Room template '{room.RoomKey}' is missing pieces of hotspot {hotspotId}.");
+
+                if (room.Furnishings.FirstOrDefault(furnishing => furnishing.HotspotKey == key) is not { } placed)
+                    continue;
+
+                var recipe = catalog.Furniture.Single(recipe => recipe.Key == placed.RecipeKey);
+                foreach (var marker in roomMarkers)
+                {
+                    var id = ReplacementId(recipe, hotspotId, marker.Id);
+                    if (id > 0)
+                        _ = definitions[id];
+                }
+            }
+        }
+    }
+
+    private static bool FitsMappedRoom(MapRegionTemplateObject marker, int rotation)
+    {
+        var x = MapRegion.CalculateObjectRotationDelta(marker.Definition.SizeX, marker.Definition.SizeY, marker.Rotation,
+            marker.LocalX & 7, marker.LocalY & 7, rotation, false);
+        var y = MapRegion.CalculateObjectRotationDelta(marker.Definition.SizeX, marker.Definition.SizeY, marker.Rotation,
+            marker.LocalX & 7, marker.LocalY & 7, rotation, true);
+        return x is >= 0 and < 8 && y is >= 0 and < 8;
+    }
+
+    private static bool IsHotspotPiece(int candidate, int hotspot, int companion) =>
+        candidate == hotspot || (companion != 0 && candidate == companion) ||
+        (hotspot == ParlourRugCentre && candidate == ParlourRugCorner);
+
     private void Project(Visit visit, PlayerOwnedHousePlan plan)
     {
         var entrance = plan.Entrance!.Value;
@@ -504,34 +618,51 @@ internal sealed class PlayerOwnedHouseService(
             var roomObjects = region.GetRegionPartByLocalPart(room.Tile.X, room.Tile.Y, 0).FindAllGameObjects();
             foreach (var (_, key, hotspotId, _, companionId) in FurnitureSlots.Where(slot => slot.Room == room.RoomKey))
             {
-                var hotspots = roomObjects.Where(obj => obj.Id == hotspotId || (companionId != 0 && obj.Id == companionId) ||
-                    (hotspotId == ParlourRugCentre && obj.Id == ParlourRugCorner))
+                var hotspots = roomObjects.Where(obj => IsHotspotPiece(obj.Id, hotspotId, companionId))
                     .OrderBy(obj => obj.Id != hotspotId).ToArray();
                 if (hotspots.Length == 0 || hotspots[0].Id != hotspotId)
                     throw new InvalidOperationException($"Room template '{room.RoomKey}' is missing hotspot {hotspotId}.");
                 visit.FurnitureHotspots.Add((room.Tile, key), hotspots);
             }
             foreach (var furnishing in room.Furnishings)
-                PlaceFurniture(visit, (room.Tile, furnishing.HotspotKey), catalog.Furniture.Single(recipe => recipe.Key == furnishing.RecipeKey));
+            {
+                var slot = (room.Tile, furnishing.HotspotKey);
+                var recipe = catalog.Furniture.Single(recipe => recipe.Key == furnishing.RecipeKey);
+                PlaceFurniture(visit, slot, PrepareFurniture(visit, slot, recipe));
+            }
         }
     }
 
-    private void PlaceFurniture(Visit visit, (HouseRoomTile Tile, string Key) slot, ConstructionFurnitureDefinition recipe)
+    private static int ReplacementId(ConstructionFurnitureDefinition recipe, int primaryMarker, int marker) =>
+        marker == ParlourRugCorner ? recipe.RugCornerObjectId :
+        marker == primaryMarker ? recipe.ObjectId : recipe.CompanionObjectId;
+
+    private IGameObject?[] PrepareFurniture(Visit visit, (HouseRoomTile Tile, string Key) slot, ConstructionFurnitureDefinition recipe)
+    {
+        var hotspots = visit.FurnitureHotspots[slot];
+        return hotspots.Select(hotspot =>
+        {
+            var id = ReplacementId(recipe, hotspots[0].Id, hotspot.Id);
+            return id == 0 ? null : BuildReplacement(hotspot, id, visit.Definitions[id]);
+        }).ToArray();
+    }
+
+    private static void PlaceFurniture(Visit visit, (HouseRoomTile Tile, string Key) slot, IGameObject?[] replacements)
     {
         var hotspots = visit.FurnitureHotspots[slot];
         var pieces = new List<IGameObject>(hotspots.Length);
-        foreach (var hotspot in hotspots)
+        for (var index = 0; index < hotspots.Length; index++)
         {
-            var objectId = hotspot.Id == ParlourRugCorner ? recipe.RugCornerObjectId :
-                hotspot.Id == hotspots[0].Id ? recipe.ObjectId : recipe.CompanionObjectId;
-            if (objectId == 0)
+            if (replacements[index] is not { } piece)
             {
-                visit.Region.Remove(hotspot);
+                visit.Region.Remove(hotspots[index]);
                 continue;
             }
 
-            var piece = BuildReplacement(hotspot, objectId, visit.Definitions[objectId]);
             visit.Region.Add(piece);
+            if (!visit.Region.FindGameObjects(piece.Location.RegionLocalX, piece.Location.RegionLocalY, piece.Location.Z)
+                .Any(candidate => ReferenceEquals(candidate, piece)))
+                throw new InvalidOperationException($"House furniture {piece.Id} could not be placed.");
             pieces.Add(piece);
         }
 
@@ -572,7 +703,7 @@ internal sealed class PlayerOwnedHouseService(
         character.Movement.Teleport(Teleport.Create(Location.Create(exit.X - 1, exit.Y, exit.Z, exit.Dimension)));
     }
 
-    private sealed record Visit(IMapRegion Region, IReadOnlyDictionary<int, MapRegionTemplate> Templates,
+    private sealed record Visit(IDimension Dimension, IMapRegion Region, IReadOnlyDictionary<int, MapRegionTemplate> Templates,
         IReadOnlyDictionary<int, IGameObjectDefinition> Definitions, bool BuildingMode)
     {
         public Dictionary<(HouseRoomTile Tile, string Key), IGameObject[]> FurnitureHotspots { get; } = new();
