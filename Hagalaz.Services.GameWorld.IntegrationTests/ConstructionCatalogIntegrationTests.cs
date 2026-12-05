@@ -56,7 +56,11 @@ public sealed class ConstructionCatalogIntegrationTests
 
         Assert.HasCount(17, catalog.Rooms);
         Assert.AreEqual(new ConstructionRoomDefinition("Parlour", "Parlour", 1, 1000, 232, 639), catalog.Rooms.Single(room => room.Key == "Parlour"));
-        Assert.HasCount(67, catalog.Furniture);
+        Assert.HasCount(73, catalog.Furniture);
+        var rug = catalog.Furniture.Single(recipe => recipe.Key == "BrownRug");
+        Assert.AreEqual((13588, 13589, 13590), (rug.RugCornerObjectId, rug.CompanionObjectId, rug.ObjectId));
+        CollectionAssert.AreEqual(new[] { 8510, 8512, 8514 }, catalog.Furniture.Where(recipe => recipe.HotspotGroup == "Bookcase")
+            .OrderBy(recipe => recipe.RequiredLevel).Select(recipe => recipe.FlatpackItemId).ToArray());
         var lathe = catalog.Furniture.Single(recipe => recipe.Key == "WorkbenchWithLathe");
         Assert.AreEqual(("Workbench", 13708, 8379, 77, 2353, 1, "WorkbenchWithVice"),
             (lathe.HotspotGroup, lathe.ObjectId, lathe.PreviewItemId, lathe.RequiredLevel, lathe.Ingredients[1].ItemId, lathe.Ingredients[1].Count, lathe.PredecessorKey));

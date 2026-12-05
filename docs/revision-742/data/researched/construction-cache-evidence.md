@@ -18,12 +18,12 @@ The table gives base-style source chunks on cache plane `0`, using absolute 8-ti
 
 | Room menu choice | Level | Coins | Source chunk(s) | Distinguishing evidence |
 | --- | ---: | ---: | --- | --- |
-| Parlour | 1 | 1,000 | `232,639` | Three chair hotspots `15410`–`15412` |
+| Parlour | 1 | 1,000 | `232,639` | Three chair hotspots `15410`–`15412`, rug `15413`–`15415`, bookcase `15416`, fireplace `15418`, curtains `15419` |
 | Garden | 1 | 1,000 | `232,633` | Centrepiece `15361` |
 | Kitchen | 5 | 5,000 | `234,639` | Stove `15398` |
-| Dining room | 10 | 5,000 | `236,639` | Table `15298` |
+| Dining room | 10 | 5,000 | `236,639` | Table `15298`, fireplace `15301` |
 | Workshop | 15 | 10,000 | `232,637` | Workbench `15439` |
-| Bedroom | 20 | 10,000 | `238,639` | Bed `15260` |
+| Bedroom | 20 | 10,000 | `238,639` | Bed `15260`, fireplace `15267` |
 | Hall, skill trophies | 25 | 15,000 | `233,638`; `235,638` | Stair variants `15380` and `15381` |
 | Games room | 30 | 25,000 | `237,636` | Game space `15342` |
 | Combat room | 32 | 25,000 | `235,636` | Combat ring anchors `15277`–`15297` |
@@ -101,4 +101,14 @@ The Dining Room supports seven tables, seven bench tiers, three fireplaces, thre
 
 Dining tables use guide previews 8115 to 8121 and placed objects 13293 to 13299. Dining benches use previews 8108 to 8114 and placed objects 13300 to 13306. Their tradeable inventory flatpacks use the even IDs from 8548 to 8574. The opulent table and the stone and marble fireplace previews have different models from their named, removable placed definitions. Recipe values follow the September 2012 Dining Room table, including four fixed ingredients for the opulent table. Fixed ingredients are stored in recipe rows. The housing migration creates the final catalog and character house tables together. The workbench groups products once the ten-product widget limit is exceeded.
 
-Wall decorations require heraldry configuration. Seating interactions, fireplace lighting, and table service remain open. Bell pulls can be built, with servant behavior outside this change. [September 2012 Dining Room recipes](https://wiki.darkan.org/index.php?title=Dining_Room&oldid=34192)
+All seven placed bench definitions expose `Sit-on` on their first action. Render set 1489 uses seated animation 11678 in revision 742. The construction script seats the player on the clicked tile facing the table and clears the pose on movement, interruption, or logout.
+
+The three unlit fireplace objects 13609, 13611, and 13613 expose `Light` and pair with animated objects 13610, 13612, and 13614. Lighting requires a tinderbox and spends one regular log for 80 Firemaking XP. The lit model lasts 50 ticks, matching Hagalaz's regular-log fire duration, and the saved furnishing reopens unlit. [September 2012 Dining Room recipes](https://wiki.darkan.org/index.php?title=Dining_Room&oldid=34192) [Regular logs](https://wiki.darkan.org/Normal_logs)
+
+Wall decorations require heraldry configuration. Table service remains open. Bell pulls can be built, with servant behavior outside this change.
+
+## Parlour rugs, bookcases, and curtains
+
+The rug has four corner, eight edge, and four centre placements. Preview items 8316 through 8318 use the corner models. Each tier uses consecutive placed objects in corner, edge, centre order (13588–13590, 13591–13593, and 13594–13596). The room keeps the marker's rotation and saves the whole rug as one furnishing.
+
+Bookcase previews 8319 through 8321 match placed objects 13597 through 13599. Their unnoted flatpacks are 8510, 8512, and 8514. The two Parlour markers are part of one furnishing, as are the eight curtain markers. Construction and flatpack installation are supported. The bookcase's Search option still needs the unlock rules and catalogue for books. [Parlour recipes](https://wiki.darkan.org/Parlour) [Bookcase behavior](https://wiki.darkan.org/Bookcase)

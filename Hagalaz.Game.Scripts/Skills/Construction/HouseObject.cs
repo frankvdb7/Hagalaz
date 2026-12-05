@@ -1,28 +1,39 @@
 using System;
 using System.Linq;
+using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Game.Abstractions.Model.Widgets;
 using Hagalaz.Game.Abstractions.Services.Model;
+using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Scripts.Dialogues.Generic;
 using Hagalaz.Game.Scripts.Model.GameObjects;
 using Hagalaz.Game.Scripts.Model.Widgets;
 using Hagalaz.Game.Scripts.Skills.Cooking;
+using Hagalaz.Game.Scripts.Skills.Firemaking;
 using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-[GameObjectScriptMetaData([15478, 13405, 15313, 15314, 15410, 15411, 15412, 13581, 13582, 13583, 13584, 13585, 13586, 13587, 15439, 13704, 13705, 13706, 13707, 13708,
+[GameObjectScriptMetaData([15478, 13405, 15313, 15314, 15410, 15411, 15412, 15418, 15267, 13581, 13582, 13583, 13584, 13585, 13586, 13587, 15439, 13704, 13705, 13706, 13707, 13708,
     15398, 15402, 15403, 15405, 13528, 13529, 13531, 13533, 13536, 13539, 13542, 13565, 13566, 13567, 13574, 13575, 13576, 13577, 13578, 13579,
     15399, 15400, 15401, 15404, 13545, 13546, 13547, 13548, 13549, 13550, 13551, 13552, 13553, 13554, 13555, 13556, 13557, 13558,
     13559, 13561, 13563, 13568, 13569, 13570, 13571, 13572, 13573,
     15298, 15299, 15300, 15301, 15302, 15304, 13293, 13294, 13295, 13296, 13297, 13298, 13299, 13300, 13301, 13302, 13303, 13304, 13305, 13306,
-    13307, 13308, 13309, 13603, 13604, 13605, 13609, 13611, 13613])]
+    13307, 13308, 13309, 13603, 13604, 13605, 13609, 13611, 13613,
+    15413, 15414, 15415, 15416, 15419, 13588, 13589, 13590, 13591, 13592, 13593, 13594, 13595, 13596, 13597, 13598, 13599])]
 public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCatalog catalog, IConstructionSkillService construction,
     WaterContainerFiller water, KitchenSupplies kitchen, HouseTea tea) : GameObjectScript
 {
+    private const int FireplaceLog = 1511;
+    private const int FireplaceExperience = 80;
+    private const int FireplaceBurnTicks = 50;
+    private RsTask? _fireplaceBurnout;
+
     protected override void Initialize() { }
+
+    public override void OnDestroy() => _fireplaceBurnout?.Cancel();
 
     public override void OnCharacterClickPerform(ICharacter clicker, GameObjectClickType clickType)
     {
@@ -56,11 +67,22 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
                         ("Remove a room", () => OfferRooms(clicker, target, RemoveRoom, roomOptions))]);
                 break;
             default:
-                if (clickType == GameObjectClickType.Option1Click && houses.FindInstalledFurniture(clicker, Owner) is { } furnishing &&
-                    kitchen.GetItems(furnishing).Count > 0)
+                if (clickType == GameObjectClickType.Option1Click && houses.FindInstalledFurniture(clicker, Owner) is { } furnishing)
                 {
-                    OfferSupplies(clicker, Owner, furnishing);
-                    break;
+                    if (TryLightFireplace(clicker, furnishing))
+                        return;
+
+                    if (furnishing.HotspotGroup == "DiningBench")
+                    {
+                        new DiningBenchSeat(Owner).Sit(clicker);
+                        return;
+                    }
+
+                    if (kitchen.GetItems(furnishing).Count > 0)
+                    {
+                        OfferSupplies(clicker, Owner, furnishing);
+                        return;
+                    }
                 }
 
                 base.OnCharacterClickPerform(clicker, clickType);
@@ -70,6 +92,11 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
 
     public override bool UseItemOnGameObject(IItem used, ICharacter character)
     {
+        if (used.Id is FireplaceLog or FiremakingConstants.Tinderbox &&
+            houses.FindInstalledFurniture(character, Owner) is { } fireplace &&
+            TryLightFireplace(character, fireplace, used.Id == FireplaceLog ? used : null))
+            return true;
+
         if (used.Id == KitchenSupplies.BeerGlass)
             return houses.FindInstalledFurniture(character, Owner) is { } barrel && kitchen.TryFillGlass(character, barrel, used);
 
@@ -89,6 +116,58 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
 
         houses.Confirm(character, Owner, InstallFlatpack, used.Id);
         return true;
+    }
+
+    private bool TryLightFireplace(ICharacter character, ConstructionFurnitureDefinition furnishing, IItem? selectedLog = null)
+    {
+        if (furnishing.HotspotGroup != "Fireplace")
+            return false;
+
+        var unlitId = Owner.Id;
+        var litId = unlitId switch
+        {
+            13609 => 13610,
+            13611 => 13612,
+            13613 => 13614,
+            _ => 0
+        };
+        if (litId == 0)
+            return false;
+
+        var inventory = character.Inventory;
+        if (inventory.Items.GetById(FiremakingConstants.Tinderbox) is null)
+        {
+            character.SendChatMessage("You need a tinderbox to light the fireplace.");
+            return true;
+        }
+
+        var log = selectedLog ?? inventory.Items.GetById(FireplaceLog);
+        if (log is null)
+        {
+            character.SendChatMessage("You need regular logs to light the fireplace.");
+            return true;
+        }
+
+        var objects = character.ServiceProvider.GetRequiredService<IGameObjectService>();
+        var scheduler = character.ServiceProvider.GetRequiredService<IRsTaskService>();
+        if (!inventory.TryRemoveItemExact(log))
+            return true;
+
+        character.FaceLocation(Owner.Location, Owner.SizeX, Owner.SizeY);
+        character.QueueAnimation(Animation.Create(733));
+        SetFireplaceObject(litId);
+        character.Statistics.AddExperience(StatisticsConstants.Firemaking, FireplaceExperience);
+        character.SendChatMessage("You light the fireplace.");
+        _fireplaceBurnout = new RsTask(() =>
+        {
+            _fireplaceBurnout = null;
+            SetFireplaceObject(unlitId);
+        }, FireplaceBurnTicks);
+        scheduler.Schedule(_fireplaceBurnout);
+        return true;
+
+        void SetFireplaceObject(int id) =>
+            objects.UpdateGameObject(new GameObjectUpdate { Instance = Owner, Id = id, Rotation = Owner.Rotation });
     }
 
     private void OfferSupplies(ICharacter clicker, IGameObject target, ConstructionFurnitureDefinition furnishing, int offset = 0)
@@ -169,6 +248,7 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
         "KitchenBarrel" => "Kitchen barrels",
         "DiningTable" => "Dining tables",
         "DiningBench" => "Dining benches",
+        "Bookcase" => "Bookcases",
         _ => group
     };
 

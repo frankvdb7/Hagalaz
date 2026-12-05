@@ -48,6 +48,12 @@ public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGa
         new("OakArmchair", 13585, 8313, 26, [(8778, 3)], 0, 180m, "Chair", Flatpack: 8504),
         new("TeakArmchair", 13586, 8314, 35, [(8780, 2)], 0, 180m, "Chair", Flatpack: 8506),
         new("MahoganyArmchair", 13587, 8315, 50, [(8782, 2)], 0, 280m, "Chair", Flatpack: 8508),
+        new("BrownRug", 13590, 8316, 2, [(8790, 2)], 0, 30m, "Rug", Companion: 13589),
+        new("Rug", 13593, 8317, 13, [(8790, 4)], 0, 60m, "Rug", Companion: 13592),
+        new("OpulentRug", 13596, 8318, 65, [(8790, 4), (8784, 1)], 0, 360m, "Rug", Companion: 13595),
+        new("WoodenBookcase", 13597, 8319, 4, [(960, 4)], 4, 115m, "Bookcase", Flatpack: 8510),
+        new("OakBookcase", 13598, 8320, 29, [(8778, 3)], 0, 180m, "Bookcase", Flatpack: 8512),
+        new("MahoganyBookcase", 13599, 8321, 40, [(8782, 3)], 0, 420m, "Bookcase", Flatpack: 8514),
         // Widget 402, CS2 3 and the August 2012 Workshop table.
         new("WoodenWorkbench", 13704, 8375, 17, [(960, 5)], 5, 143m, "Workbench", FlatpackLevelLimit: 20),
         new("OakWorkbench", 13705, 8376, 32, [(8778, 5)], 0, 300m, "Workbench", FlatpackLevelLimit: 40),

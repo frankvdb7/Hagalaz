@@ -34,12 +34,17 @@ internal sealed class PlayerOwnedHouseService(
     ILogger<PlayerOwnedHouseService> logger) : IPlayerOwnedHouseService
 {
     private const int EntrancePortal = 15478, ExitPortal = 13405, GardenCentre = 15361;
+    private const int ParlourRugCentre = 15413, ParlourRugEdge = 15414, ParlourRugCorner = 15415;
     private static readonly ILocation ReturnTile = Location.Create(2953, 3224, 0);
     private static readonly (string Room, string Key, int HotspotId, string Group, int CompanionHotspotId)[] FurnitureSlots =
     [
         ("Parlour", "ChairWest", 15410, "Chair", 0),
         ("Parlour", "ChairNorthEast", 15411, "Chair", 0),
         ("Parlour", "ChairEast", 15412, "Chair", 0),
+        ("Parlour", "Fireplace", 15418, "Fireplace", 0),
+        ("Parlour", "Rug", ParlourRugCentre, "Rug", ParlourRugEdge),
+        ("Parlour", "Bookcase", 15416, "Bookcase", 0),
+        ("Parlour", "Curtains", 15419, "Curtain", 0),
         ("Workshop", "Workbench", 15439, "Workbench", 15440),
         ("Kitchen", "Stove", 15398, "KitchenStove", 0),
         ("Kitchen", "Basket", 15402, "KitchenBasket", 0),
@@ -54,6 +59,7 @@ internal sealed class PlayerOwnedHouseService(
         ("DiningRoom", "Fireplace", 15301, "Fireplace", 0),
         ("DiningRoom", "Curtains", 15302, "Curtain", 0),
         ("DiningRoom", "BellPull", 15304, "BellPull", 0),
+        ("Bedroom", "Fireplace", 15267, "Fireplace", 0),
     ];
     private readonly Dictionary<ICharacter, Visit> _visits = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<ICharacter> _pending = new(ReferenceEqualityComparer.Instance);
@@ -181,7 +187,8 @@ internal sealed class PlayerOwnedHouseService(
         if (slot.Key is null || !visit.Furniture.TryGetValue(slot, out var pieces) || !pieces.Any(piece => ReferenceEquals(piece, target)))
             return null;
 
-        return catalog.Furniture.FirstOrDefault(recipe => recipe.ObjectId == target.Id || recipe.CompanionObjectId == target.Id);
+        return catalog.Furniture.FirstOrDefault(recipe => recipe.ObjectId == target.Id || recipe.CompanionObjectId == target.Id ||
+            recipe.RugCornerObjectId == target.Id);
     }
 
     internal ILocation? SnapshotReturnTile(ICharacter character) =>
@@ -390,7 +397,8 @@ internal sealed class PlayerOwnedHouseService(
 
         await using var scope = scopeFactory.CreateAsyncScope();
         int[] objectIds = [ExitPortal, .. catalog.Furniture.Select(recipe => recipe.ObjectId),
-            .. catalog.Furniture.Where(recipe => recipe.CompanionObjectId > 0).Select(recipe => recipe.CompanionObjectId)];
+            .. catalog.Furniture.Where(recipe => recipe.CompanionObjectId > 0).Select(recipe => recipe.CompanionObjectId),
+            .. catalog.Furniture.Where(recipe => recipe.RugCornerObjectId > 0).Select(recipe => recipe.RugCornerObjectId)];
         var definitions = await scope.ServiceProvider.GetRequiredService<IGameObjectService>()
             .FindGameObjectDefinitionsByIdsAsync(objectIds, token);
         if (!IsCurrent(character, target) || !maps.TryCreateDimension(out var dimension))
@@ -496,7 +504,8 @@ internal sealed class PlayerOwnedHouseService(
             var roomObjects = region.GetRegionPartByLocalPart(room.Tile.X, room.Tile.Y, 0).FindAllGameObjects();
             foreach (var (_, key, hotspotId, _, companionId) in FurnitureSlots.Where(slot => slot.Room == room.RoomKey))
             {
-                var hotspots = roomObjects.Where(obj => obj.Id == hotspotId || (companionId != 0 && obj.Id == companionId))
+                var hotspots = roomObjects.Where(obj => obj.Id == hotspotId || (companionId != 0 && obj.Id == companionId) ||
+                    (hotspotId == ParlourRugCentre && obj.Id == ParlourRugCorner))
                     .OrderBy(obj => obj.Id != hotspotId).ToArray();
                 if (hotspots.Length == 0 || hotspots[0].Id != hotspotId)
                     throw new InvalidOperationException($"Room template '{room.RoomKey}' is missing hotspot {hotspotId}.");
@@ -513,7 +522,8 @@ internal sealed class PlayerOwnedHouseService(
         var pieces = new List<IGameObject>(hotspots.Length);
         foreach (var hotspot in hotspots)
         {
-            var objectId = hotspot.Id == hotspots[0].Id ? recipe.ObjectId : recipe.CompanionObjectId;
+            var objectId = hotspot.Id == ParlourRugCorner ? recipe.RugCornerObjectId :
+                hotspot.Id == hotspots[0].Id ? recipe.ObjectId : recipe.CompanionObjectId;
             if (objectId == 0)
             {
                 visit.Region.Remove(hotspot);

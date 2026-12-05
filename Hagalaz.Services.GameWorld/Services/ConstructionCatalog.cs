@@ -53,7 +53,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         var previewIds = furniture.Select(recipe => recipe.PreviewItemId).ToHashSet();
         var flatpackIds = furniture.Where(recipe => recipe.FlatpackItemId != 0).Select(recipe => recipe.FlatpackItemId).ToArray();
         if (!furniture.Any(recipe => recipe.Key == "CrudeWoodenChair") ||
-            furniture.SelectMany(recipe => new[] { recipe.ObjectId, recipe.CompanionObjectId }.Where(id => id > 0))
+            furniture.SelectMany(recipe => new[] { recipe.ObjectId, recipe.CompanionObjectId, recipe.RugCornerObjectId }.Where(id => id > 0))
                 .GroupBy(id => id).Any(group => group.Count() > 1) ||
             previewIds.Count != furniture.Length || flatpackIds.Distinct().Count() != flatpackIds.Length || flatpackIds.Any(previewIds.Contains))
             throw new InvalidOperationException("The Construction furniture catalog is missing the starter chair or has duplicate product IDs.");
@@ -73,7 +73,8 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             recipe.Ingredients.Count == 0 || recipe.Ingredients.Any(ingredient => ingredient.ItemId == 0 || ingredient.Count == 0) ||
             recipe.HammerItemId == 0 || recipe.SawItemId == 0 || recipe.Experience <= 0 ||
             string.IsNullOrWhiteSpace(recipe.HotspotGroup) || recipe.RequiredCookingLevel > 99 ||
-            recipe.CompanionObjectId < 0 || (recipe.HotspotGroup == "KitchenShelf") != (recipe.CompanionObjectId > 0) ||
+            recipe.CompanionObjectId < 0 || (recipe.HotspotGroup is "KitchenShelf" or "Rug") != (recipe.CompanionObjectId > 0) ||
+            (recipe.HotspotGroup == "Rug" && (recipe.PlacedObjectId < 3 || recipe.CompanionObjectId != recipe.PlacedObjectId - 1)) ||
             recipe.FlatpackLevelLimit > 99 || (recipe.FlatpackItemId != 0 && (recipe.FlatpackLevelLimit != 0 || recipe.PredecessorKey is not null)))
             throw new InvalidOperationException($"The Construction furniture definition '{recipe.FurnitureKey}' is invalid.");
 

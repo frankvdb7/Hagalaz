@@ -214,6 +214,113 @@ public sealed class PlayerOwnedHouseServiceTests
     }
 
     [TestMethod]
+    public async Task ParlourFireplaceUsesTheExistingRecipeAndProjectsAfterReentry()
+    {
+        using var fixture = new Fixture();
+        using var player = CreatePlayer();
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseLayout.EmptyParlour);
+        owner.Statistics.AddExperience(StatisticsConstants.Construction, 200);
+        fixture.Give(owner, 1761, 3);
+        fixture.Give(owner, 2347, 1);
+        fixture.Give(owner, 8794, 1);
+
+        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        var hotspot = fixture.Find(owner, 35, 31, 15418);
+        fixture.MoveNear(owner, hotspot);
+        CollectionAssert.Contains(fixture.Houses.FindFurnitureProducts(owner, hotspot, BuildFurniture).ToArray(), 8325);
+        fixture.Houses.Confirm(owner, hotspot, BuildFurniture, 8325);
+        await fixture.TickUntil(() => fixture.Saves.Count == 1);
+        fixture.Acknowledge();
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+        Assert.AreEqual(0, owner.Inventory.Items.GetCountById(1761));
+        Assert.AreEqual(13609, fixture.Find(owner, 35, 31, 13609).Id);
+
+        var exit = fixture.Find(owner, 27, 27, 13405);
+        fixture.MoveNear(owner, exit);
+        fixture.Houses.Confirm(owner, exit, Leave);
+        await fixture.TickUntil(() => owner.Location.Dimension == 0);
+        fixture.Houses.Confirm(owner, fixture.Portal, Enter);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        var fireplace = fixture.Find(owner, 35, 31, 13609);
+        fixture.MoveNear(owner, fireplace);
+        Assert.AreEqual("ClayFireplace", fixture.Houses.FindInstalledFurniture(owner, fireplace)?.Key);
+    }
+
+    [TestMethod]
+    public async Task ParlourFurnishingsProjectAndPersistAllTheirPieces()
+    {
+        using var fixture = new Fixture();
+        using var player = CreatePlayer();
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseLayout.EmptyParlour);
+        owner.Statistics.AddExperience(StatisticsConstants.Construction, 300);
+        fixture.Give(owner, 8790, 5);
+        fixture.Give(owner, 960, 3);
+        fixture.Give(owner, 1539, 3);
+        fixture.Give(owner, 2347, 1);
+        fixture.Give(owner, 8794, 1);
+        fixture.Give(owner, 8510, 1);
+        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+
+        var corner = Objects(15415)[0];
+        fixture.MoveNear(owner, corner);
+        fixture.Houses.Confirm(owner, corner, BuildFurniture, 8316);
+        await fixture.TickUntil(() => fixture.Saves.Count == 1);
+        fixture.Acknowledge();
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+        Assert.AreEqual(3, owner.Inventory.Items.GetCountById(8790));
+        Assert.HasCount(4, Objects(13588));
+        Assert.HasCount(8, Objects(13589));
+        Assert.HasCount(4, Objects(13590));
+        var placedCorner = Objects(13588).Single(piece => piece.Location.Equals(corner.Location));
+        Assert.AreEqual(corner.Rotation, placedCorner.Rotation);
+
+        var bookcaseSpace = Objects(15416)[0];
+        fixture.MoveNear(owner, bookcaseSpace);
+        fixture.Houses.Confirm(owner, bookcaseSpace, InstallFlatpack, 8510);
+        await fixture.TickUntil(() => fixture.Saves.Count == 2);
+        fixture.Acknowledge();
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+        Assert.HasCount(2, Objects(13597));
+        Assert.AreEqual(0, owner.Inventory.Items.GetCountById(8510));
+
+        var curtainSpace = Objects(15419)[0];
+        fixture.MoveNear(owner, curtainSpace);
+        fixture.Houses.Confirm(owner, curtainSpace, BuildFurniture, 8322);
+        await fixture.TickUntil(() => fixture.Saves.Count == 3);
+        fixture.Acknowledge();
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+        Assert.HasCount(8, Objects(13603));
+
+        var exit = fixture.Find(owner, 27, 27, 13405);
+        fixture.MoveNear(owner, exit);
+        fixture.Houses.Confirm(owner, exit, Leave);
+        await fixture.TickUntil(() => owner.Location.Dimension == 0);
+        fixture.Houses.Confirm(owner, fixture.Portal, EnterBuildingMode);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        Assert.HasCount(4, Objects(13588));
+        Assert.HasCount(8, Objects(13589));
+        Assert.HasCount(4, Objects(13590));
+        Assert.HasCount(2, Objects(13597));
+        Assert.HasCount(8, Objects(13603));
+
+        var edge = Objects(13589)[0];
+        fixture.MoveNear(owner, edge);
+        fixture.Houses.Confirm(owner, edge, RemoveFurniture);
+        await fixture.TickUntil(() => fixture.Saves.Count == 4);
+        fixture.Acknowledge();
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+        Assert.IsEmpty(Objects(13588).Concat(Objects(13589)).Concat(Objects(13590)));
+        Assert.HasCount(16, Objects(15413).Concat(Objects(15414)).Concat(Objects(15415)));
+        Assert.HasCount(2, Objects(13597));
+        Assert.HasCount(8, Objects(13603));
+
+        IGameObject[] Objects(int id) => fixture.Maps.FindMapRegion(owner.Location.RegionId, owner.Location.Dimension)!
+            .FindAllGameObjects().Where(obj => obj.Id == id).ToArray();
+    }
+
+    [TestMethod]
     public async Task ChairChoices_CheckLevelAndRestoreIndependentHotspotsOnReentry()
     {
         using var fixture = new Fixture();
@@ -855,7 +962,7 @@ public sealed class PlayerOwnedHouseServiceTests
 
         public Fixture()
         {
-            foreach (var id in new[] { 960, 8778, 8782, 8496, 8502, 8508 })
+            foreach (var id in new[] { 960, 1761, 8778, 8782, 8790, 8496, 8502, 8508, 8510 })
             {
                 _itemScenario.DefineItem(id, stackable: false);
             }
@@ -865,7 +972,9 @@ public sealed class PlayerOwnedHouseServiceTests
             IReadOnlyDictionary<int, IGameObjectDefinition> objects = new Dictionary<int, IGameObjectDefinition>
             {
                 [13405] = Definition(), [13581] = Definition(), [13584] = Definition(), [13587] = Definition(), [13704] = Definition(), [13706] = Definition(), [13707] = Definition(), [13708] = Definition(), [13528] = Definition(), [13578] = Definition(),
-                [13551] = Definition(), [13558] = Definition(), [13559] = Definition(), [13573] = Definition(), [13299] = Definition(), [13300] = Definition()
+                [13551] = Definition(), [13558] = Definition(), [13559] = Definition(), [13573] = Definition(), [13299] = Definition(), [13300] = Definition(),
+                [13609] = Definition(), [13588] = Definition(), [13589] = Definition(), [13590] = Definition(), [13597] = Definition(),
+                [13603] = Definition()
             };
             objectService.FindGameObjectDefinitionsByIdsAsync(Arg.Any<IEnumerable<int>>(), Arg.Any<CancellationToken>())
                 .Returns(Task.FromResult(objects));
@@ -892,6 +1001,13 @@ public sealed class PlayerOwnedHouseServiceTests
                     [], 0, 2347, 8794, 3100, "DiningTable", FlatpackItemId: 8560),
                 new ConstructionFurnitureDefinition("WoodenDiningBench", 13300, 8108, 10, [new(960, 4)], [1539, 4820], 4,
                     2347, 8794, 115, "DiningBench", FlatpackItemId: 8562),
+                new ConstructionFurnitureDefinition("ClayFireplace", 13609, 8325, 3, [new(1761, 3)], [], 0, 2347, 8794, 30, "Fireplace"),
+                new ConstructionFurnitureDefinition("BrownRug", 13590, 8316, 2, [new(8790, 2)], [], 0, 2347, 8794, 30,
+                    "Rug", CompanionObjectId: 13589),
+                new ConstructionFurnitureDefinition("WoodenBookcase", 13597, 8319, 4, [new(960, 4)], [1539, 4820], 4, 2347,
+                    8794, 115, "Bookcase", FlatpackItemId: 8510),
+                new ConstructionFurnitureDefinition("TornCurtains", 13603, 8322, 2, [new(960, 3), new(8790, 3)], [1539, 4820], 3, 2347,
+                    8794, 132, "Curtain"),
                 new ConstructionFurnitureDefinition("WoodenWorkbench", 13704, 8375, 17, [new(960, 5)], [1539, 4820], 5, 2347, 8794, 143,
                     "Workbench", FlatpackLevelLimit: 20),
                 new ConstructionFurnitureDefinition("SteelFramedWorkbench", 13706, 8377, 46, [new(8778, 6), new(2353, 4)], [], 0,
@@ -1058,6 +1174,8 @@ public sealed class PlayerOwnedHouseServiceTests
             new(15410, 2, 60, 0, 2, ShapeType.GroundDefault, Definition(), true),
             new(15411, 5, 60, 0, 1, ShapeType.GroundDefault, Definition(), true),
             new(15412, 4, 59, 0, 2, ShapeType.ComplexGroundDecoration, Definition(), true),
+            new(15418, 3, 63, 0, 1, ShapeType.ComplexGroundDecoration, Definition(), true),
+            .. ParlourDecoration(),
             new(15398, 19, 63, 0, 1, ShapeType.ComplexGroundDecoration, Definition(), true),
             new(15399, 23, 62, 0, 2, ShapeType.WallDecorationStraightZOffset, Definition(), true),
             new(15400, 17, 63, 0, 1, ShapeType.WallDecorationStraightZOffset, Definition(), true),
@@ -1086,6 +1204,23 @@ public sealed class PlayerOwnedHouseServiceTests
             new(15313, 19, 56, 0, 3, ShapeType.Wall, Definition(), true),
             new(15314, 20, 56, 0, 3, ShapeType.Wall, Definition(), true)
         ], []);
+
+        private static IEnumerable<MapRegionTemplateObject> ParlourDecoration()
+        {
+            foreach (var (id, x, y, rotation) in new[]
+            {
+                (15413, 3, 3, 2), (15413, 3, 4, 2), (15413, 4, 3, 2), (15413, 4, 4, 2),
+                (15414, 2, 3, 3), (15414, 2, 4, 3), (15414, 3, 2, 2), (15414, 3, 5, 0),
+                (15414, 4, 2, 2), (15414, 4, 5, 0), (15414, 5, 3, 1), (15414, 5, 4, 1),
+                (15415, 2, 2, 3), (15415, 2, 5, 0), (15415, 5, 2, 2), (15415, 5, 5, 1)
+            })
+                yield return new(id, x, 56 + y, 0, rotation, ShapeType.GroundDecoration, Definition(), true);
+
+            yield return new(15416, 0, 57, 0, 0, ShapeType.ComplexGroundDecoration, Definition(), true);
+            yield return new(15416, 7, 57, 0, 2, ShapeType.ComplexGroundDecoration, Definition(), true);
+            foreach (var (x, y, rotation) in new[] { (0, 2, 0), (0, 5, 0), (2, 0, 3), (2, 7, 1), (5, 0, 3), (5, 7, 1), (7, 2, 2), (7, 5, 2) })
+                yield return new(15419, x, 56 + y, 0, rotation, ShapeType.WallDecorationStraightZOffset, Definition(), true);
+        }
 
         private static IGameObjectDefinition Definition()
         {

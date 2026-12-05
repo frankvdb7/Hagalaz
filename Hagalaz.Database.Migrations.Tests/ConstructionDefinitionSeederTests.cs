@@ -51,7 +51,7 @@ public sealed class ConstructionDefinitionSeederTests
         Assert.AreEqual(250000, rooms["TreasureRoom"].CoinCost);
 
         var chairs = await context.SkillsConstructionFurniture.AsNoTracking().Include(recipe => recipe.Ingredients).ToListAsync();
-        Assert.HasCount(67, chairs);
+        Assert.HasCount(73, chairs);
         var chair = chairs.Single(chair => chair.FurnitureKey == "CrudeWoodenChair");
         Assert.AreEqual("CrudeWoodenChair", chair.FurnitureKey);
         Assert.AreEqual((byte)1, chair.RequiredLevel);
@@ -79,6 +79,11 @@ public sealed class ConstructionDefinitionSeederTests
         var opulentTable = chairs.Single(recipe => recipe.FurnitureKey == "OpulentDiningTable");
         CollectionAssert.AreEqual(new[] { (8782, 6), (8790, 4), (8784, 4), (8786, 2) },
             opulentTable.Ingredients.OrderBy(row => row.Order).Select(row => ((int)row.ItemId, (int)row.Count)).ToArray());
+        var opulentRug = chairs.Single(recipe => recipe.FurnitureKey == "OpulentRug");
+        Assert.AreEqual((13596, 13595, (byte)65, 360m),
+            (opulentRug.PlacedObjectId, opulentRug.CompanionObjectId, opulentRug.RequiredLevel, opulentRug.Experience));
+        CollectionAssert.AreEqual(new[] { (8790, 4), (8784, 1) },
+            opulentRug.Ingredients.OrderBy(row => row.Order).Select(row => ((int)row.ItemId, (int)row.Count)).ToArray());
         var workbenches = chairs.Where(row => row.HotspotGroup == "Workbench").OrderBy(row => row.RequiredLevel).ToArray();
         CollectionAssert.AreEqual(new[] { 13704, 13705, 13706, 13707, 13708 }, workbenches.Select(row => row.PlacedObjectId).ToArray());
         CollectionAssert.AreEqual(new string?[] { null, null, null, "SteelFramedWorkbench", "WorkbenchWithVice" },

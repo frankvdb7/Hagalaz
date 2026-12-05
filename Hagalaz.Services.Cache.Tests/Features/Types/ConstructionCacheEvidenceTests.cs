@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Hagalaz.Cache.Abstractions;
+using Hagalaz.Cache.Abstractions.Logic.Codecs;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Cache.Abstractions.Types.Providers;
 using Hagalaz.Cache.Extensions;
@@ -43,6 +44,86 @@ public sealed class ConstructionCacheEvidenceTests
     ];
 
     public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
+    public void ParlourRugBookcaseAndCurtainMarkersMatchTheirBuildableModels()
+    {
+        using var services = OpenPinnedCache();
+        var objects = services.GetRequiredService<ITypeProvider<IObjectType>>();
+        var items = services.GetRequiredService<ITypeProvider<IItemType>>();
+        var models = services.GetRequiredService<ICacheAPI>().ReadReferenceTable(7);
+        var parlour = services.GetRequiredService<IMapProvider>().Get(7503).Objects
+            .Where(o => o.X / 8 == 0 && o.Y / 8 == 7 && o.Z == 0).ToArray();
+        foreach (var (marker, copies) in new[] { (15413, 4), (15414, 8), (15415, 4), (15416, 2), (15419, 8) })
+        {
+            Assert.HasCount(copies, parlour.Where(o => o.Id == marker));
+            Assert.AreEqual("Build", objects.Get(marker).Actions[4]);
+        }
+
+        foreach (var id in Enumerable.Range(13588, 12))
+        {
+            var placed = (ObjectType)objects.Get(id);
+            Assert.AreEqual("Remove", placed.Actions[4]);
+            Assert.IsTrue(placed.ModelIDs.SelectMany(ids => ids).All(modelId => models.GetEntry(modelId) is not null));
+        }
+
+        foreach (var (preview, corner) in new[] { (8316, 13588), (8317, 13591), (8318, 13594) })
+            CollectionAssert.Contains(((ObjectType)objects.Get(corner)).ModelIDs.SelectMany(ids => ids).ToArray(), items.Get(preview).InterfaceModelId);
+
+        foreach (var (preview, placed, flatpack) in new[] { (8319, 13597, 8510), (8320, 13598, 8512), (8321, 13599, 8514) })
+        {
+            Assert.AreEqual("Search", objects.Get(placed).Actions[0]);
+            Assert.AreEqual(items.Get(preview).Name, items.Get(flatpack).Name);
+            Assert.AreEqual(-1, items.Get(flatpack).NoteTemplateId);
+            Assert.AreEqual(flatpack, items.Get(flatpack + 1).NoteId);
+        }
+    }
+
+    [TestMethod]
+    public void HouseFireplacesHaveMatchingLightAndBurningModelsInAllThreeRooms()
+    {
+        using var services = OpenPinnedCache();
+        var objects = services.GetRequiredService<ITypeProvider<IObjectType>>();
+        var maps = services.GetRequiredService<IMapProvider>();
+        var landscape = maps.Get(7503).Objects;
+        foreach (var (partX, partY, hotspot) in new[] { (0, 7, 15418), (4, 7, 15301), (6, 7, 15267) })
+        {
+            Assert.HasCount(1, landscape.Where(o => o.X / 8 == partX && o.Y / 8 == partY && o.Z == 0 && o.Id == hotspot));
+            Assert.AreEqual("Build", objects.Get(hotspot).Actions[4]);
+        }
+
+        foreach (var (unlit, lit, animation) in new[] { (13609, 13610, 3105), (13611, 13612, 477), (13613, 13614, 477) })
+        {
+            var fireplace = objects.Get(unlit);
+            var burning = objects.Get(lit);
+            Assert.AreEqual("Light", fireplace.Actions[0]);
+            Assert.AreEqual("Remove", fireplace.Actions[4]);
+            Assert.AreEqual(fireplace.Name, burning.Name);
+            CollectionAssert.Contains(((ObjectType)burning).AnimationIDs!, animation);
+        }
+    }
+
+    [TestMethod]
+    public void DiningBenchTiersHaveSeatActionsAndTheSeatedRenderSet()
+    {
+        using var services = OpenPinnedCache();
+        var objects = services.GetRequiredService<ITypeProvider<IObjectType>>();
+        foreach (var id in Enumerable.Range(13300, 7))
+        {
+            var seat = objects.Get(id);
+            Assert.AreEqual("Sit-on", seat.Actions[0]);
+            Assert.AreEqual("Remove", seat.Actions[4]);
+            Assert.AreEqual(1, seat.SizeX);
+            Assert.AreEqual(1, seat.SizeY);
+        }
+
+        const int seatedRender = 1489;
+        var cache = services.GetRequiredService<ICacheAPI>();
+        var member = cache.ReadReferenceTable(2).GetEntry(32)!.GetEntry(seatedRender)!;
+        using var data = cache.Read(2, 32, member.Index);
+        var render = services.GetRequiredService<ITypeCodec<IRenderAnimationType>>().Decode(seatedRender, data);
+        Assert.AreEqual(11678, render.StandWalk?.Stand);
+    }
 
     [TestMethod]
     public void RoomMenuHasTwentyThreeBuildChoicesAndExpectedCallbacks()
