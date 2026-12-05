@@ -235,6 +235,54 @@ public sealed class PlayerOwnedHouseServiceTests
     }
 
     [TestMethod]
+    public async Task Building_SavesAndProjectsTheStagedPlanWhenLevelUpNotificationThrows()
+    {
+        using var fixture = new Fixture();
+        using var player = CreatePlayer();
+        var owner = fixture.AddPlayer(player, 1, 0, ParlourPlan);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        var hotspot = fixture.Find(owner, 36, 27, 15412);
+        fixture.MoveNear(owner, hotspot);
+        fixture.Give(owner, 960, 2);
+        fixture.Give(owner, 1539, 2);
+        fixture.Give(owner, 2347, 1);
+        fixture.Give(owner, 8794, 1);
+        owner.Statistics.SetSkillExperience(StatisticsConstants.Construction, 17);
+
+        PlayerOwnedHousePlan? planAtLevelUp = null;
+        var levelUps = 0;
+        var events = new InMemoryEventBus();
+        events.Listen<SkillLevelUpEvent>(_ =>
+        {
+            planAtLevelUp = ((IPlayerOwnedHouseOwner)owner).HousePlan;
+            levelUps++;
+            throw new InvalidOperationException("Level-up notification failed.");
+        });
+        owner.EventManager.Returns(events);
+        CharacterModel? captured = null;
+        var binding = new PlayerOwnedHouseSnapshot();
+        fixture.Dehydration.Dehydrate(owner).Returns(_ => captured = binding.Dehydrate(owner, new CharacterModel()));
+
+        fixture.Houses.QueueFurnitureAction(owner, hotspot, BuildFurniture, 8309);
+        await fixture.TickUntil(() => fixture.Saves.Count > 0 || fixture.Scheduler.Tasks.Count == 0);
+
+        Assert.AreEqual(1, levelUps);
+        var parlour = planAtLevelUp?.Rooms.Single(room => room.RoomKey == "Parlour");
+        Assert.AreEqual("CrudeWoodenChair", parlour?.Furnishings.SingleOrDefault()?.RecipeKey);
+        Assert.AreSame(planAtLevelUp, captured?.HousePlan);
+        Assert.AreEqual(83d, owner.Statistics.GetSkillExperience(StatisticsConstants.Construction));
+        Assert.AreEqual((0, 0), (owner.Inventory.Items.GetCountById(960), owner.Inventory.Items.GetCountById(1539)));
+        Assert.HasCount(1, fixture.Saves);
+        Assert.AreSame(hotspot, fixture.Find(owner, 36, 27, 15412));
+
+        fixture.Acknowledge();
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+        Assert.AreEqual(13581, fixture.Find(owner, 36, 27, 13581).Id);
+        Assert.HasCount(1, fixture.Saves);
+    }
+
+    [TestMethod]
     public async Task ParlourFireplaceUsesTheExistingRecipeAndProjectsAfterReentry()
     {
         using var fixture = new Fixture();

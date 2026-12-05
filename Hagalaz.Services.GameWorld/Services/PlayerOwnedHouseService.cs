@@ -74,17 +74,16 @@ internal sealed class PlayerOwnedHouseService(
                 !visit.Rooms.Contains(HouseRoomGeometry.Adjacent(position, target.Rotation));
         }
 
-        var slot = FindFurnitureSlot(visit, target);
+        var (slot, isPlaced) = FindFurnitureTarget(visit, target);
         if (slot.Key is null)
             return false;
 
-        var isPlaced = visit.Furniture.TryGetValue(slot, out var placed) && placed.Any(piece => ReferenceEquals(piece, target));
         return action switch
         {
             MakeFlatpack => isPlaced && catalog.Furniture.Any(recipe => recipe.ObjectId == target.Id && recipe.FlatpackLevelLimit > 0),
-            UpgradeFurniture => isPlaced && FurnitureChoices(plan, slot).Any(),
+            UpgradeFurniture => isPlaced && FurnitureChoices(plan, visit, slot).Any(),
             RemoveFurniture => isPlaced,
-            BuildFurniture or InstallFlatpack => !isPlaced && visit.FurnitureHotspots[slot].Markers.Any(piece => ReferenceEquals(piece, target)),
+            BuildFurniture or InstallFlatpack => !isPlaced,
             _ => false
         };
     }
@@ -95,8 +94,8 @@ internal sealed class PlayerOwnedHouseService(
             character is not IPlayerOwnedHouseOwner { HousePlan: { } plan })
             return [];
 
-        var slot = FindFurnitureSlot(_visits[character], target);
-        var recipes = action == MakeFlatpack ? FlatpackProducts(target) : FurnitureChoices(plan, slot);
+        var visit = _visits[character];
+        var recipes = action == MakeFlatpack ? FlatpackProducts(target) : FurnitureChoices(plan, visit, FindFurnitureTarget(visit, target).Slot);
         return recipes.Select(recipe => recipe.PreviewItemId).ToArray();
     }
 
@@ -106,10 +105,11 @@ internal sealed class PlayerOwnedHouseService(
         return catalog.Furniture.Where(recipe => recipe.FlatpackItemId != 0 && recipe.RequiredLevel <= limit);
     }
 
-    private IEnumerable<ConstructionFurnitureDefinition> FurnitureChoices(PlayerOwnedHousePlan plan, (HouseRoomPosition Position, string Key) slot)
+    private IEnumerable<ConstructionFurnitureDefinition> FurnitureChoices(PlayerOwnedHousePlan plan, Visit visit,
+        (HouseRoomPosition Position, string Key) slot)
     {
         var room = plan.Rooms.Single(room => room.Position == slot.Position);
-        var group = catalog.Hotspots.Single(entry => entry.RoomKey == room.RoomKey && entry.Key == slot.Key).FurnitureGroup;
+        var group = visit.FurnitureHotspots[slot].Definition.FurnitureGroup;
         var installed = room.Furnishings.FirstOrDefault(entry => entry.HotspotKey == slot.Key);
         return catalog.Furniture.Where(recipe => recipe.HotspotGroup == group && recipe.PredecessorKey == installed?.RecipeKey);
     }
@@ -174,8 +174,7 @@ internal sealed class PlayerOwnedHouseService(
             return null;
 
         var visit = _visits[character];
-        var slot = FindFurnitureSlot(visit, target);
-        if (slot.Key is null || !visit.Furniture.TryGetValue(slot, out var pieces) || !pieces.Any(piece => ReferenceEquals(piece, target)))
+        if (!FindFurnitureTarget(visit, target).IsPlaced)
             return null;
 
         return catalog.Furniture.FirstOrDefault(recipe => recipe.ObjectId == target.Id || recipe.CompanionObjectId == target.Id ||
@@ -242,7 +241,6 @@ internal sealed class PlayerOwnedHouseService(
             var owner = (IPlayerOwnedHouseOwner)character;
             var plan = owner.HousePlan!;
             _visits.TryGetValue(character, out var active);
-            var slot = active is null ? default : FindFurnitureSlot(active, target);
             if (action == MakeFlatpack)
             {
                 var product = FlatpackProducts(target).FirstOrDefault(recipe => recipe.PreviewItemId == previewItemId);
@@ -255,10 +253,11 @@ internal sealed class PlayerOwnedHouseService(
                 return;
             }
 
+            var slot = active is null ? default : FindFurnitureTarget(active, target).Slot;
             ConstructionFurnitureDefinition? furniture = null;
             if (action is BuildFurniture or UpgradeFurniture or InstallFlatpack)
             {
-                furniture = FurnitureChoices(plan, slot).FirstOrDefault(recipe => action == InstallFlatpack
+                furniture = FurnitureChoices(plan, active!, slot).FirstOrDefault(recipe => action == InstallFlatpack
                     ? recipe.FlatpackItemId != 0 && recipe.FlatpackItemId == flatpackItemId
                     : recipe.PreviewItemId == previewItemId);
                 if (furniture is null)
@@ -278,23 +277,29 @@ internal sealed class PlayerOwnedHouseService(
             IGameObject?[]? prepared = null;
             try
             {
+                IReadOnlyDictionary<int, MapRegionTemplate> templates;
+                IReadOnlyDictionary<int, IGameObjectDefinition> definitions;
                 if (active is not null)
                 {
-                    ValidateProjection(next, active.Templates, active.Definitions);
-                    if (furniture is not null)
-                        prepared = PrepareFurniture(active, slot, furniture);
+                    templates = active.Templates;
+                    definitions = active.Definitions;
                 }
-                else if (action == BuyHouse)
+                else
                 {
-                    var templates = await maps.LoadMappedRegionTemplatesAsync(Mappings(next), token);
+                    templates = await maps.LoadMappedRegionTemplatesAsync(Mappings(next), token);
                     await using var scope = scopeFactory.CreateAsyncScope();
-                    var definitions = await scope.ServiceProvider.GetRequiredService<IGameObjectService>()
+                    definitions = await scope.ServiceProvider.GetRequiredService<IGameObjectService>()
                         .FindGameObjectDefinitionsByIdsAsync([ExitPortal], token);
                     token.ThrowIfCancellationRequested();
                     if (!IsCurrent(character, target))
                         return;
-                    ValidateProjection(next, templates, definitions);
                 }
+
+                if (!CanDisplay(next) || !HouseRoomGeometry.IsConnected(next, catalog.Rooms, templates))
+                    throw new InvalidOperationException("The house plan cannot be projected.");
+                ValidateTemplatePlacements(next, templates, definitions);
+                if (furniture is not null)
+                    prepared = PrepareFurniture(active!, slot, furniture);
             }
             catch (Exception exception) when (!token.IsCancellationRequested)
             {
@@ -310,6 +315,9 @@ internal sealed class PlayerOwnedHouseService(
             }
 
             owner.HousePlan = next;
+            if (action is BuildFurniture or UpgradeFurniture)
+                construction.AwardFurnitureExperience(character, furniture!);
+
             await SaveChangeAsync(character, token);
             if (action == BuyHouse)
             {
@@ -384,7 +392,7 @@ internal sealed class PlayerOwnedHouseService(
         {
             BuyHouse => construction.TryBuyHouse(character),
             BuildRoom => construction.TryBuildRoom(character, room!),
-            BuildFurniture or UpgradeFurniture => construction.TryBuildFurniture(character, furniture!),
+            BuildFurniture or UpgradeFurniture => construction.TrySpendFurnitureMaterials(character, furniture!),
             InstallFlatpack => construction.TryInstallFlatpack(character, furniture!),
             RemoveRoom or RemoveFurniture => true,
             _ => throw new ArgumentOutOfRangeException(nameof(action), action, "Unknown construction mutation.")
@@ -445,7 +453,7 @@ internal sealed class PlayerOwnedHouseService(
                 return;
 
             var visit = new Visit(dimension, region, result.Templates, definitions, buildingMode);
-            ValidateProjection(plan, visit.Templates, visit.Definitions);
+            ValidateTemplatePlacements(plan, visit.Templates, visit.Definitions);
             Project(visit, plan);
 
             _visits.Add(character, visit);
@@ -505,16 +513,19 @@ internal sealed class PlayerOwnedHouseService(
 
     private static HouseRoomPosition RoomPositionOf(ILocation tile) => new(tile.RegionLocalX >> 3, tile.RegionLocalY >> 3, tile.Z);
 
-    private static (HouseRoomPosition Position, string Key) FindFurnitureSlot(Visit visit, IGameObject target) =>
-        visit.FurnitureHotspots.FirstOrDefault(entry => entry.Value.Markers.Any(piece => ReferenceEquals(piece, target)) ||
-            (visit.Furniture.TryGetValue(entry.Key, out var placed) && placed.Any(piece => ReferenceEquals(piece, target)))).Key;
+    private static ((HouseRoomPosition Position, string Key) Slot, bool IsPlaced) FindFurnitureTarget(Visit visit, IGameObject target)
+    {
+        foreach (var (slot, pieces) in visit.Furniture)
+            if (pieces.Any(piece => ReferenceEquals(piece, target)))
+                return (slot, true);
 
-    private void ValidateProjection(PlayerOwnedHousePlan plan, IReadOnlyDictionary<int, MapRegionTemplate> templates,
+        var markerSlot = visit.FurnitureHotspots.FirstOrDefault(entry => entry.Value.Markers.Any(marker => ReferenceEquals(marker, target))).Key;
+        return (markerSlot, false);
+    }
+
+    private void ValidateTemplatePlacements(PlayerOwnedHousePlan plan, IReadOnlyDictionary<int, MapRegionTemplate> templates,
         IReadOnlyDictionary<int, IGameObjectDefinition> definitions)
     {
-        if (!CanDisplay(plan) || !HouseRoomGeometry.IsConnected(plan, catalog.Rooms, templates))
-            throw new InvalidOperationException("The house plan cannot be projected.");
-
         _ = definitions[ExitPortal];
         foreach (var room in plan.Rooms)
         {
@@ -635,8 +646,7 @@ internal sealed class PlayerOwnedHouseService(
         ConstructionFurnitureDefinition? recipe)
     {
         var room = plan.Rooms.Single(room => room.Position == slot.Position);
-        var previous = room.Furnishings.FirstOrDefault(furnishing => furnishing.HotspotKey == slot.Key);
-        var furnishings = previous is null ? room.Furnishings : room.Furnishings.Remove(previous);
+        var furnishings = room.Furnishings.RemoveAll(furnishing => furnishing.HotspotKey == slot.Key);
         if (recipe is not null)
             furnishings = furnishings.Add(new HouseFurnishing(slot.Key, recipe.Key));
         return plan with { Rooms = plan.Rooms.Replace(room, room with { Furnishings = furnishings }) };

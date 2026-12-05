@@ -28,11 +28,30 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
     public bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room) =>
         TrySpendCoins(character, room.RequiredLevel, room.CoinCost);
 
-    public bool TryBuildFurniture(ICharacter character, ConstructionFurnitureDefinition recipe) =>
+    public bool TrySpendFurnitureMaterials(ICharacter character, ConstructionFurnitureDefinition recipe) =>
         TryCraft(character, recipe, outputItemId: null);
 
-    public bool TryMakeFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe) =>
-        recipe.FlatpackItemId != 0 && TryCraft(character, recipe, recipe.FlatpackItemId);
+    public bool TryMakeFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe)
+    {
+        if (recipe.FlatpackItemId == 0 || !TryCraft(character, recipe, recipe.FlatpackItemId))
+            return false;
+
+        AwardFurnitureExperience(character, recipe);
+        return true;
+    }
+
+    public void AwardFurnitureExperience(ICharacter character, ConstructionFurnitureDefinition recipe)
+    {
+        try
+        {
+            character.Statistics.AddExperience(StatisticsConstants.Construction, recipe.BaseExperience);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Construction committed but the experience update failed for {MasterId} and recipe {RecipeKey}",
+                character.MasterId, recipe.Key);
+        }
+    }
 
     public bool TryInstallFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe)
     {
@@ -79,7 +98,6 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
             return false;
 
         Commit(transaction, character);
-        character.Statistics.AddExperience(StatisticsConstants.Construction, recipe.BaseExperience);
         return true;
     }
 

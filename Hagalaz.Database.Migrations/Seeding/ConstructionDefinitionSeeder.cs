@@ -167,11 +167,8 @@ public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGa
         var existingHotspots = await context.SkillsConstructionHotspots
             .Select(hotspot => new { hotspot.RoomKey, hotspot.HotspotKey }).ToListAsync(cancellationToken);
         var hotspotKeys = existingHotspots.ToLookup(hotspot => hotspot.RoomKey, hotspot => hotspot.HotspotKey, StringComparer.OrdinalIgnoreCase);
-        foreach (var hotspot in Hotspots)
+        foreach (var hotspot in Hotspots.Where(hotspot => !hotspotKeys[hotspot.Room].Contains(hotspot.Key, StringComparer.OrdinalIgnoreCase)))
         {
-            if (hotspotKeys[hotspot.Room].Contains(hotspot.Key, StringComparer.OrdinalIgnoreCase))
-                continue;
-
             context.SkillsConstructionHotspots.Add(new SkillsConstructionHotspotDefinition
             {
                 RoomKey = hotspot.Room,

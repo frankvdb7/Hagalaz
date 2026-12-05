@@ -69,7 +69,7 @@ jobs:
         run: npx --yes @fission-ai/openspec@2.1.0 validate --archived --no-interactive
 
   duplication:
-    name: C# Duplication
+    name: C# Code Quality
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -81,12 +81,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Scan C# duplication
+      - name: Scan C# duplication and report complexity
         id: jscpd
         uses: kucherenko/jscpd@b82d84186389590fed0813d005391f3b8147dcfa # v5.4.3
         with:
           version: '5.4.3'
           config: .jscpd.json
+          extra-args: --summary --summary-by complexity
           reporters: console,json,sarif
           baseline-from-ref: ${{ github.event.pull_request.base.sha }}
           fail-on-new-clones: true

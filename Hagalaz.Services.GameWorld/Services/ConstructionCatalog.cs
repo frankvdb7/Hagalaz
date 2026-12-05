@@ -52,12 +52,10 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             throw new InvalidOperationException("The Construction ground-floor room definitions are incomplete.");
 
         var furniture = furnitureRows.Select(CreateFurniture).ToImmutableArray();
-        var previewIds = furniture.Select(recipe => recipe.PreviewItemId).ToHashSet();
-        var flatpackIds = furniture.Where(recipe => recipe.FlatpackItemId != 0).Select(recipe => recipe.FlatpackItemId).ToArray();
-        if (!furniture.Any(recipe => recipe.Key == "CrudeWoodenChair") ||
-            furniture.SelectMany(recipe => recipe.PlacedObjectIds())
-                .GroupBy(id => id).Any(group => group.Count() > 1) ||
-            previewIds.Count != furniture.Length || flatpackIds.Distinct().Count() != flatpackIds.Length || flatpackIds.Any(previewIds.Contains))
+        var productItems = furniture.Select(recipe => recipe.PreviewItemId)
+            .Concat(furniture.Select(recipe => recipe.FlatpackItemId).Where(id => id != 0));
+        if (!furniture.Any(recipe => recipe.Key == "CrudeWoodenChair") || HasDuplicateIds(productItems) ||
+            HasDuplicateIds(furniture.SelectMany(recipe => recipe.PlacedObjectIds())))
             throw new InvalidOperationException("The Construction furniture catalog is missing the starter chair or has duplicate product IDs.");
 
         foreach (var recipe in furniture.Where(recipe => recipe.PredecessorKey is not null))
@@ -93,7 +91,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         }
 
         if (hotspots.IsEmpty || hotspots.GroupBy(hotspot => hotspot.RoomKey)
-            .Any(room => room.SelectMany(hotspot => hotspot.MarkerIds()).GroupBy(id => id).Any(markers => markers.Count() > 1)))
+            .Any(room => HasDuplicateIds(room.SelectMany(hotspot => hotspot.MarkerIds()))))
             throw new InvalidOperationException("The Construction hotspot catalog is empty or reuses a marker in the same room.");
     }
 
@@ -117,7 +115,8 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
 
         var nails = recipe.NailItemIds.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(value =>
             ushort.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var itemId) ? (int)itemId : 0).ToImmutableArray();
-        if ((recipe.NailCount == 0) != nails.IsEmpty || nails.Contains(0) || recipe.Ingredients.Any(ingredient => nails.Contains(ingredient.ItemId)) || nails.Distinct().Count() != nails.Length)
+        if ((recipe.NailCount == 0) != nails.IsEmpty || nails.Contains(0) || recipe.Ingredients.Any(ingredient => nails.Contains(ingredient.ItemId)) ||
+            HasDuplicateIds(nails))
             throw new InvalidOperationException($"The Construction furniture definition '{recipe.FurnitureKey}' has invalid nail item IDs.");
 
         var ingredients = recipe.Ingredients.OrderBy(ingredient => ingredient.Order)
@@ -125,5 +124,11 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         return new(recipe.FurnitureKey, recipe.PlacedObjectId, recipe.PreviewItemId, recipe.RequiredLevel, ingredients,
             nails, recipe.NailCount, recipe.HammerItemId, recipe.SawItemId, (double)recipe.Experience, recipe.HotspotGroup, recipe.PredecessorKey,
             recipe.FlatpackItemId, recipe.FlatpackLevelLimit, recipe.RequiredCookingLevel, recipe.CompanionObjectId);
+    }
+
+    private static bool HasDuplicateIds(IEnumerable<int> ids)
+    {
+        var seen = new HashSet<int>();
+        return !ids.All(seen.Add);
     }
 }

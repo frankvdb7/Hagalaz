@@ -84,18 +84,21 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
         }
     }
 
-    private PlayerOwnedHouseAction? FindAction(ICharacter character, GameObjectClickType click) => click switch
+    private PlayerOwnedHouseAction? FindAction(ICharacter character, GameObjectClickType click)
     {
-        GameObjectClickType.Option1Click when houses.CanPerformAction(character, Owner, BuyHouse) => BuyHouse,
-        GameObjectClickType.Option1Click when houses.CanPerformAction(character, Owner, Enter) => Enter,
-        GameObjectClickType.Option1Click when houses.CanPerformAction(character, Owner, Leave) => Leave,
-        GameObjectClickType.Option1Click when houses.CanPerformAction(character, Owner, MakeFlatpack) => MakeFlatpack,
-        GameObjectClickType.Option4Click when houses.CanPerformAction(character, Owner, UpgradeFurniture) => UpgradeFurniture,
-        GameObjectClickType.Option5Click when houses.CanPerformAction(character, Owner, BuildRoom) => BuildRoom,
-        GameObjectClickType.Option5Click when houses.CanPerformAction(character, Owner, RemoveFurniture) => RemoveFurniture,
-        GameObjectClickType.Option5Click when houses.CanPerformAction(character, Owner, BuildFurniture) => BuildFurniture,
-        _ => null
-    };
+        ReadOnlySpan<PlayerOwnedHouseAction> candidates = click switch
+        {
+            GameObjectClickType.Option1Click => [BuyHouse, Enter, Leave, MakeFlatpack],
+            GameObjectClickType.Option4Click => [UpgradeFurniture],
+            GameObjectClickType.Option5Click => [BuildRoom, RemoveFurniture, BuildFurniture],
+            _ => []
+        };
+        foreach (var action in candidates)
+            if (houses.CanPerformAction(character, Owner, action))
+                return action;
+
+        return null;
+    }
 
     public override bool UseItemOnGameObject(IItem used, ICharacter character)
     {
@@ -204,16 +207,8 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
             return;
         }
 
-        const int pageSize = 3;
-        var choices = rooms.Skip(offset).Take(pageSize)
-            .Select(room => (Label(room, action), (Action)(() => houses.QueueRoomAction(clicker, target, action, room)))).ToList();
-        if (rooms.Count > pageSize)
-        {
-            var next = offset + pageSize < rooms.Count ? offset + pageSize : 0;
-            choices.Add((next == 0 ? "First page" : "Next page", () => OfferRooms(clicker, target, action, rooms, next)));
-        }
-
-        OfferChoices(clicker, target, choices);
+        var choices = rooms.Select(room => (Label(room, action), (Action)(() => houses.QueueRoomAction(clicker, target, action, room))));
+        OfferPage(clicker, target, choices, rooms.Count, offset, next => OfferRooms(clicker, target, action, rooms, next));
     }
 
     private string Label(HouseRoomOption option, PlayerOwnedHouseAction action)
@@ -259,15 +254,21 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
     private void OfferProductGroups(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action,
         IReadOnlyList<(string Text, Action Run)> choices, int offset = 0)
     {
-        const int pageSize = 3;
         if (houses.FindFurnitureProducts(clicker, target, action).Count == 0)
             return;
 
+        OfferPage(clicker, target, choices, choices.Count, offset, next => OfferProductGroups(clicker, target, action, choices, next));
+    }
+
+    private static void OfferPage(ICharacter clicker, IGameObject target, IEnumerable<(string Text, Action Run)> choices,
+        int count, int offset, Action<int> openPage)
+    {
+        const int pageSize = 3;
         var page = choices.Skip(offset).Take(pageSize).ToList();
-        if (choices.Count > pageSize)
+        if (count > pageSize)
         {
-            var next = offset + pageSize < choices.Count ? offset + pageSize : 0;
-            page.Add((next == 0 ? "First page" : "Next page", () => OfferProductGroups(clicker, target, action, choices, next)));
+            var next = offset + pageSize < count ? offset + pageSize : 0;
+            page.Add((next == 0 ? "First page" : "Next page", () => openPage(next)));
         }
 
         OfferChoices(clicker, target, page);

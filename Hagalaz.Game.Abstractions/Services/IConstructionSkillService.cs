@@ -10,7 +10,8 @@ public interface IConstructionSkillService
 
     bool TryBuyHouse(ICharacter character);
     bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room);
-    bool TryBuildFurniture(ICharacter character, ConstructionFurnitureDefinition recipe);
+    bool TrySpendFurnitureMaterials(ICharacter character, ConstructionFurnitureDefinition recipe);
+    void AwardFurnitureExperience(ICharacter character, ConstructionFurnitureDefinition recipe);
     bool TryMakeFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe);
     bool TryInstallFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe);
 }
