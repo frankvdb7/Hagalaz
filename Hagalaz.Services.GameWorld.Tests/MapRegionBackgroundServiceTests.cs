@@ -3,11 +3,13 @@ using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Model.Maps;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Store;
 using Hagalaz.Services.GameWorld.Builders;
 using Hagalaz.Services.GameWorld.Model.Creatures;
+using Hagalaz.Services.GameWorld.Model.Maps.GameObjects;
 using Hagalaz.Services.GameWorld.Services;
 using Hagalaz.Services.GameWorld.Store;
 using Microsoft.Extensions.DependencyInjection;
@@ -138,6 +140,72 @@ public sealed class MapRegionBackgroundServiceTests
         await service.ProcessRegionsOnceAsync(new Dictionary<int, ICharacter> { [42] = character });
 
         regionService.DidNotReceive().TrySuspendMapRegion(region);
+    }
+
+    [TestMethod]
+    public async Task IdleCleanup_RetainsOccupiedDimensionsAndRetiresVacantDynamicRegions()
+    {
+        var clock = Substitute.For<TimeProvider>();
+        clock.TimestampFrequency.Returns(TimeSpan.TicksPerSecond);
+        long timestamp = 0;
+        clock.GetTimestamp().Returns(_ => timestamp);
+        using var provider = CreateServiceProvider(Substitute.For<INpcService>());
+        var regions = new MapRegionService(provider, new LocationBuilder(), Substitute.For<IGameObjectBuilder>(),
+            Substitute.For<IGroundItemBuilder>(), Substitute.For<ILogger<MapRegionService>>(), Substitute.For<IMapper>(),
+            Substitute.For<IMapRegionLoadScheduler>(), Substitute.For<IRsTaskService>(), provider.GetRequiredService<IEntityStore>(), clock);
+        Assert.IsTrue(regions.TryCreateDimension(out var temporary));
+        var location = Location.Create(64, 64, 0, temporary!.Id);
+        var dynamicRegion = regions.GetOrCreateMapRegion(location.RegionId, temporary.Id);
+        dynamicRegion.MakeDynamic();
+        dynamicRegion.MarkReady();
+        var adjacent = regions.GetOrCreateMapRegion(Location.Create(128, 64, 0, temporary.Id).RegionId, temporary.Id);
+        adjacent.MarkReady();
+        var script = Substitute.For<IGameObjectScript>();
+        script.CanSuspend().Returns(true);
+        script.CanDestroy().Returns(true);
+        var destroyed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        script.When(value => value.OnDestroy()).Do(_ => destroyed.TrySetResult());
+        var definition = Substitute.For<IGameObjectDefinition>();
+        definition.SizeX.Returns(2);
+        definition.SizeY.Returns(1);
+        definition.ClipType.Returns(1);
+        var spanningObject = new GameObject(1, Location.Create(127, 65, 0, temporary.Id), 0,
+            ShapeType.ComplexGroundDecoration, false, definition, script);
+        dynamicRegion.Add(spanningObject);
+        Assert.AreEqual(CollisionFlag.ObjectTile, adjacent.GetCollision(0, 1, 0) & CollisionFlag.ObjectTile);
+
+        var overworld = regions.GetOrCreateMapRegion(location.RegionId, 0);
+        overworld.MakeDynamic();
+        overworld.MarkReady();
+        var character = Substitute.For<ICharacter>();
+        character.Location.Returns(Location.Create(256, 64, 0, temporary.Id));
+        character.Viewport.VisibleRegions.Returns([]);
+        var occupants = new Dictionary<int, ICharacter> { [1] = character };
+        using var cleanup = CreateService(regions);
+        await cleanup.ProcessRegionsOnceAsync(occupants);
+        timestamp = TimeSpan.FromMinutes(6).Ticks;
+        await cleanup.ProcessRegionsOnceAsync(occupants);
+        Assert.AreSame(dynamicRegion, regions.FindIdleRegionsByDimension(temporary.Id).Single());
+        Assert.AreSame(overworld, regions.FindIdleRegionsByDimension(0).Single());
+
+        await cleanup.ProcessRegionsOnceAsync(new Dictionary<int, ICharacter>());
+        Assert.IsFalse(regions.FindAllDimensions().Contains(temporary));
+        Assert.IsNotNull(regions.FindMapRegion(location.RegionId, 0));
+        Assert.IsTrue(regions.TryCreateDimension(out var replacement));
+        Assert.AreEqual(temporary.Id, replacement!.Id);
+        var replacementRegion = regions.GetOrCreateMapRegion(adjacent.Id, replacement.Id);
+        replacementRegion.FlagCollision(0, 1, 0, CollisionFlag.ObjectTile);
+
+        await cleanup.StartAsync(CancellationToken.None);
+        try
+        {
+            await destroyed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.AreEqual(CollisionFlag.ObjectTile, replacementRegion.GetCollision(0, 1, 0));
+        }
+        finally
+        {
+            await cleanup.StopAsync(CancellationToken.None);
+        }
     }
 
     [TestMethod]

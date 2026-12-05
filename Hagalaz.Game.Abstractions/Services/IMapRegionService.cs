@@ -189,5 +189,10 @@ namespace Hagalaz.Game.Abstractions.Services
         /// </summary>
         /// <param name="expectedDimension">The exact dimension instance to remove.</param>
         bool TryRemoveEmptyDimension(IDimension expectedDimension);
+
+        /// <summary>
+        /// Detaches a private dimension when its exact set of idle regions is eligible for destruction.
+        /// </summary>
+        bool TryRemoveIdleDimension(IDimension expectedDimension, IReadOnlyList<IMapRegion> expectedRegions);
     }
 }

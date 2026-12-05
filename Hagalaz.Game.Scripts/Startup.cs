@@ -22,6 +22,7 @@ using Hagalaz.Game.Scripts.Providers;
 using Hagalaz.Game.Scripts.Skills.Combat.Ranged.Crossbows;
 using Hagalaz.Game.Scripts.Skills.Combat.Ranged.Throwing;
 using Hagalaz.Game.Scripts.Skills.Cooking;
+using Hagalaz.Game.Scripts.Skills.Construction;
 using Hagalaz.Game.Scripts.Skills.Crafting;
 using Hagalaz.Game.Scripts.Skills.Farming;
 using Hagalaz.Game.Scripts.Skills.Fishing;
@@ -63,6 +64,7 @@ namespace Hagalaz.Game.Scripts
             services.AddSingleton<ISummoningSkillService, SummoningSkillService>();
             services.AddSingleton<IWoodcuttingSkillService, WoodcuttingSkillService>();
             services.AddSingleton<ICraftingSkillService, CraftingSkillService>();
+            services.AddSingleton<IConstructionSkillService, ConstructionSkillService>();
             services.AddSingleton<IFarmingSkillService, FarmingSkillService>();
             services.AddSingleton<IFletchingSkillService, FletchingSkillService>();
             services.AddSingleton<IAgilityCourse, GnomeBasicCourse>();
@@ -83,6 +85,9 @@ namespace Hagalaz.Game.Scripts
             services.AddTransient<LeatherTask>();
             services.AddTransient<ForgeTask>();
             services.AddTransient<CookingTask>();
+            services.AddTransient<WaterContainerFiller>();
+            services.AddTransient<KitchenSupplies>();
+            services.AddTransient<HouseTea>();
             services.AddTransient<SmeltTask>();
             services.AddTransient<CutGemTask>();
             services.AddTransient<SilverTask>();

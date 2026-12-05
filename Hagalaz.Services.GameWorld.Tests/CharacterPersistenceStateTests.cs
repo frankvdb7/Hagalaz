@@ -7,6 +7,38 @@ namespace Hagalaz.Services.GameWorld.Tests;
 public sealed class CharacterPersistenceStateTests
 {
     [TestMethod]
+    public async Task WatchNextCommit_IgnoresOlderAndConflictingReceiptsAndAcceptsANewerCapture()
+    {
+        var state = new CharacterPersistenceState();
+        state.InitializeRevision(42, 4, 3);
+        var previous = CreateReceipt(Guid.NewGuid(), state.NextRevision(42));
+        state.MarkPending(42, "previous", previous);
+        var mutation = state.WaitForNextCommitAsync(42, 3);
+        state.Acknowledge(42, previous.CorrelationId, previous.SnapshotRevision, CharacterPersistenceOutcome.Committed);
+        Assert.IsFalse(mutation.IsCompleted);
+
+        var conflict = CreateReceipt(Guid.NewGuid(), state.NextRevision(42));
+        state.MarkPending(42, "conflict", conflict);
+        state.Acknowledge(42, conflict.CorrelationId, conflict.SnapshotRevision, CharacterPersistenceOutcome.Conflict);
+        Assert.IsFalse(mutation.IsCompleted);
+
+        var newer = CreateReceipt(Guid.NewGuid(), state.NextRevision(42));
+        state.MarkPending(42, "later", newer);
+        state.Acknowledge(42, newer.CorrelationId, newer.SnapshotRevision, CharacterPersistenceOutcome.Duplicate);
+        await mutation.WaitAsync(TimeSpan.FromSeconds(1));
+    }
+
+    [TestMethod]
+    public void WatchNextCommit_CancelsWhenItsSessionIsReleased()
+    {
+        var state = new CharacterPersistenceState();
+        state.InitializeRevision(42, 4, 3);
+        var mutation = state.WaitForNextCommitAsync(42, 3);
+        Assert.IsTrue(state.Release(42, 3));
+        Assert.IsTrue(mutation.IsCanceled);
+    }
+
+    [TestMethod]
     public void Acknowledge_RequiresExactCorrelationAndRevision()
     {
         var state = new CharacterPersistenceState();

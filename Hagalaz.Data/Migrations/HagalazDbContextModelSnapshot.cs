@@ -494,6 +494,23 @@ namespace Hagalaz.Data.Migrations
                     MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "latin1");
                 });
 
+            modelBuilder.Entity("Hagalaz.Data.Entities.CharacterHouse", b =>
+                {
+                    b.Property<uint>("MasterId")
+                        .HasColumnType("int(11) unsigned")
+                        .HasColumnName("master_id");
+
+                    b.Property<string>("PlotData")
+                        .IsRequired()
+                        .HasColumnType("json")
+                        .HasColumnName("plot_data");
+
+                    b.HasKey("MasterId")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("characters_houses", (string)null);
+                });
+
             modelBuilder.Entity("Hagalaz.Data.Entities.CharactersAppeal", b =>
                 {
                     b.Property<uint>("Id")
@@ -3535,6 +3552,165 @@ namespace Hagalaz.Data.Migrations
                     MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "utf8");
                 });
 
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition", b =>
+                {
+                    b.Property<string>("FurnitureKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("furniture_key");
+
+                    b.Property<int>("CompanionObjectId")
+                        .HasColumnType("int")
+                        .HasColumnName("companion_object_id");
+
+                    b.Property<decimal>("Experience")
+                        .HasPrecision(11, 2)
+                        .HasColumnType("decimal(11,2)")
+                        .HasColumnName("experience");
+
+                    b.Property<ushort>("FlatpackItemId")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("flatpack_item_id");
+
+                    b.Property<byte>("FlatpackLevelLimit")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("flatpack_level_limit");
+
+                    b.Property<ushort>("HammerItemId")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("hammer_item_id");
+
+                    b.Property<string>("HotspotGroup")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasDefaultValue("Chair")
+                        .HasColumnName("hotspot_group");
+
+                    b.Property<byte>("NailCount")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("nail_count");
+
+                    b.Property<string>("NailItemIds")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .HasColumnName("nail_item_ids");
+
+                    b.Property<int>("PlacedObjectId")
+                        .HasColumnType("int")
+                        .HasColumnName("placed_object_id");
+
+                    b.Property<string>("PredecessorKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("predecessor_key");
+
+                    b.Property<ushort>("PreviewItemId")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("preview_item_id");
+
+                    b.Property<byte>("RequiredCookingLevel")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("required_cooking_level");
+
+                    b.Property<byte>("RequiredLevel")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("required_level");
+
+                    b.Property<ushort>("SawItemId")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("saw_item_id");
+
+                    b.HasKey("FurnitureKey")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("skills_construction_furniture", (string)null);
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionFurnitureIngredient", b =>
+                {
+                    b.Property<string>("FurnitureKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("furniture_key");
+
+                    b.Property<byte>("Order")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("ingredient_order");
+
+                    b.Property<byte>("Count")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("item_count");
+
+                    b.Property<ushort>("ItemId")
+                        .HasColumnType("smallint(6) unsigned")
+                        .HasColumnName("item_id");
+
+                    b.HasKey("FurnitureKey", "Order")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("skills_construction_furniture_ingredients", (string)null);
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionHotspotDefinition", b =>
+                {
+                    b.Property<string>("RoomKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("room_key");
+
+                    b.Property<string>("HotspotKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("hotspot_key");
+
+                    b.Property<int?>("CompanionMarkerId")
+                        .HasColumnType("int")
+                        .HasColumnName("companion_marker_id");
+
+                    b.Property<int?>("CornerMarkerId")
+                        .HasColumnType("int")
+                        .HasColumnName("corner_marker_id");
+
+                    b.Property<string>("FurnitureGroup")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("furniture_group");
+
+                    b.Property<int>("PrimaryMarkerId")
+                        .HasColumnType("int")
+                        .HasColumnName("primary_marker_id");
+
+                    b.HasKey("RoomKey", "HotspotKey")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("skills_construction_hotspots", (string)null);
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionRoomDefinition", b =>
+                {
+                    b.Property<string>("RoomKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("room_key");
+
+                    b.Property<int>("CoinCost")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("coin_cost");
+
+                    b.Property<byte>("RequiredLevel")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("required_level");
+
+                    b.HasKey("RoomKey")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("skills_construction_rooms", (string)null);
+                });
+
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsCookingFoodDefinition", b =>
                 {
                     b.Property<ushort>("ItemId")
@@ -5862,6 +6038,16 @@ namespace Hagalaz.Data.Migrations
                     b.Navigation("Moderator");
                 });
 
+            modelBuilder.Entity("Hagalaz.Data.Entities.CharacterHouse", b =>
+                {
+                    b.HasOne("Hagalaz.Data.Entities.Character", null)
+                        .WithOne()
+                        .HasForeignKey("Hagalaz.Data.Entities.CharacterHouse", "MasterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_characters_houses_master_id");
+                });
+
             modelBuilder.Entity("Hagalaz.Data.Entities.CharactersAppeal", b =>
                 {
                     b.HasOne("Hagalaz.Data.Entities.Character", "Master")
@@ -6677,6 +6863,30 @@ namespace Hagalaz.Data.Migrations
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization", b =>
                 {
                     b.Navigation("Tokens");
+                });
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionFurnitureIngredient", b =>
+                {
+                    b.HasOne("Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition", null)
+                        .WithMany("Ingredients")
+                        .HasForeignKey("FurnitureKey")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_construction_furniture_ingredient");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionHotspotDefinition", b =>
+                {
+                    b.HasOne("Hagalaz.Data.Entities.SkillsConstructionRoomDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("RoomKey")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_construction_hotspot_room");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition", b =>
+                {
+                    b.Navigation("Ingredients");
                 });
 #pragma warning restore 612, 618
         }

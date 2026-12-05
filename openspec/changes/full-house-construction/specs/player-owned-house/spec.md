@@ -1,0 +1,98 @@
+# Player-owned house delta
+
+## RENAMED Requirements
+
+- FROM: `### Requirement: The owner can build one fixed Parlour`
+- TO: `### Requirement: The owner can build and remove rooms`
+- FROM: `### Requirement: The owner can build or remove one crude wooden chair`
+- TO: `### Requirement: The owner can build upgrade and remove furnishings`
+
+## MODIFIED Requirements
+
+### Requirement: The owner can build and remove rooms
+
+The system SHALL allow an owner in building mode to build eligible rooms on empty connected plot tiles. It SHALL enforce the level, coin cost, floor, supported orientation, access, and house size rules of the selected room and plot. The owner SHALL be able to remove a room while preserving required access and structural support.
+
+#### Scenario: An owner places a room
+
+- **GIVEN** the owner has the required coins and Construction level and has selected a legal room tile and orientation
+- **WHEN** the owner confirms the build in building mode
+- **THEN** the room appears with the selected orientation and the exact coin cost is charged once
+- **AND** a Parlour remains available at level 1 for 1,000 coins
+
+#### Scenario: A room build is invalid or cancelled
+
+- **WHEN** a player cancels a room selection or attempts a build without ownership or building mode, in an occupied or unsupported tile, with an invalid doorway or orientation, past the house limit, or without the required level or coins
+- **THEN** the layout and coin balance stay unchanged
+
+#### Scenario: A removal would leave unusable rooms
+
+- **WHEN** removing a room would remove the last usable entrance or leave surviving rooms unsupported or unreachable
+- **THEN** the removal is rejected and the layout stays unchanged
+
+### Requirement: The owner can build upgrade and remove furnishings
+
+The system SHALL offer every catalog-supported furnishing for the selected hotspot. In building mode an owner SHALL be able to build, upgrade, and remove furnishings according to each option's requirements. A successful build or upgrade SHALL consume the applicable ingredients and award the applicable Construction XP once.
+
+#### Scenario: The owner builds a furnishing from a choice of recipes
+
+- **GIVEN** the owner has selected an eligible empty hotspot and meets the chosen recipe's material, level, tool, and prerequisite requirements
+- **WHEN** the owner confirms the chosen build in building mode
+- **THEN** the chosen furnishing replaces the indicated hotspot and its materials and XP apply once
+- **AND** the crude wooden chair remains available at level 1 with a hammer and saw, two ordinary planks, two eligible nails, and 66 base XP
+
+#### Scenario: A build or upgrade is invalid or repeated
+
+- **WHEN** a player confirms a stale selection, an unsupported furnishing, an upgrade without its predecessor, an occupied hotspot, or an action without the required materials, tools, level, ownership or building mode
+- **THEN** no additional layout, inventory, or XP change occurs
+
+#### Scenario: The owner removes a furnishing
+
+- **GIVEN** a removable furnishing is present
+- **WHEN** the owner confirms its removal in building mode
+- **THEN** the original hotspot becomes available again without a material refund or XP award
+
+## ADDED Requirements
+
+### Requirement: Construction exposes the complete supported build catalog
+
+The system SHALL expose each revision-742 house room variant, its applicable hotspot options, and each eligible flatpack with its verified requirements and resultant buildable. Distinct hotspots with the same appearance SHALL retain their independent placement state.
+
+#### Scenario: A player opens a room or hotspot build menu
+
+- **WHEN** the owner opens a build menu in a valid location
+- **THEN** its choices correspond to the applicable catalog entries and show the relevant requirements
+- **AND** building in one hotspot leaves other placements of that hotspot type intact
+
+### Requirement: Owners can produce and install eligible flatpacks
+
+The system SHALL allow a player to produce catalog-supported flatpacks using an appropriate workbench, subject to recipe skill, ingredients, tool, and inventory requirements. The system SHALL allow the owner to place a compatible flatpack at an eligible house hotspot under its placement rules.
+
+#### Scenario: A workbench produces a flatpack and the owner places it
+
+- **GIVEN** the player meets the recipe and workbench requirements and the output fits in inventory
+- **WHEN** the player makes the flatpack and subsequently installs it at a compatible empty hotspot
+- **THEN** production consumes the recipe materials once, awards production XP once, and creates the flatpack item
+- **AND** installation consumes that item once and places the specified furnishing with its applicable installation reward
+
+#### Scenario: A bench or hotspot is ineligible
+
+- **WHEN** the bench tier is too low, the output cannot fit, or a flatpack is used on an incompatible or occupied hotspot
+- **THEN** the affected action consumes no items and awards no XP
+
+### Requirement: Built features retain their usable configuration
+
+The system SHALL expose the applicable interactions for built features and restore each feature and its persistent configuration when the house is reopened. Vertical connections SHALL link the intended reachable floors.
+
+#### Scenario: An owner reopens a configured house after restart
+
+- **GIVEN** the owner has built and configured a functional feature and has built a supported vertical connection
+- **WHEN** the owner logs in after a restart and enters a fresh house instance
+- **THEN** the configured feature performs its verified interaction and the vertical connection reaches the correct floor
+- **AND** unaffected rooms and furnishings are restored in their original positions and orientations
+
+#### Scenario: An existing house opens after the catalog expansion
+
+- **GIVEN** a house saved before the expanded layout was introduced
+- **WHEN** the owner signs in and enters it after the update
+- **THEN** the same rooms, chair state, and safe return location are available

@@ -10,6 +10,9 @@ namespace Hagalaz.Game.Abstractions.Model.Items
     /// </summary>
     public interface IItemScript
     {
+        /// <summary>Whether this item expires when its owner leaves their house.</summary>
+        bool IsHouseSupply { get; }
+
         /// <summary>
         /// Checks if a character can trade a specific item.
         /// </summary>

@@ -1,0 +1,119 @@
+using Hagalaz.Game.Abstractions.Builders.Item;
+using Hagalaz.Game.Abstractions.Collections;
+using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Model.GameObjects;
+using Hagalaz.Game.Abstractions.Model.Items;
+using Hagalaz.Game.Abstractions.Model.Widgets;
+using Hagalaz.Game.Abstractions.Services;
+using Hagalaz.Game.Abstractions.Services.Model;
+using Hagalaz.Game.Common.Events.Character;
+using Hagalaz.Game.Scripts.Model.GameObjects;
+using Hagalaz.Game.Scripts.Skills.Construction;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+
+namespace Hagalaz.Game.Scripts.Tests.GameObjects;
+
+[TestClass]
+public sealed class KitchenSupplyTests
+{
+    [TestMethod]
+    public void BarrelFillsAHouseGlassOnlyWhenTheBarrelIsInstalled()
+    {
+        var (owner, inventory) = CreateInventory();
+        var glass = NewItem(7742);
+        var drink = NewItem(7754);
+        inventory.Items.GetInstanceSlot(glass).Returns(4);
+        var builder = BuilderFor(drink);
+        var barrel = Substitute.For<IGameObject>();
+        barrel.Id.Returns(13573);
+        var houses = Substitute.For<IPlayerOwnedHouseService>();
+        var catalog = Substitute.For<IConstructionCatalog>();
+        catalog.Furniture.Returns([]);
+        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(),
+            new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>()),
+            new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
+        script.Initialize(barrel);
+
+        Assert.IsFalse(script.UseItemOnGameObject(glass, owner));
+        inventory.DidNotReceive().ReplaceItem(Arg.Any<int>(), Arg.Any<IItem>());
+        houses.FindInstalledFurniture(owner, barrel).Returns(Recipe("ChefsDelightBarrel", 13573, "KitchenBarrel"));
+
+        Assert.IsTrue(script.UseItemOnGameObject(glass, owner));
+        inventory.Received(1).ReplaceItem(4, drink);
+    }
+
+    [TestMethod]
+    public void LarderTierControlsSuppliesAndAFullInventoryKeepsTheItemOut()
+    {
+        var (owner, inventory) = CreateInventory();
+        var cheese = NewItem(1985);
+        var service = new KitchenSupplies(BuilderFor(cheese), Substitute.For<IItemService>());
+        var wooden = Recipe("WoodenLarder", 13565, "KitchenLarder");
+        var teak = Recipe("TeakLarder", 13567, "KitchenLarder");
+
+        service.Take(owner, wooden, cheese.Id);
+        inventory.DidNotReceive().AddItem(Arg.Any<IItem>());
+        service.Take(owner, teak, cheese.Id);
+
+        inventory.Received(1).AddItem(cheese);
+        owner.Received(1).SendChatMessage("You don't have enough room in your inventory.");
+    }
+
+    [TestMethod]
+    public void DrinkingChefsDelightInTheHouseBoostsCookingAndReturnsTheGlass()
+    {
+        var (owner, inventory) = CreateInventory();
+        var glass = NewItem(7742);
+        var drink = NewItem(7754);
+        inventory.Items.GetInstanceSlot(drink).Returns(3);
+        var stats = Substitute.For<ICharacterStatistics>();
+        owner.Statistics.Returns(stats);
+        stats.LevelForExperience(StatisticsConstants.Cooking).Returns(80);
+        owner.EventManager.SendEvent(Arg.Any<EatAllowEvent>()).Returns(true);
+        var houses = Substitute.For<IPlayerOwnedHouseService>();
+        var builder = BuilderFor(glass);
+        var script = new HouseKitchenItem(houses, builder, new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
+
+        script.ItemClickedInInventory(ComponentClickType.LeftClick, drink, owner);
+        inventory.DidNotReceive().ReplaceItem(Arg.Any<int>(), Arg.Any<IItem>());
+        houses.IsInHouse(owner).Returns(true);
+        script.ItemClickedInInventory(ComponentClickType.LeftClick, drink, owner);
+
+        inventory.Received(1).ReplaceItem(3, glass);
+        stats.Received(1).HealSkill(StatisticsConstants.Cooking, 85, 5);
+        Assert.IsTrue(script.IsHouseSupply);
+        Assert.IsFalse(script.CanTradeItem(drink, owner));
+    }
+
+    private static ConstructionFurnitureDefinition Recipe(string key, int objectId, string group) =>
+        new(key, objectId, 8239, 7, [new(960, 3)], [], 0, 2347, 8794, 87, group);
+
+    private static (ICharacter Owner, IInventoryContainer Inventory) CreateInventory()
+    {
+        var owner = Substitute.For<ICharacter>();
+        var inventory = Substitute.For<IInventoryContainer>();
+        owner.Inventory.Returns(inventory);
+        inventory.Items.Returns(Substitute.For<IReadOnlyItemContainer>());
+        return (owner, inventory);
+    }
+
+    private static IItem NewItem(int id)
+    {
+        var item = Substitute.For<IItem>();
+        item.Id.Returns(id);
+        item.Name.Returns("Kitchen item");
+        return item;
+    }
+
+    private static IItemBuilder BuilderFor(IItem item)
+    {
+        var builder = Substitute.For<IItemBuilder>();
+        var itemId = Substitute.For<IItemId>();
+        var build = Substitute.For<IItemOptional>();
+        builder.Create().Returns(itemId);
+        itemId.WithId(item.Id).Returns(build);
+        build.Build().Returns(item);
+        return builder;
+    }
+}

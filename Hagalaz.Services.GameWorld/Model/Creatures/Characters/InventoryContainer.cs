@@ -59,7 +59,7 @@ public class InventoryContainer : IInventoryContainer, IItemTransactionSource,
         int preferredSourceSlot = -1, int destinationSlot = -1, IItem? destinationItem = null)
     {
         ArgumentNullException.ThrowIfNull(destination);
-        return _items.TryTransferTo(destination, item, count, preferredSourceSlot, destinationSlot, destinationItem);
+        return !item.ItemScript.IsHouseSupply && _items.TryTransferTo(destination, item, count, preferredSourceSlot, destinationSlot, destinationItem);
     }
 
     public bool TryTransferItemFrom(IItemContainer source, IItem item, int count,
@@ -93,6 +93,8 @@ public class InventoryContainer : IInventoryContainer, IItemTransactionSource,
 
     public bool DropItem(IItem item)
     {
+        if (item.ItemScript.IsHouseSupply) return false;
+
         var slot = Items.GetInstanceSlot(item);
         if (slot == -1) return false;
         var droppedItem = item.Clone(item.Count);
@@ -109,7 +111,7 @@ public class InventoryContainer : IInventoryContainer, IItemTransactionSource,
 
     public IReadOnlyList<HydratedItemDto> Dehydrate()
     {
-        var entries = _items.Select((item, slot) => (item, slot)).Where(entry => entry.item != null).ToArray();
+        var entries = _items.Select((item, slot) => (item, slot)).Where(entry => entry.item is { ItemScript.IsHouseSupply: false }).ToArray();
         return entries.Select(entry => new HydratedItemDto(entry.item!.Id, entry.item.Count, entry.slot,
             entry.item.SerializeExtraData())).ToArray();
     }

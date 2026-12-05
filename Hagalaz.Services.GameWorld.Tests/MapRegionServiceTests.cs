@@ -604,6 +604,27 @@ public sealed class MapRegionServiceTests
     }
 
     [TestMethod]
+    public async Task CreateMappedRegionAsync_PublishesOnlySelectedChunksInTheExpectedDimension()
+    {
+        var loader = CreateTemplateLoader();
+        using var provider = CreateProvider(templateLoader: loader);
+        var service = CreateService(provider);
+        Assert.IsTrue(service.TryCreateDimension(out var ownerDimension));
+        Assert.IsTrue(service.TryCreateDimension(out var otherDimension));
+        var destination = Location.Create(15360, 15360, 0, ownerDimension!.Id);
+
+        var (region, _) = await service.CreateMappedRegionAsync(ownerDimension, destination,
+            [new(3, 3, 0, 232, 633, 0, 0)], CancellationToken.None);
+
+        Assert.AreEqual(MapRegionState.Ready, region.State);
+        Assert.AreSame(region, service.FindMapRegion(destination.RegionId, ownerDimension.Id));
+        Assert.IsNull(service.FindMapRegion(destination.RegionId, otherDimension!.Id));
+        Assert.IsFalse(region.FindRegionPartByLocalPart(4, 3, 0)?.HasDrawSource ?? false);
+        Assert.AreEqual(633, region.FindRegionPartByLocalPart(3, 3, 0)!.DrawRegionPartY);
+        await loader.Received(1).LoadAsync(7503, Arg.Any<int[]>(), Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
     public async Task CreateDynamicRegion_ExposesNothingUntilPopulatedAndThenPublishesAReadyRegion()
     {
         using var pending = StartPendingCreation(_ => (StandardSource, Location.Create(640, 640, 0, 0)));

@@ -1,0 +1,103 @@
+using Hagalaz.Data;
+using Hagalaz.Database.Migrations.Seeding;
+using Microsoft.EntityFrameworkCore;
+using Testcontainers.MySql;
+
+namespace Hagalaz.Database.Migrations.Tests;
+
+[TestClass]
+[DoNotParallelize]
+public sealed class ConstructionDefinitionSeederTests
+{
+    private static MySqlContainer? _database;
+
+    [ClassInitialize]
+    public static async Task InitializeAsync(TestContext _) => _database = await SeedTestDatabase.StartAsync("hagalaz-construction-seed-test");
+
+    [ClassCleanup]
+    public static Task CleanupAsync() => SeedTestDatabase.StopAsync(_database);
+
+    [TestMethod]
+    [Timeout(180000)]
+    public async Task Seed_CreatesRoomChoicesAndFurnitureAndPreservesExistingDefinitions()
+    {
+        await using var context = SeedTestDatabase.CreateContext(_database ?? throw new InvalidOperationException("The MySQL test container was not initialized."));
+        await context.Database.MigrateAsync("20261130173300_AddThievingDefinitions");
+        CollectionAssert.AreEqual(new[] { "20261203222533_AddPlayerOwnedHousing" },
+            (await context.Database.GetPendingMigrationsAsync()).ToArray());
+        await context.Database.MigrateAsync();
+        Assert.IsFalse(await context.SkillsConstructionFurniture.AnyAsync());
+        Assert.IsFalse(await context.SkillsConstructionHotspots.AnyAsync());
+
+        var seeder = new ConstructionDefinitionSeeder(context);
+        await seeder.SeedAsync();
+        await context.SkillsConstructionRooms.Where(room => room.RoomKey == "Parlour")
+            .ExecuteUpdateAsync(update => update.SetProperty(room => room.CoinCost, 1050));
+        await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == "CrudeWoodenChair")
+            .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.NailItemIds, "1539"));
+        await context.SkillsConstructionHotspots.Where(hotspot => hotspot.RoomKey == "Parlour" && hotspot.HotspotKey == "ChairEast")
+            .ExecuteUpdateAsync(update => update.SetProperty(hotspot => hotspot.PrimaryMarkerId, 50000));
+        context.ChangeTracker.Clear();
+        await seeder.SeedAsync();
+
+        var rooms = await context.SkillsConstructionRooms.AsNoTracking().ToDictionaryAsync(room => room.RoomKey);
+        Assert.HasCount(23, rooms);
+        Assert.AreEqual(1050, rooms["Parlour"].CoinCost);
+        foreach (var key in new[] { "DungeonCorridor", "DungeonJunction", "DungeonStairs" })
+        {
+            Assert.AreEqual((byte)70, rooms[key].RequiredLevel);
+            Assert.AreEqual(7500, rooms[key].CoinCost);
+        }
+
+        Assert.AreEqual(10000, rooms["DungeonPit"].CoinCost);
+        Assert.AreEqual((byte)75, rooms["TreasureRoom"].RequiredLevel);
+        Assert.AreEqual(250000, rooms["TreasureRoom"].CoinCost);
+        var hotspots = await context.SkillsConstructionHotspots.AsNoTracking().ToDictionaryAsync(hotspot => (hotspot.RoomKey, hotspot.HotspotKey));
+        Assert.HasCount(22, hotspots);
+        Assert.AreEqual(50000, hotspots[("Parlour", "ChairEast")].PrimaryMarkerId);
+        var rugHotspot = hotspots[("Parlour", "Rug")];
+        Assert.AreEqual(("Rug", 15413, (int?)15414, (int?)15415),
+            (rugHotspot.FurnitureGroup, rugHotspot.PrimaryMarkerId, rugHotspot.CompanionMarkerId, rugHotspot.CornerMarkerId));
+
+        var chairs = await context.SkillsConstructionFurniture.AsNoTracking().Include(recipe => recipe.Ingredients).ToListAsync();
+        Assert.HasCount(73, chairs);
+        var chair = chairs.Single(chair => chair.FurnitureKey == "CrudeWoodenChair");
+        Assert.AreEqual("CrudeWoodenChair", chair.FurnitureKey);
+        Assert.AreEqual((byte)1, chair.RequiredLevel);
+        Assert.AreEqual((ushort)960, chair.Ingredients.Single().ItemId);
+        Assert.AreEqual((byte)2, chair.Ingredients.Single().Count);
+        Assert.AreEqual((byte)2, chair.NailCount);
+        Assert.AreEqual("1539", chair.NailItemIds);
+        Assert.AreEqual(66m, chair.Experience);
+        Assert.AreEqual((ushort)8496, chair.FlatpackItemId);
+        var mahogany = chairs.Single(chair => chair.FurnitureKey == "MahoganyArmchair");
+        Assert.AreEqual((13587, (ushort)8315, (byte)50, (ushort)8782, (byte)0, 280m),
+            (mahogany.PlacedObjectId, mahogany.PreviewItemId, mahogany.RequiredLevel, mahogany.Ingredients.Single().ItemId, mahogany.NailCount, mahogany.Experience));
+        var teakTable = chairs.Single(recipe => recipe.FurnitureKey == "TeakKitchenTable");
+        Assert.AreEqual((13579, (ushort)8248, (ushort)8532), (teakTable.PlacedObjectId, teakTable.PreviewItemId, teakTable.FlatpackItemId));
+        var firepit = chairs.Single(recipe => recipe.FurnitureKey == "Firepit");
+        Assert.AreEqual(((ushort)2353, (byte)1, (ushort)1761, (byte)2),
+            (firepit.Ingredients.Single(row => row.Order == 0).ItemId, firepit.Ingredients.Single(row => row.Order == 0).Count,
+             firepit.Ingredients.Single(row => row.Order == 1).ItemId, firepit.Ingredients.Single(row => row.Order == 1).Count));
+        var teakShelves = chairs.Single(recipe => recipe.FurnitureKey == "TeakShelves2");
+        Assert.AreEqual((13551, 13558, (ushort)8784, (byte)2),
+            (teakShelves.PlacedObjectId, teakShelves.CompanionObjectId, teakShelves.Ingredients.Single(row => row.Order == 2).ItemId, teakShelves.Ingredients.Single(row => row.Order == 2).Count));
+        var barrel = chairs.Single(recipe => recipe.FurnitureKey == "ChefsDelightBarrel");
+        Assert.AreEqual(((byte)54, (ushort)5755, (ushort)2353, (ushort)8526),
+            (barrel.RequiredCookingLevel, barrel.Ingredients.Single(row => row.Order == 1).ItemId, barrel.Ingredients.Single(row => row.Order == 2).ItemId, barrel.FlatpackItemId));
+        var opulentTable = chairs.Single(recipe => recipe.FurnitureKey == "OpulentDiningTable");
+        CollectionAssert.AreEqual(new[] { (8782, 6), (8790, 4), (8784, 4), (8786, 2) },
+            opulentTable.Ingredients.OrderBy(row => row.Order).Select(row => ((int)row.ItemId, (int)row.Count)).ToArray());
+        var opulentRug = chairs.Single(recipe => recipe.FurnitureKey == "OpulentRug");
+        Assert.AreEqual((13596, 13595, (byte)65, 360m),
+            (opulentRug.PlacedObjectId, opulentRug.CompanionObjectId, opulentRug.RequiredLevel, opulentRug.Experience));
+        CollectionAssert.AreEqual(new[] { (8790, 4), (8784, 1) },
+            opulentRug.Ingredients.OrderBy(row => row.Order).Select(row => ((int)row.ItemId, (int)row.Count)).ToArray());
+        var workbenches = chairs.Where(row => row.HotspotGroup == "Workbench").OrderBy(row => row.RequiredLevel).ToArray();
+        CollectionAssert.AreEqual(new[] { 13704, 13705, 13706, 13707, 13708 }, workbenches.Select(row => row.PlacedObjectId).ToArray());
+        CollectionAssert.AreEqual(new string?[] { null, null, null, "SteelFramedWorkbench", "WorkbenchWithVice" },
+            workbenches.Select(row => row.PredecessorKey).ToArray());
+        CollectionAssert.AreEqual(new byte[] { 20, 40, 60, 80, 99 }, workbenches.Select(row => row.FlatpackLevelLimit).ToArray());
+        CollectionAssert.AreEqual(new byte[] { 0, 0, 4, 1, 1 }, workbenches.Select(row => row.Ingredients.SingleOrDefault(ingredient => ingredient.Order == 1)?.Count ?? (byte)0).ToArray());
+    }
+}

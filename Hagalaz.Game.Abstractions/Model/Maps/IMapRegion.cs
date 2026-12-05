@@ -296,6 +296,9 @@ namespace Hagalaz.Game.Abstractions.Model.Maps
         /// <param name="templates">Templates by region id, for every source region this region draws.</param>
         void WriteBlocksByIndex(IReadOnlyCollection<MapRegionPartMapping> mappings, IReadOnlyDictionary<int, MapRegionTemplate> templates);
 
+        /// <summary>Removes the source mapping and static content for an 8x8 part.</summary>
+        void DeleteBlockByIndex(int localPartX, int localPartY, int z, IReadOnlyDictionary<int, MapRegionTemplate> templates);
+
         /// <summary>
         /// Rotates a local part of this dynamic region and rebuilds the affected content from the source templates.
         /// </summary>
