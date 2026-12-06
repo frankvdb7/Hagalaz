@@ -201,39 +201,23 @@ public sealed class ConstructionCatalogIntegrationTests
     }
 
     [TestMethod]
-    public async Task LoadAsync_RejectsConflictingKitchenItemIdentities()
+    [DataRow("kettle")]
+    [DataRow("milk")]
+    [DataRow("bucket")]
+    public async Task LoadAsync_RejectsConflictingKitchenItemIdentities(string conflictingItem)
     {
         await using var context = GameWorldTestDatabase.CreateContext(_database!);
         var original = await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
             .Select(row => row.ContentJson).SingleAsync();
         var content = JsonSerializer.Deserialize<ConstructionKitchenContent>(original)!;
-        var conflictingDrink = content.Drinks[0] with { ItemId = content.Tea.FullKettleItemId };
-        await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
-            .ExecuteUpdateAsync(update => update.SetProperty(row => row.ContentJson,
-                JsonSerializer.Serialize(content with { Drinks = content.Drinks.SetItem(0, conflictingDrink) })));
-
-        try
+        var conflictingItemId = conflictingItem switch
         {
-            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => LoadCatalogAsync());
-        }
-        finally
-        {
-            await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.ContentJson, original));
-        }
-    }
-
-    [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task LoadAsync_RejectsHouseSupplyIdentityConflictingWithOrdinaryKitchenItems(bool conflictWithBucket)
-    {
-        await using var context = GameWorldTestDatabase.CreateContext(_database!);
-        var original = await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
-            .Select(row => row.ContentJson).SingleAsync();
-        var content = JsonSerializer.Deserialize<ConstructionKitchenContent>(original)!;
-        var ordinaryItemId = conflictWithBucket ? content.Tea.BucketItemId : content.Tea.MilkItemId;
-        var conflictingDrink = content.Drinks[0] with { ItemId = ordinaryItemId };
+            "kettle" => content.Tea.FullKettleItemId,
+            "milk" => content.Tea.MilkItemId,
+            "bucket" => content.Tea.BucketItemId,
+            _ => throw new ArgumentOutOfRangeException(nameof(conflictingItem))
+        };
+        var conflictingDrink = content.Drinks[0] with { ItemId = conflictingItemId };
         await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.ContentJson,
                 JsonSerializer.Serialize(content with { Drinks = content.Drinks.SetItem(0, conflictingDrink) })));
