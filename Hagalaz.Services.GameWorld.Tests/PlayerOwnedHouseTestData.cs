@@ -208,6 +208,8 @@ internal static class PlayerOwnedHouseTestData
                 .AddSingleton(objectService)
                 .AddSingleton(Dehydration)
                 .AddSingleton(persistence)
+                .AddSingleton(_state)
+                .AddScoped<CharacterSnapshotCapture>()
                 .AddSingleton<IConstructionCatalog>(definitions);
             services.Add(ConstructionRegistration.Value);
             _services = services.BuildServiceProvider();

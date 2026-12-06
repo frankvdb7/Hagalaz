@@ -186,17 +186,12 @@ namespace Hagalaz.Services.GameWorld.Services
                 {
                     var characters = await _characterStore.GetSnapshotAsync(token);
                     using var scope = _serviceProvider.CreateScope();
-                    var dehydrationService = scope.ServiceProvider.GetRequiredService<ICharacterDehydrationService>();
-                    var persistenceState = scope.ServiceProvider.GetRequiredService<CharacterPersistenceState>();
+                    var snapshotCapture = scope.ServiceProvider.GetRequiredService<CharacterSnapshotCapture>();
                     var snapshots = new Dictionary<uint, CharacterModel>();
                     foreach (var character in characters.Values)
                     {
                         token.ThrowIfCancellationRequested();
-                        var snapshot = dehydrationService.Dehydrate(character);
-                        snapshots[character.MasterId] = snapshot with
-                        {
-                            SnapshotRevision = persistenceState.NextRevision(character.MasterId)
-                        };
+                        snapshots[character.MasterId] = snapshotCapture.Capture(character);
                     }
 
                     outcome = TickOutcome.Success;

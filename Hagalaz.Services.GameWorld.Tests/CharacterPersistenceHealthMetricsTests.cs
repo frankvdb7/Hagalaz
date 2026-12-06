@@ -249,6 +249,7 @@ public sealed class CharacterPersistenceHealthMetricsTests
                 .AddScoped(_ => Dehydration)
                 .AddScoped(_ => Logout)
                 .AddSingleton(new CharacterPersistenceState())
+                .AddScoped<CharacterSnapshotCapture>()
                 .BuildServiceProvider();
             Worker = new CharacterDehydrationWorkerService(
                 NullLogger<CharacterDehydrationWorkerService>.Instance,

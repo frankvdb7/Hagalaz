@@ -36,6 +36,7 @@ public sealed class CharacterDehydrationWorkerServiceTests
             .AddScoped(_ => mediator)
             .AddScoped(_ => characterLogoutService)
             .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         var scheduler = new ImmediateTaskScheduler();
         var worker = new CharacterDehydrationWorkerService(
@@ -72,6 +73,7 @@ public sealed class CharacterDehydrationWorkerServiceTests
             .AddScoped(_ => mediator)
             .AddScoped<ICharacterLogoutService>(_ => characterLogoutService)
             .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         var scheduler = new ImmediateTaskScheduler();
         var worker = new CharacterDehydrationWorkerService(
@@ -108,6 +110,7 @@ public sealed class CharacterDehydrationWorkerServiceTests
             .AddScoped(_ => dehydrationService)
             .AddScoped<ICharacterLogoutService>(_ => characterLogoutService)
             .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         var worker = new CharacterDehydrationWorkerService(
             NullLogger<CharacterDehydrationWorkerService>.Instance,
@@ -153,6 +156,7 @@ public sealed class CharacterDehydrationWorkerServiceTests
             .AddScoped(_ => dehydrationService)
             .AddScoped<ICharacterLogoutService>(_ => Substitute.For<ICharacterLogoutService>())
             .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         var worker = new CharacterDehydrationWorkerService(
             NullLogger<CharacterDehydrationWorkerService>.Instance,

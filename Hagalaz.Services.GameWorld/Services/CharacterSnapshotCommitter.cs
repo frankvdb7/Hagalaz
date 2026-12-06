@@ -17,10 +17,7 @@ internal sealed class CharacterSnapshotCommitter(
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var snapshot = scope.ServiceProvider.GetRequiredService<ICharacterDehydrationService>().Dehydrate(character) with
-            {
-                SnapshotRevision = snapshots.NextRevision(character.MasterId)
-            };
+            var snapshot = scope.ServiceProvider.GetRequiredService<CharacterSnapshotCapture>().Capture(character);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             await scope.ServiceProvider.GetRequiredService<ICharacterPersistenceService>()

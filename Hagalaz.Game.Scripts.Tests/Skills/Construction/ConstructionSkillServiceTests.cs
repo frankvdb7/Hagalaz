@@ -1,5 +1,4 @@
 using Hagalaz.Game.Abstractions.Builders.Item;
-using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
@@ -159,25 +158,12 @@ public sealed class ConstructionSkillServiceTests
     private static (ConstructionSkillService Service, ICharacter Character, ComposedTestContainer Inventory,
         ICharacterStatistics Statistics, ConstructionFurnitureDefinition Recipe, TestItemBuilder Builder) CreateMaterialBuild(int flatpackItemId = 0)
     {
-        var byIdentity = new Dictionary<(int Id, int Count), IItem>();
-        var builder = new TestItemBuilder((id, count) =>
-        {
-            if (!byIdentity.TryGetValue((id, count), out var item))
-            {
-                item = ComposedTestContainer.CreateTestItem(id, count);
-                item.ItemDefinition.Stackable.Returns(true);
-                byIdentity[(id, count)] = item;
-            }
-            return item;
-        });
-        var inventory = new ComposedTestContainer(12);
-        var character = Substitute.For<ICharacter>();
-        character.Inventory.Returns(inventory);
+        var (inventory, character, builder, _) = SkillTaskTestSupport.CreateScenario();
+        var statistics = Substitute.For<ICharacterStatistics>();
+        character.Statistics.Returns(statistics);
+        statistics.GetSkillLevel(StatisticsConstants.Construction).Returns(1);
         var moneyPouch = new Hagalaz.Services.GameWorld.Model.Creatures.Characters.MoneyPouchContainer(character, builder);
         character.MoneyPouch.Returns(moneyPouch);
-        var statistics = Substitute.For<ICharacterStatistics>();
-        statistics.GetSkillLevel(StatisticsConstants.Construction).Returns(1);
-        character.Statistics.Returns(statistics);
         var recipe = new ConstructionFurnitureDefinition("CrudeChair", 1001, 2001, 1, [new(960, 2)], [1539], 2,
             2347, 8794, 66, "Chair", FlatpackItemId: flatpackItemId);
         var service = new ConstructionSkillService(builder, NullLogger<ConstructionSkillService>.Instance,
@@ -185,6 +171,9 @@ public sealed class ConstructionSkillServiceTests
         return (service, character, inventory, statistics, recipe, builder);
     }
 
-    private static void Give(ComposedTestContainer inventory, TestItemBuilder builder, int itemId, int count) =>
-        Assert.IsTrue(inventory.AddItem(builder.Create().WithId(itemId).WithCount(count).Build()));
+    private static void Give(ComposedTestContainer inventory, TestItemBuilder builder, int itemId, int count)
+    {
+        for (var index = 0; index < count; index++)
+            Assert.IsTrue(inventory.AddItem(builder.Create().WithId(itemId).Build()));
+    }
 }

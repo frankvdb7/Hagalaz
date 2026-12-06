@@ -226,6 +226,7 @@ namespace Hagalaz.Services.GameWorld
             services.AddScoped<ICharacterHydrator, StateHydrator>();
 
             services.AddScoped<ICharacterDehydrationService, CharacterDehydrationService>();
+            services.AddScoped<CharacterSnapshotCapture>();
             services.AddScoped<ICharacterPersistenceService, CharacterPersistenceService>();
             services.AddScoped<ICharacterLogoutService, CharacterLogoutService>();
             services.AddSingleton<CharacterPersistenceState>();

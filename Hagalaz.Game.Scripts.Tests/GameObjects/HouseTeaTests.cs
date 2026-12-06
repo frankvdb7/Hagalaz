@@ -22,7 +22,7 @@ public sealed class HouseTeaTests
         await foreach (var registration in new HouseKitchenItemScriptFactory(catalog).GetScripts())
             registrations.Add(registration);
 
-        CollectionAssert.AreEqual(catalog.KitchenContent.HouseKitchenScriptItemIds.ToArray(), registrations.Select(registration => registration.ItemId).ToArray());
+        CollectionAssert.AreEqual(catalog.KitchenContent.ItemScriptIds.ToArray(), registrations.Select(registration => registration.ItemId).ToArray());
         Assert.IsTrue(registrations.All(registration => registration.ScriptType == typeof(HouseKitchenItem)));
     }
 
