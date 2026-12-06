@@ -9,7 +9,7 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-public sealed class HouseConstructionInteraction(IPlayerOwnedHouseService houses, IConstructionCatalog catalog, HouseConstructionMenu menu)
+public sealed class HouseConstructionInteraction(IPlayerOwnedHouseService houses, HouseConstructionMenu menu)
 {
     public bool TryHandleClick(ICharacter clicker, IGameObject target, GameObjectClickType clickType)
     {
@@ -62,8 +62,7 @@ public sealed class HouseConstructionInteraction(IPlayerOwnedHouseService houses
 
     public bool TryInstallFlatpack(IItem used, ICharacter character, IGameObject target)
     {
-        var recipe = catalog.Furniture.FirstOrDefault(recipe => recipe.FlatpackItemId != 0 && recipe.FlatpackItemId == used.Id);
-        if (recipe is null || !houses.FindFurnitureProducts(character, target, BuildFurniture).Contains(recipe.PreviewItemId))
+        if (!houses.FindFurnitureProducts(character, target, InstallFlatpack).Contains(used.Id))
             return false;
 
         houses.QueueInstallFlatpack(character, target, used.Id);

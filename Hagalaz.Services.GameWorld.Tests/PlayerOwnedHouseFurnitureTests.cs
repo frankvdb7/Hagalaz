@@ -507,6 +507,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
 
         var chairSpace = fixture.Find(owner, 34, 28, 15410);
         fixture.MoveNear(owner, chairSpace);
+        CollectionAssert.Contains(fixture.Houses.FindFurnitureProducts(owner, chairSpace, InstallFlatpack).ToArray(), flatpack);
         fixture.Houses.QueueInstallFlatpack(owner, chairSpace, flatpack);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(1, fixture.Saves);

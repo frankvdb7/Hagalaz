@@ -73,7 +73,7 @@ public sealed class ConstructionProductMenuTests
         houses.FindFurnitureProducts(owner, target, MakeFlatpack).Returns(productIds);
         var builder = Substitute.For<IItemBuilder>();
         var kitchen = new KitchenSupplies(builder, itemService, catalog);
-        var script = new HouseObject(new HouseConstructionInteraction(houses, catalog, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen)));
+        var script = new HouseObject(new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen)));
         script.Initialize(target);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option5Click);
@@ -109,7 +109,7 @@ public sealed class ConstructionProductMenuTests
         houses.FindInstalledFurniture(owner, target).Returns(larder);
         var builder = Substitute.For<IItemBuilder>();
         var kitchen = new KitchenSupplies(builder, itemService, catalog);
-        var interaction = new HouseConstructionInteraction(houses, catalog, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
         var script = new HouseKitchenObject(interaction, new WaterContainerFiller(builder), kitchen,
             new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(target);

@@ -30,7 +30,7 @@ public sealed class KitchenSinkTests
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var builder = Substitute.For<IItemBuilder>();
         var kitchen = new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog);
-        var interaction = new HouseConstructionInteraction(houses, catalog, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
         var script = new HouseKitchenObject(interaction, new WaterContainerFiller(builder), kitchen,
             new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(target);
@@ -76,7 +76,7 @@ public sealed class KitchenSinkTests
         sink.Id.Returns(13559);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var kitchen = new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog);
-        var interaction = new HouseConstructionInteraction(houses, catalog, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
         var script = new HouseKitchenObject(interaction, new WaterContainerFiller(builder), kitchen,
             new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(sink);
@@ -128,7 +128,7 @@ public sealed class KitchenSinkTests
         var items = new TestItemBuilder(ComposedTestContainer.CreateTestItem);
         var tea = new HouseTea(houses, items, NullLogger<HouseTea>.Instance, catalog);
         var kitchen = new KitchenSupplies(items, Substitute.For<IItemService>(), catalog);
-        var interaction = new HouseConstructionInteraction(houses, catalog, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
         var script = new HouseKitchenObject(interaction, new WaterContainerFiller(items), kitchen, tea);
         script.Initialize(sink);
 

@@ -34,7 +34,8 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         if (FindActionTarget(character, target, action, pending) is not { } current)
             return [];
 
-        return ChoicesForAction(current.Slot, action).Select(recipe => recipe.PreviewItemId).ToArray();
+        return ChoicesForAction(current.Slot, action)
+            .Select(recipe => action == InstallFlatpack ? recipe.FlatpackItemId : recipe.PreviewItemId).ToArray();
     }
 
     internal Task ExecuteBuildAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, int previewItemId,

@@ -113,7 +113,7 @@ public sealed class DiningBenchTests
         var builder = Substitute.For<IItemBuilder>();
         var catalog = ConstructionTestData.CreateCatalog();
         var kitchen = new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog);
-        var interaction = new HouseConstructionInteraction(houses, catalog, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
         var script = new HouseDiningBenchObject(interaction);
         script.Initialize(bench);
         return (script, character, bench, houses);

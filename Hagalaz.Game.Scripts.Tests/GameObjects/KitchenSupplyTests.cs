@@ -32,7 +32,7 @@ public sealed class KitchenSupplyTests
         catalog.KitchenContent.Returns(ConstructionTestData.KitchenContent);
         catalog.Furniture.Returns([]);
         var kitchen = new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog);
-        var interaction = new HouseConstructionInteraction(houses, catalog, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
         var script = new HouseKitchenObject(interaction, new WaterContainerFiller(builder), kitchen,
             new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(barrel);
