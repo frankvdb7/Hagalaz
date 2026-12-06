@@ -16,6 +16,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     env:
       NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
       DOTNET_NOLOGO: "1"
@@ -36,10 +39,23 @@ jobs:
         run: dotnet restore --configfile NuGet.config --locked-mode
 
       - name: Build
-        run: dotnet build --no-restore --verbosity minimal -p:ContinuousIntegrationBuild=true -clp:NoSummary
+        shell: bash
+        run: dotnet build --no-restore --verbosity minimal --tl:off -p:ContinuousIntegrationBuild=true -p:GenerateFullPaths=true -clp:NoSummary 2>&1 | tee "$RUNNER_TEMP/dotnet-build.log"
 
       - name: Test
         run: dotnet test --no-build --no-restore --blame-hang-timeout 10m --blame-hang-dump-type none --results-directory TestResults --logger trx --collect "Code Coverage;Format=cobertura"
+
+      - name: Set up Reviewdog
+        if: github.event_name == 'pull_request'
+        uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1.5.0
+        with:
+          reviewdog_version: v0.21.3
+
+      - name: Reject warnings on changed lines
+        if: github.event_name == 'pull_request'
+        env:
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+        run: reviewdog -f=dotnet -name=dotnet -reporter=github-pr-annotations -filter-mode=added -level=warning -fail-level=warning < "$RUNNER_TEMP/dotnet-build.log"
 
       - name: Upload Test Results
         if: always()
