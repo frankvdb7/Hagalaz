@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,9 +24,10 @@ namespace Hagalaz.Services.GameWorld.Services;
 
 internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgroundService regionCleanup, IGameObjectBuilder objects,
     IConstructionCatalog catalog, IConstructionSkillService construction, ICharacterStore characters, CharacterLogoutState logouts,
-    IServiceScopeFactory scopeFactory, ILogger<HouseVisitService> logger)
+    IServiceScopeFactory scopeFactory, CharacterSnapshotCommitter snapshots, ILogger<HouseVisitService> logger)
 {
-    private static readonly ILocation ReturnTile = Location.Create(2953, 3224, 0);
+    private ILocation ReturnTile => Location.Create(catalog.HouseContent.ReturnPosition.X, catalog.HouseContent.ReturnPosition.Y,
+        catalog.HouseContent.ReturnPosition.Z, catalog.HouseContent.ReturnPosition.Dimension);
     private readonly Dictionary<ICharacter, HouseVisit> _activeVisits = new(ReferenceEqualityComparer.Instance);
 
     internal bool HasActiveVisit(ICharacter character) => _activeVisits.ContainsKey(character);
@@ -78,6 +80,29 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         !visit.Leaving && _activeVisits.TryGetValue(visit.Owner, out var current) && ReferenceEquals(current, visit) &&
         maps.IsCurrentMapRegion(visit.Scene.Region.Id, visit.Scene.Region.BaseLocation.Dimension, visit.Scene.Region);
 
+    internal async Task CommitPlanChangeAsync(ICharacter character, HouseVisit visit, PlayerOwnedHousePlan next,
+        Action? afterPlanAssigned, Action project, CancellationToken token)
+    {
+        if (character is not IPlayerOwnedHouseOwner owner)
+            return;
+
+        owner.HousePlan = next;
+        afterPlanAssigned?.Invoke();
+        await snapshots.CaptureAndWaitForCommitAsync(character, token);
+        if (!IsCurrent(visit))
+            return;
+
+        try
+        {
+            visit.AdvanceGeneration();
+            project();
+        }
+        catch (Exception exception)
+        {
+            CloseAfterProjectionFailure(visit, exception);
+        }
+    }
+
     internal async Task<bool> CanPurchaseHouseAsync(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
         CancellationToken token)
     {
@@ -88,7 +113,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         try
         {
             return await PrepareEntranceAsync(character, target, owner, currentPlan, PlayerOwnedHousePlan.Starter, BuyHouse,
-                [HouseScene.ExitPortal], token) is not null;
+                [catalog.HouseContent.ExitPortalObjectId], token) is not null;
         }
         catch (Exception exception) when (!token.IsCancellationRequested)
         {
@@ -141,7 +166,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
             return;
         }
 
-        var objectIds = new[] { HouseScene.ExitPortal }.Concat(catalog.Furniture.SelectMany(recipe => recipe.PlacedObjectIds())).ToArray();
+        var objectIds = new[] { catalog.HouseContent.ExitPortalObjectId }.Concat(catalog.Furniture.SelectMany(recipe => recipe.PlacedObjectIds())).ToArray();
         SceneAssets? assets;
         try
         {

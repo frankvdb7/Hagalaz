@@ -30,6 +30,9 @@ public sealed class HouseFurnitureScriptFactory(IConstructionCatalog catalog) : 
                 scripts[content.LitObjectId] = typeof(HouseFireplaceObject);
         }
 
+        scripts[catalog.HouseContent.EntranceObjectId] = typeof(HouseObject);
+        scripts[catalog.HouseContent.ExitPortalObjectId] = typeof(HouseObject);
+
         foreach (var (id, script) in scripts)
             yield return (id, script);
     }

@@ -33,6 +33,19 @@ public readonly record struct ConstructionFurnitureGroup(string Value)
 
 public sealed record ConstructionRoomTemplate(string DisplayName, int SourceX, int SourceY);
 
+public readonly record struct ConstructionWorldPosition(int X, int Y, int Z, int Dimension);
+
+public sealed record ConstructionHouseContent(ConstructionWorldPosition Entrance, int EntranceObjectId,
+    ConstructionWorldPosition ReturnPosition, int ExitPortalObjectId, int GardenCentrepieceObjectId,
+    ImmutableArray<int> DoorwayObjectIds)
+{
+    public static ConstructionHouseContent Revision742 { get; } = new(
+        new ConstructionWorldPosition(2951, 3222, 0, 0), 15478,
+        new ConstructionWorldPosition(2953, 3224, 0, 0), 13405, 15361, [15313, 15314]);
+
+    public bool IsDoorwayObject(int objectId) => DoorwayObjectIds.Contains(objectId);
+}
+
 public sealed record ConstructionLevelLimit(int RequiredLevel, int Limit);
 
 public sealed record ConstructionProgression(int HousePrice, int InitialPlotWidth, int InitialRoomLimit,

@@ -23,6 +23,7 @@ public sealed class ConstructionProductMenuTests
     public async Task HouseScriptFactoryBindsCatalogMarkersAndPlacedPieces()
     {
         var catalog = Substitute.For<IConstructionCatalog>();
+        catalog.HouseContent.Returns(ConstructionHouseContent.Revision742);
         catalog.Hotspots.Returns([
             new ConstructionHotspotDefinition("Parlour", "Rug", "Rug", 20001, 20002, 20003),
             new ConstructionHotspotDefinition("Bedroom", "Rug", "Rug", 20001, 20002, 20003),
@@ -43,9 +44,11 @@ public sealed class ConstructionProductMenuTests
         await foreach (var script in new HouseFurnitureScriptFactory(catalog).GetScripts())
             registrations.Add(script);
 
-        CollectionAssert.AreEquivalent(new[] { 20001, 20002, 20003, 20004, 20005, 20006, 13588, 13589, 13590, 13609, 13610, 13560, 13300 },
+        CollectionAssert.AreEquivalent(new[] { 20001, 20002, 20003, 20004, 20005, 20006, 13588, 13589, 13590, 13609, 13610, 13560, 13300, 15478, 13405 },
             registrations.Select(script => script.ObjectId).ToArray());
         Assert.AreEqual(typeof(HouseObject), registrations.Single(script => script.ObjectId == 20001).ScriptType);
+        Assert.AreEqual(typeof(HouseObject), registrations.Single(script => script.ObjectId == 15478).ScriptType);
+        Assert.AreEqual(typeof(HouseObject), registrations.Single(script => script.ObjectId == 13405).ScriptType);
         Assert.AreEqual(typeof(HouseFireplaceObject), registrations.Single(script => script.ObjectId == 13609).ScriptType);
         Assert.AreEqual(typeof(HouseFireplaceObject), registrations.Single(script => script.ObjectId == 13610).ScriptType);
         Assert.AreEqual(typeof(HouseKitchenObject), registrations.Single(script => script.ObjectId == 13560).ScriptType);
@@ -69,7 +72,7 @@ public sealed class ConstructionProductMenuTests
         ]);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         houses.CanPerformAction(owner, target, MakeFlatpack).Returns(true);
-        var choices = catalog.Furniture.Select(recipe => recipe.Key).ToArray();
+        var choices = catalog.Furniture;
         houses.FindFurnitureChoices(owner, target, MakeFlatpack).Returns(choices);
         var builder = Substitute.For<IItemBuilder>();
         var kitchen = new KitchenSupplies(builder, itemService, catalog);

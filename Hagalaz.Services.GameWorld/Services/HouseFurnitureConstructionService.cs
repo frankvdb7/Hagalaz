@@ -19,75 +19,42 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         if (FindActionTarget(character, target, action, pending) is not { } current)
             return false;
 
-        return action switch
-        {
-            MakeFlatpack => ChoicesForAction(character, current.Slot, action).Count > 0,
-            RemoveFurniture => current.Slot.Recipe is not null,
-            InstallFlatpack or BuildFurniture or UpgradeFurniture => ChoicesForAction(character, current.Slot, action).Count > 0,
-            _ => false
-        };
+        return action == RemoveFurniture ? current.Slot.Recipe is not null :
+            construction.FindFurnitureChoices(character, current.Slot.Definition, current.Slot.Recipe, action).Count > 0;
     }
 
-    internal IReadOnlyList<ConstructionFurnitureKey> FindChoices(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, bool pending)
+    internal IReadOnlyList<ConstructionFurnitureDefinition> FindChoices(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, bool pending)
     {
         if (FindActionTarget(character, target, action, pending) is not { } current)
             return [];
 
-        return ChoicesForAction(character, current.Slot, action).Select(recipe => recipe.Key).ToArray();
+        return construction.FindFurnitureChoices(character, current.Slot.Definition, current.Slot.Recipe, action);
     }
 
-    internal Task ExecuteBuildAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, ConstructionFurnitureKey recipeKey,
+    internal Task ExecuteChoiceAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, ConstructionFurnitureKey recipeKey,
         CancellationToken token) =>
-        ExecutePlacementAsync(character, target, action, recipeKey, token);
-
-    internal Task ExecuteInstallFlatpackAsync(ICharacter character, IGameObject target, int flatpackItemId, CancellationToken token)
-    {
-        if (FindActionTarget(character, target, InstallFlatpack, pending: false) is not { } current)
-            return Task.CompletedTask;
-
-        var recipe = ChoicesForAction(character, current.Slot, InstallFlatpack)
-            .FirstOrDefault(candidate => candidate.FlatpackItemId == flatpackItemId);
-        return recipe is null ? Task.CompletedTask : ExecutePlacementAsync(character, target, InstallFlatpack, recipe.Key, token);
-    }
+        action == MakeFlatpack ? ExecuteMakeFlatpackAsync(character, target, recipeKey, token) :
+            ExecutePlacementAsync(character, target, action, recipeKey, token);
 
     internal async Task ExecuteRemoveAsync(ICharacter character, IGameObject target, CancellationToken token)
     {
-        if (character is not IPlayerOwnedHouseOwner { HousePlan: { } plan } owner ||
+        if (character is not IPlayerOwnedHouseOwner { HousePlan: { } plan } ||
             FindActionTarget(character, target, RemoveFurniture, pending: false) is not { } current ||
             current.Slot.Recipe is null)
             return;
 
         var (visit, slot) = current;
         var next = ChangeFurniture(plan, slot, null);
-        if (visit.Scene.ValidatePlanChange(next, token) is { } validationError)
-        {
-            visits.ReportUnbuildablePlan(character, validationError);
-            return;
-        }
-
-        owner.HousePlan = next;
-        await snapshots.CaptureAndWaitForCommitAsync(character, token);
-        if (!visits.IsCurrent(visit))
-            return;
-
-        try
-        {
-            visit.AdvanceGeneration();
-            slot.Remove();
-        }
-        catch (Exception exception)
-        {
-            visits.CloseAfterProjectionFailure(visit, exception);
-        }
+        await visits.CommitPlanChangeAsync(character, visit, next, null, slot.Remove, token);
     }
 
     internal async Task ExecuteMakeFlatpackAsync(ICharacter character, IGameObject target, ConstructionFurnitureKey recipeKey, CancellationToken token)
     {
         if (FindActionTarget(character, target, MakeFlatpack, pending: false) is not { } current ||
-            current.Slot.Recipe is not { FlatpackLevelLimit: > 0 })
+            current.Slot.Recipe is null)
             return;
 
-        var product = ChoicesForAction(character, current.Slot, MakeFlatpack)
+        var product = construction.FindFurnitureChoices(character, current.Slot.Definition, current.Slot.Recipe, MakeFlatpack)
             .FirstOrDefault(recipe => recipe.Key == recipeKey);
         if (product is null)
             return;
@@ -99,21 +66,15 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
     private async Task ExecutePlacementAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, ConstructionFurnitureKey recipeKey,
         CancellationToken token)
     {
-        if (character is not IPlayerOwnedHouseOwner { HousePlan: { } plan } owner ||
+        if (character is not IPlayerOwnedHouseOwner { HousePlan: { } plan } ||
             FindActionTarget(character, target, action, pending: false) is not { } current)
             return;
 
         var (visit, slot) = current;
-        var furniture = ChoicesForAction(character, slot, action).FirstOrDefault(recipe => recipe.Key == recipeKey);
+        var furniture = construction.FindFurnitureChoices(character, slot.Definition, slot.Recipe, action)
+            .FirstOrDefault(recipe => recipe.Key == recipeKey);
         if (furniture is null)
             return;
-
-        var next = ChangeFurniture(plan, slot, furniture);
-        if (visit.Scene.ValidatePlanChange(next, token) is { } validationError)
-        {
-            visits.ReportUnbuildablePlan(character, validationError);
-            return;
-        }
 
         var prepared = PrepareFurniture(character, visit, slot, furniture, token);
         if (prepared is null)
@@ -122,11 +83,10 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         if (!construction.TryPayForFurniturePlacement(character, furniture, action))
             return;
 
-        owner.HousePlan = next;
-        construction.CompleteFurniturePlacement(character, furniture, action);
-        await snapshots.CaptureAndWaitForCommitAsync(character, token);
-        if (visits.IsCurrent(visit))
-            PublishFurniture(character, visit, slot, furniture, prepared);
+        var next = ChangeFurniture(plan, slot, furniture);
+        await visits.CommitPlanChangeAsync(character, visit, next,
+            () => construction.CompleteFurniturePlacement(character, furniture, action),
+            () => slot.Place(furniture, prepared), token);
     }
 
     private (HouseVisit Visit, HouseScene.FurnitureSlot Slot)? FindActionTarget(ICharacter character, IGameObject target,
@@ -144,12 +104,6 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         return (visit, slot);
     }
 
-    private IReadOnlyList<ConstructionFurnitureDefinition> ChoicesForAction(ICharacter character, HouseScene.FurnitureSlot slot,
-        PlayerOwnedHouseAction action)
-    {
-        return construction.FindFurnitureChoices(character, slot.Definition, slot.Recipe, action);
-    }
-
     private IGameObject?[]? PrepareFurniture(ICharacter character, HouseVisit visit, HouseScene.FurnitureSlot slot,
         ConstructionFurnitureDefinition furniture, CancellationToken token)
     {
@@ -161,20 +115,6 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         {
             visits.ReportUnbuildablePlan(character, exception);
             return null;
-        }
-    }
-
-    private void PublishFurniture(ICharacter character, HouseVisit visit, HouseScene.FurnitureSlot slot,
-        ConstructionFurnitureDefinition furniture, IGameObject?[] prepared)
-    {
-        try
-        {
-            visit.AdvanceGeneration();
-            slot.Place(furniture, prepared);
-        }
-        catch (Exception exception)
-        {
-            visits.CloseAfterProjectionFailure(visit, exception);
         }
     }
 

@@ -5,7 +5,6 @@ using Hagalaz.Game.Scripts.Model.GameObjects;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-[GameObjectScriptMetaData([15478, 13405, 15313, 15314])]
 public sealed class HouseObject(HouseConstructionInteraction construction) : GameObjectScript
 {
     protected override void Initialize() { }

@@ -18,6 +18,7 @@ namespace Hagalaz.Services.GameWorld.Services;
 public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : IConstructionCatalog, IStartupService
 {
     public ConstructionProgression Progression { get; private set; } = null!;
+    public ConstructionHouseContent HouseContent { get; } = ConstructionHouseContent.Revision742;
     public ConstructionKitchenContent KitchenContent { get; private set; } = null!;
     public ImmutableArray<ConstructionRoomDefinition> Rooms { get; private set; } = [];
     public ImmutableArray<ConstructionHotspotDefinition> Hotspots { get; private set; } = [];

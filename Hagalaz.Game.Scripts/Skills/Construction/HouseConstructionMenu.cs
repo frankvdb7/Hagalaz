@@ -130,14 +130,11 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
         InteractiveDialogueScript.OpenInteractiveDialogue(clicker, dialogue);
     }
 
-    public bool CanInstallFlatpack(ICharacter character, IGameObject target, int flatpackItemId) =>
-        FindFurnitureDefinitions(character, target, InstallFlatpack).Any(recipe => recipe.FlatpackItemId == flatpackItemId);
+    public ConstructionFurnitureDefinition? FindFlatpackChoice(ICharacter character, IGameObject target, int flatpackItemId) =>
+        FindFurnitureDefinitions(character, target, InstallFlatpack).FirstOrDefault(recipe => recipe.FlatpackItemId == flatpackItemId);
 
-    private ConstructionFurnitureDefinition[] FindFurnitureDefinitions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
-    {
-        var keys = houses.FindFurnitureChoices(character, target, action).ToHashSet();
-        return catalog.Furniture.Where(recipe => keys.Contains(recipe.Key)).ToArray();
-    }
+    private ConstructionFurnitureDefinition[] FindFurnitureDefinitions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
+        houses.FindFurnitureChoices(character, target, action).ToArray();
 
     public void Offer(ICharacter clicker, IGameObject target, params (string Text, PlayerOwnedHouseAction Action)[] options) =>
         OfferChoices(clicker, target, options.Select(option => (option.Text, (Action)(() => houses.QueueAction(clicker, target, option.Action)))));

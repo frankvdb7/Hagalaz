@@ -9,7 +9,8 @@ namespace Hagalaz.Services.GameWorld.Services;
 
 internal static class HouseRoomGeometry
 {
-    internal static bool IsDoor(int id, ShapeType shape) => id is 15313 or 15314 && shape == ShapeType.Wall;
+    internal static bool IsDoor(int id, ShapeType shape, ConstructionHouseContent content) =>
+        content.IsDoorwayObject(id) && shape == ShapeType.Wall;
 
     internal static int OppositeSide(int side) => (side + 2) & 3;
 
@@ -37,7 +38,7 @@ internal static class HouseRoomGeometry
         new(room.Position.X, room.Position.Y, 0, recipe.SourceX, recipe.SourceY, 0, room.Rotation);
 
     private static bool HasDoor(ConstructionRoomDefinition recipe, int rotation, int side,
-        IReadOnlyDictionary<int, MapRegionTemplate> templates)
+        IReadOnlyDictionary<int, MapRegionTemplate> templates, ConstructionHouseContent content)
     {
         var regionId = ((recipe.SourceX >> 3) << 8) | (recipe.SourceY >> 3);
         if (!templates.TryGetValue(regionId, out var template))
@@ -49,7 +50,7 @@ internal static class HouseRoomGeometry
         for (var half = 0; half < 2; half++)
         {
             var (x, y) = DoorPosition(sourcePosition, sourceSide, half);
-            if (!objects.Any(obj => obj.LocalX == x && obj.LocalY == y && obj.Rotation == sourceSide && IsDoor(obj.Id, obj.Shape)))
+            if (!objects.Any(obj => obj.LocalX == x && obj.LocalY == y && obj.Rotation == sourceSide && IsDoor(obj.Id, obj.Shape, content)))
                 return false;
         }
 
@@ -57,12 +58,13 @@ internal static class HouseRoomGeometry
     }
 
     internal static bool Connects((ConstructionRoomDefinition Recipe, int Rotation) room,
-        (ConstructionRoomDefinition Recipe, int Rotation) neighbor, int side, IReadOnlyDictionary<int, MapRegionTemplate> templates) =>
-        HasDoor(room.Recipe, room.Rotation, side, templates) &&
-        HasDoor(neighbor.Recipe, neighbor.Rotation, OppositeSide(side), templates);
+        (ConstructionRoomDefinition Recipe, int Rotation) neighbor, int side, IReadOnlyDictionary<int, MapRegionTemplate> templates,
+        ConstructionHouseContent content) =>
+        HasDoor(room.Recipe, room.Rotation, side, templates, content) &&
+        HasDoor(neighbor.Recipe, neighbor.Rotation, OppositeSide(side), templates, content);
 
     internal static bool IsConnected(PlayerOwnedHousePlan plan, IReadOnlyList<ConstructionRoomDefinition> recipes,
-        IReadOnlyDictionary<int, MapRegionTemplate> templates)
+        IReadOnlyDictionary<int, MapRegionTemplate> templates, ConstructionHouseContent content)
     {
         if (plan.Entrance is not { } entrance)
             return false;
@@ -83,7 +85,7 @@ internal static class HouseRoomGeometry
                 var next = Adjacent(position, side);
                 if (!reachable.Contains(next) && byPosition.TryGetValue(next, out var neighbor) &&
                     Connects((byKey[new ConstructionRoomKey(room.RoomKey)], room.Rotation),
-                        (byKey[new ConstructionRoomKey(neighbor.RoomKey)], neighbor.Rotation), side, templates))
+                        (byKey[new ConstructionRoomKey(neighbor.RoomKey)], neighbor.Rotation), side, templates, content))
                 {
                     reachable.Add(next);
                     pending.Enqueue(next);

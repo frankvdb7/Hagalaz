@@ -27,7 +27,7 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
             furniture.CanPerformAction(character, target, action, pending);
     }
 
-    public IReadOnlyList<ConstructionFurnitureKey> FindFurnitureChoices(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
+    public IReadOnlyList<ConstructionFurnitureDefinition> FindFurnitureChoices(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
         furniture.FindChoices(character, target, action, _pending.Contains(character));
 
     public void QueueAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
@@ -56,14 +56,9 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
 
     public void QueueFurnitureChoice(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, ConstructionFurnitureKey recipeKey)
     {
-        if (action is BuildFurniture or UpgradeFurniture)
-            SchedulePending(character, token => furniture.ExecuteBuildAsync(character, target, action, recipeKey, token));
-        else if (action == MakeFlatpack)
-            SchedulePending(character, token => furniture.ExecuteMakeFlatpackAsync(character, target, recipeKey, token));
+        if (action is BuildFurniture or UpgradeFurniture or MakeFlatpack or InstallFlatpack)
+            SchedulePending(character, token => furniture.ExecuteChoiceAsync(character, target, action, recipeKey, token));
     }
-
-    public void QueueInstallFlatpack(ICharacter character, IGameObject target, int flatpackItemId) =>
-        SchedulePending(character, token => furniture.ExecuteInstallFlatpackAsync(character, target, flatpackItemId, token));
 
     public IReadOnlyList<HouseRoomOption> FindRoomOptions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
         rooms.FindOptions(character, target, action, _pending.Contains(character));

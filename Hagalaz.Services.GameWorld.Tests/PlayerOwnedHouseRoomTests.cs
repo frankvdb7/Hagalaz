@@ -162,7 +162,7 @@ public sealed class PlayerOwnedHouseRoomTests
 
         var exit = fixture.Find(owner, 27, 27, 13405);
         fixture.MoveNear(owner, exit);
-        var kitchen = fixture.Houses.FindRoomOptions(owner, exit, RemoveRoom).Single();
+        var kitchen = fixture.Houses.FindRoomOptions(owner, exit, RemoveRoom).Single(option => option.RoomKey == "Kitchen");
         Assert.AreEqual("Kitchen", kitchen.RoomKey);
         fixture.Houses.QueueRoomAction(owner, exit, RemoveRoom, kitchen);
         await fixture.TickUntil(() => fixture.Saves.Count == 4);
@@ -174,6 +174,46 @@ public sealed class PlayerOwnedHouseRoomTests
         Assert.AreEqual(1000, owner.Inventory.Items.GetCountById(995));
         exit = fixture.Find(owner, 27, 27, 13405);
         Assert.IsEmpty(fixture.Houses.FindRoomOptions(owner, exit, RemoveRoom));
+    }
+
+    [TestMethod]
+    public async Task RoomChanges_PreserveAnUnchangedLitFireplaceInstance()
+    {
+        using var fixture = new Fixture();
+        using var player = CreatePlayer();
+        var parlour = ParlourPlan.Rooms.Single(room => room.RoomKey == "Parlour");
+        var plan = ParlourPlan with
+        {
+            Rooms = ParlourPlan.Rooms.Replace(parlour,
+                parlour with { Furnishings = [new HouseFurnishing("Fireplace", "ClayFireplace")] })
+        };
+        var owner = fixture.AddPlayer(player, 1, 10000, plan);
+        owner.Statistics.AddExperience(StatisticsConstants.Construction, StatisticsHelpers.ExperienceForLevel(5));
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+
+        var fireplace = fixture.Find(owner, 35, 31, 13609);
+        var objects = new GameObjectService(fixture.Maps, Substitute.For<IGameObjectDefinitionRepository>(),
+            Substitute.For<ITypeProvider<GameObjectDefinition>>());
+        objects.UpdateGameObject(new GameObjectUpdate { Instance = fireplace, Id = 13610, Rotation = fireplace.Rotation });
+
+        var gardenDoor = fixture.Find(owner, 27, 31, 15314);
+        fixture.MoveNear(owner, gardenDoor);
+        fixture.BuildRoom(owner, gardenDoor, "Kitchen", 3);
+        await fixture.TickUntil(() => fixture.Saves.Count == 1);
+        fixture.Acknowledge();
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+        Assert.AreSame(fireplace, fixture.Find(owner, 35, 31, 13610));
+
+        var exit = fixture.Find(owner, 27, 27, 13405);
+        fixture.MoveNear(owner, exit);
+        var kitchen = fixture.Houses.FindRoomOptions(owner, exit, RemoveRoom).Single(option => option.RoomKey == "Kitchen");
+        fixture.Houses.QueueRoomAction(owner, exit, RemoveRoom, kitchen);
+        await fixture.TickUntil(() => fixture.Saves.Count == 2);
+        fixture.Acknowledge();
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+
+        Assert.AreSame(fireplace, fixture.Find(owner, 35, 31, 13610));
     }
 
     [TestMethod]

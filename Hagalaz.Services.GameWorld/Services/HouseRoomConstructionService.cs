@@ -14,10 +14,16 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 namespace Hagalaz.Services.GameWorld.Services;
 
 internal sealed class HouseRoomConstructionService(IConstructionSkillService construction, IConstructionCatalog catalog,
-    CharacterSnapshotCommitter snapshots, HouseVisitService visits)
+    HouseVisitService visits)
 {
     internal bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, bool pending)
-        => FindActionVisit(character, target, action, pending) is not null;
+    {
+        if (FindActionVisit(character, target, action, pending) is not { } visit)
+            return false;
+        if (action == RemoveRoom)
+            return visit.Scene.IsExit(target);
+        return character is IPlayerOwnedHouseOwner { HousePlan: { } plan } && TryBuildContext(target, plan, visit, out _);
+    }
 
     internal IReadOnlyList<HouseRoomOption> FindOptions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, bool pending)
     {
@@ -32,20 +38,22 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
         HouseRoomOption option, CancellationToken token)
     {
         if (action is not (BuildRoom or RemoveRoom) ||
-            character is not IPlayerOwnedHouseOwner { HousePlan: { } currentPlan } owner ||
+            character is not IPlayerOwnedHouseOwner { HousePlan: { } currentPlan } ||
             FindActionVisit(character, target, action, pending: false) is not { } visit ||
             option.Generation != visit.Generation)
             return;
 
-        var position = new HouseRoomPosition(option.X, option.Y, 0);
         ConstructionRoomDefinition? room = null;
         HouseRoomPlacement? removedRoom = null;
         PlayerOwnedHousePlan next;
         if (action == BuildRoom)
         {
-            room = FindBuildRoom(character, target, currentPlan, visit, option);
+            if (!TryBuildContext(target, currentPlan, visit, out var context))
+                return;
+            room = FindBuildRoom(character, currentPlan, visit, option, context);
             if (room is null)
                 return;
+            var position = context.Destination;
             next = currentPlan with { Rooms = currentPlan.Rooms.Add(new HouseRoomPlacement(position, room.Key.Value, (byte)option.Rotation, [])) };
         }
         else if (TryFindRemovableRoom(currentPlan, character, visit, option) is { } candidate)
@@ -56,7 +64,7 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
         else
             return;
 
-        if (visit.Scene.ValidatePlanChange(next, token) is { } validationError)
+        if (room is not null && visit.Scene.ValidateRoomPlacement(next.Rooms[^1], token) is { } validationError)
         {
             visits.ReportUnbuildablePlan(character, validationError);
             return;
@@ -65,24 +73,14 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
         if (room is not null && !construction.TryBuildRoom(character, room))
             return;
 
-        owner.HousePlan = next;
-        await snapshots.CaptureAndWaitForCommitAsync(character, token);
-        if (!visits.IsCurrent(visit))
-            return;
-
-        try
+        await visits.CommitPlanChangeAsync(character, visit, next, null, () =>
         {
             var removedPosition = removedRoom?.Position;
-            visit.AdvanceGeneration();
-            visit.Scene.RebuildRooms(next, removedPosition);
+            visit.Scene.ApplyRoomChange(next, room is null ? null : next.Rooms[^1], removedPosition);
             if (removedPosition == HouseRoomGeometry.PositionOf(character.Location))
                 MoveToEntrance(character, visit);
             character.UpdateMap(true);
-        }
-        catch (Exception exception)
-        {
-            visits.CloseAfterProjectionFailure(visit, exception);
-        }
+        }, token);
     }
 
     private IReadOnlyList<HouseRoomOption> FindOptions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action,
@@ -92,43 +90,43 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
             return plan.Rooms.Where(room => CanRemove(plan, room, character, visit))
                 .Select(room => new HouseRoomOption(room.RoomKey, room.Position.X, room.Position.Y, room.Rotation, visit.Generation)).ToArray();
 
-        var position = HouseRoomGeometry.PositionOf(target.Location);
-        var destination = HouseRoomGeometry.Adjacent(position, target.Rotation);
-        if (destination.Floor != 0)
+        if (!TryBuildContext(target, plan, visit, out var context))
             return [];
 
-        var source = plan.Rooms.Single(room => room.Position == position);
-        var sourceTemplate = (FindRoom(source.RoomKey), (int)source.Rotation);
-        return construction.FindAvailableRooms(character, destination.X, destination.Y, plan.Rooms.Length).SelectMany(recipe => Enumerable.Range(0, 4)
-                .Where(rotation => CanPlaceRoom(visit, sourceTemplate, recipe, rotation, target.Rotation))
-                .Select(rotation => new HouseRoomOption(recipe.Key.Value, destination.X, destination.Y, rotation, visit.Generation)))
+        var sourceTemplate = (FindRoom(context.Source.RoomKey), (int)context.Source.Rotation);
+        return construction.FindAvailableRooms(character, context.Destination.X, context.Destination.Y, plan.Rooms.Length).SelectMany(recipe => Enumerable.Range(0, 4)
+                .Where(rotation => visit.Scene.Connects(sourceTemplate, (recipe, rotation), context.Side))
+                .Select(rotation => new HouseRoomOption(recipe.Key.Value, context.Destination.X, context.Destination.Y, rotation, visit.Generation)))
             .ToArray();
     }
 
-    private ConstructionRoomDefinition? FindBuildRoom(ICharacter character, IGameObject target, PlayerOwnedHousePlan plan,
-        HouseVisit visit, HouseRoomOption option)
+    private ConstructionRoomDefinition? FindBuildRoom(ICharacter character, PlayerOwnedHousePlan plan,
+        HouseVisit visit, HouseRoomOption option, RoomBuildContext context)
     {
-        if (option.Rotation is < 0 or > 3 || !visit.Scene.CanBuildAtDoor(target))
+        if (option.Rotation is < 0 or > 3 || option.X != context.Destination.X || option.Y != context.Destination.Y)
             return null;
 
-        var sourcePosition = HouseRoomGeometry.PositionOf(target.Location);
-        var destination = HouseRoomGeometry.Adjacent(sourcePosition, target.Rotation);
-        if (destination.Floor != 0 || option.X != destination.X || option.Y != destination.Y)
-            return null;
-
-        var source = plan.Rooms.SingleOrDefault(room => room.Position == sourcePosition);
-        if (source is null)
-            return null;
-
-        var recipe = construction.FindAvailableRoom(character, destination.X, destination.Y, plan.Rooms.Length,
+        var recipe = construction.FindAvailableRoom(character, context.Destination.X, context.Destination.Y, plan.Rooms.Length,
             new ConstructionRoomKey(option.RoomKey));
-        return recipe is not null && CanPlaceRoom(visit, (FindRoom(source.RoomKey), (int)source.Rotation), recipe, option.Rotation, target.Rotation)
+        return recipe is not null && visit.Scene.Connects((FindRoom(context.Source.RoomKey), (int)context.Source.Rotation),
+            (recipe, option.Rotation), context.Side)
             ? recipe : null;
     }
 
-    private static bool CanPlaceRoom(HouseVisit visit, (ConstructionRoomDefinition Recipe, int Rotation) source,
-        ConstructionRoomDefinition candidate, int rotation, int side) =>
-        visit.Scene.Connects(source, (candidate, rotation), side);
+    private bool TryBuildContext(IGameObject target, PlayerOwnedHousePlan plan, HouseVisit visit, out RoomBuildContext context)
+    {
+        context = default;
+        if (!visit.Scene.CanBuildAtDoor(target))
+            return false;
+
+        var sourcePosition = HouseRoomGeometry.PositionOf(target.Location);
+        var destination = HouseRoomGeometry.Adjacent(sourcePosition, target.Rotation);
+        if (destination.Floor != 0 || plan.Rooms.SingleOrDefault(room => room.Position == sourcePosition) is not { } source)
+            return false;
+
+        context = new RoomBuildContext(destination, source, target.Rotation);
+        return true;
+    }
 
     private HouseRoomPlacement? TryFindRemovableRoom(PlayerOwnedHousePlan plan, ICharacter character,
         HouseVisit visit, HouseRoomOption option)
@@ -150,8 +148,7 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
             visits.FindBuildingVisitForTarget(character, target) is not { } visit)
             return null;
 
-        var targetEligible = action == BuildRoom ? visit.Scene.CanBuildAtDoor(target) : visit.Scene.IsExit(target);
-        return targetEligible ? visit : null;
+        return action == RemoveRoom && !visit.Scene.IsExit(target) ? null : visit;
     }
 
     private bool CanRemove(PlayerOwnedHousePlan plan, HouseRoomPlacement room, ICharacter character, HouseVisit visit) =>
@@ -163,5 +160,7 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
         var exit = visit.Scene.ExitLocation;
         character.Movement.Teleport(Teleport.Create(Location.Create(exit.X - 1, exit.Y, exit.Z, exit.Dimension)));
     }
+
+    private readonly record struct RoomBuildContext(HouseRoomPosition Destination, HouseRoomPlacement Source, int Side);
 
 }

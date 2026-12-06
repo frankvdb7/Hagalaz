@@ -266,7 +266,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
 
         var bookcaseSpace = Objects(15416)[0];
         fixture.MoveNear(owner, bookcaseSpace);
-        fixture.Houses.QueueInstallFlatpack(owner, bookcaseSpace, 8510);
+        fixture.QueueInstallFlatpack(owner, bookcaseSpace, 8510);
         await fixture.TickUntil(() => fixture.Saves.Count == 2);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -509,7 +509,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         var chairSpace = fixture.Find(owner, 34, 28, 15410);
         fixture.MoveNear(owner, chairSpace);
         CollectionAssert.Contains(fixture.FindFurnitureProducts(owner, chairSpace, InstallFlatpack).ToArray(), flatpack);
-        fixture.Houses.QueueInstallFlatpack(owner, chairSpace, flatpack);
+        fixture.QueueInstallFlatpack(owner, chairSpace, flatpack);
         await fixture.TickUntil(() => fixture.Saves.Count == 2);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -526,7 +526,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         fixture.MoveNear(owner, chair);
         Assert.IsFalse(fixture.Houses.CanPerformAction(owner, chair, InstallFlatpack));
         Assert.IsEmpty(fixture.FindFurnitureProducts(owner, chair, InstallFlatpack));
-        fixture.Houses.QueueInstallFlatpack(owner, chair, flatpack);
+        fixture.QueueInstallFlatpack(owner, chair, flatpack);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(2, fixture.Saves);
         Assert.AreEqual(0, owner.Inventory.Items.GetCountById(flatpack));
@@ -572,7 +572,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         fixture.MoveNear(owner, stove);
         CollectionAssert.AreEqual(new[] { 8216 }, fixture.FindFurnitureProducts(owner, stove, BuildFurniture).ToArray());
         fixture.QueueFurnitureAction(owner, stove, BuildFurniture, 8216);
-        fixture.Houses.QueueInstallFlatpack(owner, stove, 8530);
+        fixture.QueueInstallFlatpack(owner, stove, 8530);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(1, fixture.Saves);
         Assert.AreEqual(1, owner.Inventory.Items.GetCountById(2353));
@@ -589,10 +589,10 @@ public sealed class PlayerOwnedHouseFurnitureTests
 
         var table = fixture.Find(owner, 27, 35, 15405);
         fixture.MoveNear(owner, table);
-        fixture.Houses.QueueInstallFlatpack(owner, table, 8247);
+        fixture.QueueInstallFlatpack(owner, table, 8247);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(2, fixture.Saves);
-        fixture.Houses.QueueInstallFlatpack(owner, table, 8530);
+        fixture.QueueInstallFlatpack(owner, table, 8530);
         await fixture.TickUntil(() => fixture.Saves.Count == 3);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -745,7 +745,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         Assert.HasCount(4, north);
         Assert.HasCount(4, south);
         fixture.MoveNear(owner, north[2]);
-        fixture.Houses.QueueInstallFlatpack(owner, north[2], 8562);
+        fixture.QueueInstallFlatpack(owner, north[2], 8562);
         await fixture.TickUntil(() => fixture.Saves.Count == 2);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
@@ -754,7 +754,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         Assert.AreEqual(1, owner.Inventory.Items.GetCountById(8562));
 
         fixture.MoveNear(owner, south[3]);
-        fixture.Houses.QueueInstallFlatpack(owner, south[3], 8562);
+        fixture.QueueInstallFlatpack(owner, south[3], 8562);
         await fixture.TickUntil(() => fixture.Saves.Count == 3);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);

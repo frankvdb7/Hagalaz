@@ -14,7 +14,9 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
     public int HousePrice => catalog.Progression.HousePrice;
 
     public bool IsHousePortal(IGameObject target) =>
-        target.Id == 15478 && (target.Location.X, target.Location.Y, target.Location.Z, target.Location.Dimension) == (2951, 3222, 0, 0);
+        target.Id == catalog.HouseContent.EntranceObjectId && target.Location.X == catalog.HouseContent.Entrance.X &&
+        target.Location.Y == catalog.HouseContent.Entrance.Y && target.Location.Z == catalog.HouseContent.Entrance.Z &&
+        target.Location.Dimension == catalog.HouseContent.Entrance.Dimension;
 
     public bool CanPerformPortalAction(bool hasHouse, PlayerOwnedHouseAction action)
     {
