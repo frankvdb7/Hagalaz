@@ -83,13 +83,13 @@ public sealed class ConstructionCatalogIntegrationTests
             7688, 7690, 7691, 7692, 7694, 7696, 7698, 7700, 7702, 7704, 7706, 7708, 7710, 7712, 7714,
             7716, 7718, 7720, 7722, 7724, 7726, 7728, 7730, 7731, 7732, 7733, 7734, 7735, 7736, 7737,
             7738, 7740, 7742, 7744, 7746, 7748, 7752, 7754
-        }, catalog.HouseKitchenItemScriptIds.ToArray());
+        }, catalog.KitchenItemScriptIds.ToArray());
         foreach (var ordinaryItemId in new[] { 1923, 1925, 1927, 1933, 1944, 1957, 1985 })
-            Assert.IsFalse(catalog.HouseKitchenItemScriptIds.Contains(ordinaryItemId), $"Ordinary item {ordinaryItemId} must not receive the house-kitchen script.");
+            Assert.IsFalse(catalog.KitchenItemScriptIds.Contains(ordinaryItemId), $"Ordinary item {ordinaryItemId} must not receive the house-kitchen script.");
         var registrations = new List<(int ItemId, Type ScriptType)>();
         await foreach (var registration in new HouseKitchenItemScriptFactory(catalog).GetScripts())
             registrations.Add(registration);
-        CollectionAssert.AreEqual(catalog.HouseKitchenItemScriptIds.ToArray(), registrations.Select(entry => entry.ItemId).ToArray());
+        CollectionAssert.AreEqual(catalog.KitchenItemScriptIds.ToArray(), registrations.Select(entry => entry.ItemId).ToArray());
         Assert.IsTrue(registrations.All(entry => entry.ScriptType == typeof(HouseKitchenItem)));
         Assert.AreEqual(1, catalog.KitchenContent.Tea.Cups.Single(cup => cup.EmptyItemId == 7728).ConstructionBoost);
     }
@@ -134,7 +134,11 @@ public sealed class ConstructionCatalogIntegrationTests
     [DataRow("Drinks")]
     [DataRow("Teapots")]
     [DataRow("Cups")]
-    public async Task LoadAsync_RejectsMissingKitchenArrays(string missingArray)
+    [DataRow("Tea")]
+    [DataRow("DrinkEffect")]
+    [DataRow("Teapot")]
+    [DataRow("TeaCup")]
+    public async Task LoadAsync_RejectsMissingArraysAndInvalidKitchenDefinitions(string missingArray)
     {
         await using var context = GameWorldTestDatabase.CreateContext(_database!);
         var original = await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
@@ -142,6 +146,14 @@ public sealed class ConstructionCatalogIntegrationTests
         var content = JsonNode.Parse(original)!;
         if (missingArray == "Drinks")
             content.AsObject().Remove(missingArray);
+        else if (missingArray == "Tea")
+            content.AsObject().Remove(missingArray);
+        else if (missingArray == "DrinkEffect")
+            content["Drinks"]![0]!["Healing"] = -1;
+        else if (missingArray == "Teapot")
+            content["Tea"]!["Teapots"]![0]!["EmptyItemId"] = 0;
+        else if (missingArray == "TeaCup")
+            content["Tea"]!["Cups"]![0]!["ConstructionBoost"] = 0;
         else
             content["Tea"]!.AsObject().Remove(missingArray);
         await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
@@ -331,7 +343,7 @@ public sealed class ConstructionCatalogIntegrationTests
             var catalog = await LoadCatalogAsync();
             var barrel = catalog.Furniture.Single(recipe => recipe.Key == new ConstructionFurnitureKey("ChefsDelightBarrel"));
             Assert.AreEqual(addedDrinkId, barrel.Content!.BarrelDrinkId);
-            Assert.IsTrue(catalog.HouseKitchenItemScriptIds.Contains(addedDrinkId));
+            Assert.IsTrue(catalog.KitchenItemScriptIds.Contains(addedDrinkId));
             Assert.IsTrue(catalog.KitchenContent.Drinks.Any(drink => drink.ItemId == addedDrinkId));
             var registrations = new List<(int ItemId, Type ScriptType)>();
             await foreach (var registration in new HouseKitchenItemScriptFactory(catalog).GetScripts())

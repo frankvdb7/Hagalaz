@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Hagalaz.Characters.Messages.Model;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -16,6 +17,7 @@ using Hagalaz.Game.Common.Events.Character;
 using Hagalaz.Services.GameWorld.Model.Creatures.Characters;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 
 namespace Hagalaz.Services.GameWorld.Services;
 
@@ -23,15 +25,31 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     IConstructionCatalog catalog, ICharacterStore characters, CharacterLogoutState logouts, IServiceScopeFactory scopeFactory,
     ILogger<HouseVisitService> logger)
 {
-    private const int EntrancePortal = 15478;
+    internal const int EntrancePortalId = 15478;
     private static readonly ILocation ReturnTile = Location.Create(2953, 3224, 0);
     private readonly Dictionary<ICharacter, HouseVisit> _activeVisits = new(ReferenceEqualityComparer.Instance);
 
-    public bool TryGetValue(ICharacter character, out HouseVisit visit) => _activeVisits.TryGetValue(character, out visit!);
+    internal bool HasActiveVisit(ICharacter character) => _activeVisits.ContainsKey(character);
 
-    public HouseVisit Get(ICharacter character) => _activeVisits[character];
+    internal HouseVisit? FindActiveVisitForTarget(ICharacter character, IGameObject target)
+    {
+        if (!IsCurrentTarget(character, target) || !_activeVisits.TryGetValue(character, out var visit) || visit.Leaving ||
+            visit.Scene.Region.BaseLocation.Dimension != target.Location.Dimension || visit.Scene.Region.Id != target.Location.RegionId)
+            return null;
 
-    public bool Contains(ICharacter character) => _activeVisits.ContainsKey(character);
+        return visit;
+    }
+
+    internal bool CanPerformPortalAction(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
+        PlayerOwnedHouseAction action, bool pending)
+    {
+        if (pending || action is not (BuyHouse or Enter or EnterBuildingMode) || !IsCurrentTarget(character, target) ||
+            target.Id != EntrancePortalId || (target.Location.X, target.Location.Y, target.Location.Z, target.Location.Dimension) != (2951, 3222, 0, 0))
+            return false;
+
+        var availableAction = owner.HousePlan?.Entrance is null ? BuyHouse : Enter;
+        return (action == EnterBuildingMode ? Enter : action) == availableAction;
+    }
 
     public bool IsInHouse(ICharacter character) =>
         _activeVisits.TryGetValue(character, out var visit) && !visit.Leaving && !logouts.IsPending(character) &&
@@ -44,7 +62,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     public bool IsCurrentTarget(ICharacter character, IGameObject target) =>
         ReferenceEquals(characters.FindByMasterId(character.MasterId), character) && !logouts.IsPending(character) &&
         character.Location.Dimension == target.Location.Dimension && character.Location.Z == target.Location.Z &&
-        character.Location.WithinDistance(target.Location, target.Id == EntrancePortal ? 6 : 3) &&
+        character.Location.WithinDistance(target.Location, target.Id == EntrancePortalId ? 6 : 3) &&
         maps.FindMapRegion(target.Location.RegionId, target.Location.Dimension) is { State: MapRegionState.Ready } region &&
         region.FindGameObjects(target.Location.RegionLocalX, target.Location.RegionLocalY, target.Location.Z).Any(obj => ReferenceEquals(obj, target));
 
@@ -55,10 +73,41 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         !visit.Leaving && _activeVisits.TryGetValue(visit.Owner, out var current) && ReferenceEquals(current, visit) &&
         maps.IsCurrentMapRegion(visit.Scene.Region.Id, visit.Scene.Region.BaseLocation.Dimension, visit.Scene.Region);
 
+    internal async Task<bool> CanPurchaseHouseAsync(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
+        CancellationToken token)
+    {
+        if (owner.HousePlan is not { Entrance: null } currentPlan)
+            return false;
+
+        try
+        {
+            return await PrepareEntranceAsync(character, target, owner, currentPlan, PlayerOwnedHousePlan.Starter, BuyHouse,
+                [HouseScene.ExitPortal], token) is not null;
+        }
+        catch (Exception exception) when (!token.IsCancellationRequested)
+        {
+            ReportUnbuildablePlan(character, exception);
+            return false;
+        }
+    }
+
     public void Close(HouseVisit visit)
     {
         visit.Leaving = true;
         visit.Owner.Movement.Teleport(Teleport.Create(ReturnTile));
+    }
+
+    internal void CloseAfterProjectionFailure(HouseVisit visit, Exception exception)
+    {
+        logger.LogError(exception, "House projection failed after saving construction for {MasterId}", visit.Owner.MasterId);
+        Close(visit);
+        visit.Owner.SendChatMessage("Your construction was saved. Re-enter your house to reload it.");
+    }
+
+    internal void ReportUnbuildablePlan(ICharacter character, Exception exception)
+    {
+        logger.LogWarning(exception, "Rejected unbuildable house plan for {MasterId}", character.MasterId);
+        character.SendChatMessage("That construction cannot be placed in your house.");
     }
 
     public void Release(ICharacter character)
@@ -81,18 +130,22 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
 
     public async Task EnterAsync(ICharacter character, IGameObject target, bool buildingMode, CancellationToken token)
     {
-        var plan = ((IPlayerOwnedHouseOwner)character).HousePlan!;
+        if (character is not IPlayerOwnedHouseOwner { HousePlan: { } plan } owner)
+            return;
+
+        var action = buildingMode ? EnterBuildingMode : Enter;
+        if (!CanPerformPortalAction(character, target, owner, action, pending: false))
+            return;
+
         if (!HouseScene.CanDisplay(plan, catalog))
         {
             character.SendChatMessage("This world can't open that house layout yet.");
             return;
         }
 
-        await using var scope = scopeFactory.CreateAsyncScope();
-        int[] objectIds = [HouseScene.ExitPortal, .. catalog.Furniture.SelectMany(recipe => recipe.PlacedObjectIds())];
-        var definitions = await scope.ServiceProvider.GetRequiredService<IGameObjectService>()
-            .FindGameObjectDefinitionsByIdsAsync(objectIds, token);
-        if (!IsCurrentTarget(character, target))
+        var objectIds = new[] { HouseScene.ExitPortal }.Concat(catalog.Furniture.SelectMany(recipe => recipe.PlacedObjectIds())).ToArray();
+        var assets = await PrepareEntranceAsync(character, target, owner, plan, plan, action, objectIds, token);
+        if (assets is null)
             return;
         if (!maps.TryCreateDimension(out var dimension))
         {
@@ -104,10 +157,10 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         IMapRegion? region = null;
         try
         {
-            var result = await maps.CreateMappedRegionAsync(dimension, destination, HouseScene.Mappings(plan, catalog), token);
+            var result = await maps.CreateMappedRegionAsync(dimension, destination, HouseScene.Mappings(plan, catalog), assets.Templates, token);
             region = result.Region;
-            var scene = new HouseScene(region, result.Templates, definitions, catalog, objects);
-            if (!IsCurrentTarget(character, target) || !scene.IsConnected(plan))
+            var scene = new HouseScene(region, assets.Templates, assets.Definitions, catalog, objects);
+            if (!CanPerformPortalAction(character, target, owner, action, pending: false) || owner.HousePlan != plan || !scene.IsConnected(plan))
                 return;
 
             scene.Load(plan);
@@ -149,6 +202,35 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
             maps.TryRemoveEmptyDimension(dimension);
         }
     }
+
+    private async Task<SceneAssets> PrepareSceneAsync(PlayerOwnedHousePlan plan, IReadOnlyList<int> objectIds, CancellationToken token)
+    {
+        var mappings = HouseScene.Mappings(plan, catalog);
+        var templates = await maps.LoadMappedRegionTemplatesAsync(mappings, token);
+        IReadOnlyDictionary<int, IGameObjectDefinition> definitions;
+        await using (var scope = scopeFactory.CreateAsyncScope())
+            definitions = await scope.ServiceProvider.GetRequiredService<IGameObjectService>()
+                .FindGameObjectDefinitionsByIdsAsync(objectIds, token);
+
+        token.ThrowIfCancellationRequested();
+        HouseScene.ValidatePlan(plan, catalog, templates, definitions);
+        return new SceneAssets(templates, definitions);
+    }
+
+    private async Task<SceneAssets?> PrepareEntranceAsync(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
+        PlayerOwnedHousePlan expectedPlan, PlayerOwnedHousePlan scenePlan, PlayerOwnedHouseAction action,
+        IReadOnlyList<int> objectIds, CancellationToken token)
+    {
+        if (!CanPerformPortalAction(character, target, owner, action, pending: false))
+            return null;
+
+        var assets = await PrepareSceneAsync(scenePlan, objectIds, token);
+        return !token.IsCancellationRequested && CanPerformPortalAction(character, target, owner, action, pending: false) &&
+            owner.HousePlan == expectedPlan ? assets : null;
+    }
+
+    private sealed record SceneAssets(IReadOnlyDictionary<int, MapRegionTemplate> Templates,
+        IReadOnlyDictionary<int, IGameObjectDefinition> Definitions);
 }
 
 internal sealed class HouseVisit(ICharacter owner, IDimension dimension, HouseScene scene, bool buildingMode)

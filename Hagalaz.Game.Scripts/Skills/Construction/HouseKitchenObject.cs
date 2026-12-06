@@ -5,35 +5,29 @@ using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Scripts.Model.GameObjects;
 using Hagalaz.Game.Scripts.Skills.Cooking;
-using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
 public sealed class HouseKitchenObject(HouseConstructionInteraction construction, WaterContainerFiller water,
-    KitchenSupplies kitchen, HouseTea tea) : GameObjectScript
+    KitchenSupplies kitchen, HouseTea tea) : HouseFurnitureObject(construction)
 {
-    protected override void Initialize() { }
-
-    public override void OnCharacterClickPerform(ICharacter clicker, GameObjectClickType clickType)
+    protected override bool TryHandleFurnitureClick(ICharacter clicker, GameObjectClickType clickType)
     {
-        if (construction.TryHandleClick(clicker, Owner, clickType))
-            return;
-
-        if (clickType == GameObjectClickType.Option1Click && construction.FindInstalledKitchenFurniture(clicker, Owner) is { } furnishing &&
+        if (clickType == GameObjectClickType.Option1Click && Construction.FindInstalledKitchenFurniture(clicker, Owner) is { } furnishing &&
             kitchen.GetItems(furnishing).Count > 0)
         {
-            construction.OfferSupplies(clicker, Owner, furnishing);
-            return;
+            Construction.OfferSupplies(clicker, Owner, furnishing);
+            return true;
         }
 
-        base.OnCharacterClickPerform(clicker, clickType);
+        return false;
     }
 
     public override bool UseItemOnGameObject(IItem used, ICharacter character)
     {
-        var installed = construction.FindInstalledKitchenFurniture(character, Owner);
+        var installed = Construction.FindInstalledKitchenFurniture(character, Owner);
         if (installed is null)
-            return construction.TryInstallFlatpack(used, character, Owner) || base.UseItemOnGameObject(used, character);
+            return base.UseItemOnGameObject(used, character);
 
         switch (installed.HotspotGroup)
         {
@@ -48,6 +42,6 @@ public sealed class HouseKitchenObject(HouseConstructionInteraction construction
                 return true;
         }
 
-        return construction.TryInstallFlatpack(used, character, Owner) || base.UseItemOnGameObject(used, character);
+        return base.UseItemOnGameObject(used, character);
     }
 }

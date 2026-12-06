@@ -268,6 +268,8 @@ namespace Hagalaz.Services.GameWorld
             // map
             services.AddSingleton<MapRegionService>();
             services.AddSingleton<IMapRegionService>(provider => provider.GetRequiredService<MapRegionService>());
+            services.AddSingleton<HouseRoomConstructionService>();
+            services.AddSingleton<HouseFurnitureConstructionService>();
             services.AddSingleton<PlayerOwnedHouseService>();
             services.AddSingleton<HouseVisitService>();
             services.AddSingleton<IPlayerOwnedHouseService>(provider => provider.GetRequiredService<PlayerOwnedHouseService>());

@@ -68,7 +68,6 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
 
     internal void Load(PlayerOwnedHousePlan plan)
     {
-        ValidateTemplatePlacements(plan, catalog, templates, _definitions);
         Project(plan);
     }
 
@@ -89,23 +88,24 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         _ = definitions[ExitPortal];
         foreach (var room in plan.Rooms)
         {
-            var source = catalog.Rooms.Single(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey));
+            var projection = ResolveRoom(room, catalog);
+            var source = projection.Definition;
             var regionId = ((source.SourceX >> 3) << 8) | (source.SourceY >> 3);
             var markers = templates[regionId].GetSourceObjects(0, source.SourceX & 7, source.SourceY & 7);
             if (room.Position == plan.Entrance && markers.Count(marker => marker.Id == GardenCentre) != 1)
                 throw new InvalidOperationException("The house entrance template must contain one centrepiece.");
 
-            foreach (var hotspot in catalog.Hotspots.Where(slot => slot.RoomKey == new ConstructionRoomKey(room.RoomKey)))
+            foreach (var placement in projection.Hotspots)
             {
+                var hotspot = placement.Hotspot;
                 var roomMarkers = markers.Where(marker => hotspot.MatchesMarker(marker.Id)).ToArray();
                 if (hotspot.MarkerIds().Except(roomMarkers.Select(marker => marker.Id)).Any() ||
                     roomMarkers.Any(marker => !FitsMappedRoom(marker, room.Rotation)))
                     throw new InvalidOperationException($"Room template '{room.RoomKey}' is missing pieces of hotspot '{hotspot.Key}'.");
 
-                if (room.Furnishings.FirstOrDefault(furnishing => furnishing.HotspotKey == hotspot.Key) is not { } placed)
+                if (placement.Recipe is not { } recipe)
                     continue;
 
-                var recipe = catalog.Furniture.Single(recipe => recipe.Key == new ConstructionFurnitureKey(placed.RecipeKey));
                 foreach (var id in roomMarkers.Select(marker => ReplacementId(recipe, hotspot, marker.Id)).Where(id => id > 0))
                     _ = definitions[id];
             }
@@ -133,13 +133,14 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         Region.Add(_exit);
         foreach (var room in plan.Rooms)
         {
-            var roomTemplate = catalog.Rooms.Single(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey));
+            var projection = ResolveRoom(room, catalog);
+            var roomTemplate = projection.Definition;
             for (var side = 1; side <= 2; side++)
             {
                 var destination = HouseRoomGeometry.Adjacent(room.Position, side);
                 if (byPosition.TryGetValue(destination, out var neighbor) &&
                     Connects((roomTemplate, room.Rotation),
-                        (catalog.Rooms.Single(recipe => recipe.Key == new ConstructionRoomKey(neighbor.RoomKey)), neighbor.Rotation), side))
+                        (ResolveRoom(neighbor, catalog).Definition, neighbor.Rotation), side))
                 {
                     ClearDoorway(room.Position, side);
                     ClearDoorway(destination, HouseRoomGeometry.OppositeSide(side));
@@ -147,20 +148,32 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
             }
 
             var roomObjects = Region.GetRegionPartByLocalPart(room.Position.X, room.Position.Y, 0).FindAllGameObjects();
-            foreach (var hotspot in catalog.Hotspots.Where(slot => slot.RoomKey == new ConstructionRoomKey(room.RoomKey)))
+            foreach (var placement in projection.Hotspots)
             {
+                var hotspot = placement.Hotspot;
                 var markers = roomObjects.Where(obj => hotspot.MatchesMarker(obj.Id)).ToArray();
                 if (hotspot.MarkerIds().Except(markers.Select(marker => marker.Id)).Any())
                     throw new InvalidOperationException($"Room template '{room.RoomKey}' is missing pieces of hotspot '{hotspot.Key}'.");
                 var slot = new FurnitureSlot(this, room.Position, hotspot, markers);
                 _slots.Add(slot);
-                if (room.Furnishings.FirstOrDefault(furnishing => furnishing.HotspotKey == hotspot.Key) is not { } furnishing)
+                if (placement.Recipe is not { } recipe)
                     continue;
 
-                var recipe = catalog.Furniture.Single(recipe => recipe.Key == new ConstructionFurnitureKey(furnishing.RecipeKey));
                 slot.Place(recipe, slot.Prepare(recipe));
             }
         }
+    }
+
+    private static RoomProjection ResolveRoom(HouseRoomPlacement room, IConstructionCatalog catalog)
+    {
+        var definition = catalog.Rooms.Single(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey));
+        var hotspots = catalog.Hotspots.Where(hotspot => hotspot.RoomKey == definition.Key).Select(hotspot =>
+        {
+            var furnishing = room.Furnishings.FirstOrDefault(placed => placed.HotspotKey == hotspot.Key);
+            var recipe = furnishing is null ? null : catalog.Furniture.Single(candidate => candidate.Key == new ConstructionFurnitureKey(furnishing.RecipeKey));
+            return new HotspotProjection(hotspot, recipe);
+        }).ToArray();
+        return new RoomProjection(definition, hotspots);
     }
 
     private static int ReplacementId(ConstructionFurnitureDefinition recipe, ConstructionHotspotDefinition hotspot, int marker) =>
@@ -183,6 +196,10 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
                 Region.Remove(door);
         }
     }
+
+    private sealed record RoomProjection(ConstructionRoomDefinition Definition, IReadOnlyList<HotspotProjection> Hotspots);
+
+    private sealed record HotspotProjection(ConstructionHotspotDefinition Hotspot, ConstructionFurnitureDefinition? Recipe);
 
     internal sealed class FurnitureSlot(HouseScene scene, HouseRoomPosition position, ConstructionHotspotDefinition definition, IGameObject[] markers)
     {

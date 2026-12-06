@@ -19,7 +19,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
 {
     public ConstructionProgression Progression { get; private set; } = null!;
     public ConstructionKitchenContent KitchenContent { get; private set; } = null!;
-    public ImmutableArray<int> HouseKitchenItemScriptIds { get; private set; } = [];
+    public ImmutableArray<int> KitchenItemScriptIds { get; private set; } = [];
     public ImmutableArray<ConstructionRoomDefinition> Rooms { get; private set; } = [];
     public ImmutableArray<ConstructionHotspotDefinition> Hotspots { get; private set; } = [];
     public ImmutableArray<ConstructionFurnitureDefinition> Furniture { get; private set; } = [];
@@ -82,7 +82,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         Furniture = furniture;
         Progression = progression;
         KitchenContent = kitchenContent;
-        HouseKitchenItemScriptIds = kitchenItemScriptIds;
+        KitchenItemScriptIds = kitchenItemScriptIds;
     }
 
     private static void ValidateHotspots(ImmutableArray<ConstructionHotspotDefinition> hotspots,
@@ -110,19 +110,13 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
 
     private static ConstructionFurnitureDefinition CreateFurniture(Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition recipe)
     {
-        var invalidProduct = recipe.PlacedObjectId <= 0 || recipe.PreviewItemId == 0 || recipe.Experience <= 0 ||
-            string.IsNullOrWhiteSpace(recipe.HotspotGroup);
-        var invalidRequirements = recipe.RequiredLevel is < 1 or > 99 || recipe.RequiredCookingLevel > 99 ||
-            recipe.HammerItemId == 0 || recipe.SawItemId == 0;
-        var invalidIngredients = recipe.Ingredients.Count == 0 ||
-            recipe.Ingredients.Any(ingredient => ingredient.ItemId == 0 || ingredient.Count == 0);
+        ValidateFurnitureProduct(recipe);
+        ValidateFurnitureRequirements(recipe);
+        ValidateFurnitureIngredients(recipe);
         var content = JsonSerializer.Deserialize<ConstructionFurnitureContent>(recipe.ContentJson)
             ?? throw new InvalidOperationException($"The Construction furniture content '{recipe.FurnitureKey}' is invalid.");
-        var invalidPlacement = recipe.CompanionObjectId < 0;
-        var invalidFlatpack = recipe.FlatpackLevelLimit > 99 ||
-            (recipe.FlatpackItemId != 0 && (recipe.FlatpackLevelLimit != 0 || recipe.PredecessorKey is not null));
-        if (invalidProduct || invalidRequirements || invalidIngredients || invalidPlacement || invalidFlatpack)
-            throw new InvalidOperationException($"The Construction furniture definition '{recipe.FurnitureKey}' is invalid.");
+        ValidateFurniturePlacement(recipe);
+        ValidateFlatpack(recipe);
 
         var nails = recipe.NailItemIds.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(value =>
             ushort.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var itemId) ? (int)itemId : 0).ToImmutableArray();
@@ -138,6 +132,39 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             recipe.PredecessorKey is null ? null : new ConstructionFurnitureKey(recipe.PredecessorKey),
             recipe.FlatpackItemId, recipe.FlatpackLevelLimit, recipe.RequiredCookingLevel, recipe.CompanionObjectId,
             content with { SupplyItemIds = content.SupplyItemIds.IsDefault ? [] : content.SupplyItemIds });
+    }
+
+    private static void ValidateFurnitureProduct(Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition recipe)
+    {
+        if (recipe.PlacedObjectId <= 0 || recipe.PreviewItemId == 0 || recipe.Experience <= 0 ||
+            string.IsNullOrWhiteSpace(recipe.HotspotGroup))
+            throw new InvalidOperationException($"The Construction furniture product '{recipe.FurnitureKey}' is invalid.");
+    }
+
+    private static void ValidateFurnitureRequirements(Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition recipe)
+    {
+        if (recipe.RequiredLevel is < 1 or > 99 || recipe.RequiredCookingLevel > 99 ||
+            recipe.HammerItemId == 0 || recipe.SawItemId == 0)
+            throw new InvalidOperationException($"The Construction requirements for '{recipe.FurnitureKey}' are invalid.");
+    }
+
+    private static void ValidateFurnitureIngredients(Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition recipe)
+    {
+        if (recipe.Ingredients.Count == 0 || recipe.Ingredients.Any(ingredient => ingredient.ItemId == 0 || ingredient.Count == 0))
+            throw new InvalidOperationException($"The Construction ingredients for '{recipe.FurnitureKey}' are invalid.");
+    }
+
+    private static void ValidateFurniturePlacement(Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition recipe)
+    {
+        if (recipe.CompanionObjectId < 0)
+            throw new InvalidOperationException($"The Construction placement for '{recipe.FurnitureKey}' is invalid.");
+    }
+
+    private static void ValidateFlatpack(Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition recipe)
+    {
+        if (recipe.FlatpackLevelLimit > 99 || recipe.FlatpackItemId != 0 &&
+            (recipe.FlatpackLevelLimit != 0 || recipe.PredecessorKey is not null))
+            throw new InvalidOperationException($"The Construction flatpack definition for '{recipe.FurnitureKey}' is invalid.");
     }
 
     private static bool HasDuplicateIds(IEnumerable<int> ids)
@@ -217,15 +244,14 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         foreach (var recipe in furniture)
         {
             var content = recipe.Content!;
-            var isBarrel = recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel;
-            var isFireplace = recipe.HotspotGroup == ConstructionFurnitureGroup.Fireplace;
-            var isRug = recipe.HotspotGroup == ConstructionFurnitureGroup.Rug;
-            if (content.SupplyItemIds.Any(id => id <= 0) || HasDuplicateIds(content.SupplyItemIds) ||
-                (content.BarrelDrinkId > 0) != isBarrel || (content.LitObjectId > 0) != isFireplace ||
-                (content.RugCornerObjectId > 0) != isRug || content.BarrelDrinkId < 0 || content.LitObjectId < 0 ||
-                content.RugCornerObjectId < 0 || content.SupportsKettle && recipe.HotspotGroup != ConstructionFurnitureGroup.KitchenStove ||
-                content.ProductCategory is not null && string.IsNullOrWhiteSpace(content.ProductCategory))
-                throw new InvalidOperationException($"The Construction furniture content '{recipe.Key}' is invalid.");
+            ValidateFurnitureSupplyItems(recipe, content);
+            ValidateFurnitureSpecialObject(recipe, content, ConstructionFurnitureGroup.KitchenBarrel, content.BarrelDrinkId, "barrel drink");
+            ValidateFurnitureSpecialObject(recipe, content, ConstructionFurnitureGroup.Fireplace, content.LitObjectId, "lit object");
+            ValidateFurnitureSpecialObject(recipe, content, ConstructionFurnitureGroup.Rug, content.RugCornerObjectId, "rug corner object");
+            if (content.SupportsKettle && recipe.HotspotGroup != ConstructionFurnitureGroup.KitchenStove)
+                throw new InvalidOperationException($"The kettle behavior on '{recipe.Key}' requires a kitchen stove.");
+            if (content.ProductCategory is not null && string.IsNullOrWhiteSpace(content.ProductCategory))
+                throw new InvalidOperationException($"The product category for '{recipe.Key}' is invalid.");
         }
 
         foreach (var group in furniture.Where(recipe => recipe.Content!.ProductCategory is not null)
@@ -234,24 +260,30 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
                 throw new InvalidOperationException($"Construction furniture group '{group.Key}' has inconsistent product categories.");
     }
 
+    private static void ValidateFurnitureSupplyItems(ConstructionFurnitureDefinition recipe, ConstructionFurnitureContent content)
+    {
+        if (content.SupplyItemIds.Any(id => id <= 0) || HasDuplicateIds(content.SupplyItemIds))
+            throw new InvalidOperationException($"The supply item IDs for '{recipe.Key}' are invalid.");
+    }
+
+    private static void ValidateFurnitureSpecialObject(ConstructionFurnitureDefinition recipe, ConstructionFurnitureContent content,
+        ConstructionFurnitureGroup group, int objectId, string description)
+    {
+        if (objectId < 0 || (objectId > 0) != (recipe.HotspotGroup == group))
+            throw new InvalidOperationException($"The {description} for '{recipe.Key}' does not match its furniture group.");
+    }
+
     private static (ConstructionKitchenContent Content, ImmutableArray<int> ItemIds) ParseKitchenContent(string json)
     {
         var content = JsonSerializer.Deserialize<ConstructionKitchenContent>(json)
             ?? throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
-        var tea = content.Tea;
-        if (content.BeerGlassItemId <= 0 || content.Drinks.IsDefaultOrEmpty ||
-            content.Drinks.Any(drink => drink.ItemId <= 0 || drink.EmptyContainerItemId <= 0 ||
-                drink.SkillId is < 0 or >= StatisticsConstants.SkillsCount || drink.FlatBoost < 0 || drink.PercentBoost < 0 ||
-                drink.AttackDrain < 0 || drink.AttackDrainPercent < 0 || drink.StrengthDrain < 0 || drink.Healing < 0) ||
-            content.Drinks.Any(drink => drink.EmptyContainerItemId != content.BeerGlassItemId) ||
-            tea.KettleItemId <= 0 || tea.FullKettleItemId <= 0 || tea.HotKettleItemId <= 0 || tea.LeavesItemId <= 0 ||
-            tea.MilkItemId <= 0 || tea.BucketItemId <= 0 || tea.CookingLevel is < 1 or > 99 ||
-            tea.BrewingExperience <= 0 || tea.BoilTicks <= 0 || tea.Teapots.IsDefaultOrEmpty || tea.Cups.IsDefaultOrEmpty ||
-            tea.Teapots.Any(pot => pot.EmptyItemId <= 0 || pot.WithLeavesItemId <= 0 || pot.TeaItemIds.IsDefaultOrEmpty || pot.TeaItemIds.Any(id => id <= 0)) ||
-            tea.Cups.Any(cup => cup.EmptyItemId <= 0 || cup.PlainItemId <= 0 || cup.MilkyItemId <= 0 || cup.ConstructionBoost <= 0))
-            throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
+        var tea = content.Tea ?? throw new InvalidOperationException("The Construction tea definition is missing.");
+        if (content.BeerGlassItemId <= 0)
+            throw new InvalidOperationException("The Construction beer glass item ID is invalid.");
+        ValidateDrinks(content);
+        ValidateTea(tea);
 
-        var itemIds = GetHouseKitchenItemScriptIds(content).ToImmutableArray();
+        var itemIds = GetKitchenItemScriptIds(content).ToImmutableArray();
         if (HasDuplicateIds(itemIds) || itemIds.Contains(tea.MilkItemId) || itemIds.Contains(tea.BucketItemId) ||
             tea.MilkItemId == tea.BucketItemId)
             throw new InvalidOperationException("The Construction kitchen content contains conflicting item identities.");
@@ -259,7 +291,53 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         return (content, itemIds.Order().ToImmutableArray());
     }
 
-    private static IEnumerable<int> GetHouseKitchenItemScriptIds(ConstructionKitchenContent content)
+    private static void ValidateDrinks(ConstructionKitchenContent content)
+    {
+        if (content.Drinks.IsDefaultOrEmpty)
+            throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
+
+        foreach (var drink in content.Drinks)
+        {
+            if (drink.ItemId <= 0 || drink.EmptyContainerItemId <= 0)
+                throw new InvalidOperationException($"The Construction drink definition '{drink.ItemId}' has an invalid item ID.");
+            if (drink.SkillId < 0 || drink.SkillId >= StatisticsConstants.SkillsCount)
+                throw new InvalidOperationException($"The Construction drink '{drink.ItemId}' has an invalid skill ID.");
+            if (drink.FlatBoost < 0 || drink.PercentBoost < 0 || drink.AttackDrain < 0 || drink.AttackDrainPercent < 0 ||
+                drink.StrengthDrain < 0 || drink.Healing < 0)
+                throw new InvalidOperationException($"The Construction drink effects for item '{drink.ItemId}' are invalid.");
+            if (drink.EmptyContainerItemId != content.BeerGlassItemId)
+                throw new InvalidOperationException($"The Construction drink '{drink.ItemId}' has an unexpected empty container.");
+        }
+    }
+
+    private static void ValidateTea(ConstructionTeaDefinition tea)
+    {
+        if (tea.KettleItemId <= 0 || tea.FullKettleItemId <= 0 || tea.HotKettleItemId <= 0 || tea.LeavesItemId <= 0 ||
+            tea.MilkItemId <= 0 || tea.BucketItemId <= 0)
+            throw new InvalidOperationException("The Construction tea item IDs are invalid.");
+        if (tea.CookingLevel is < 1 or > 99 || tea.BrewingExperience <= 0 || tea.BoilTicks <= 0)
+            throw new InvalidOperationException("The Construction tea requirements are invalid.");
+        if (tea.Teapots.IsDefaultOrEmpty || tea.Cups.IsDefaultOrEmpty)
+            throw new InvalidOperationException("The Construction tea pot and cup definitions are required.");
+        foreach (var pot in tea.Teapots)
+            ValidateTeapot(pot);
+        foreach (var cup in tea.Cups)
+            ValidateTeaCup(cup);
+    }
+
+    private static void ValidateTeapot(ConstructionTeapotDefinition pot)
+    {
+        if (pot.EmptyItemId <= 0 || pot.WithLeavesItemId <= 0 || pot.TeaItemIds.IsDefaultOrEmpty || pot.TeaItemIds.Any(id => id <= 0))
+            throw new InvalidOperationException($"The Construction teapot definition '{pot.EmptyItemId}' is invalid.");
+    }
+
+    private static void ValidateTeaCup(ConstructionTeaCupDefinition cup)
+    {
+        if (cup.EmptyItemId <= 0 || cup.PlainItemId <= 0 || cup.MilkyItemId <= 0 || cup.ConstructionBoost <= 0)
+            throw new InvalidOperationException($"The Construction tea cup definition '{cup.EmptyItemId}' is invalid.");
+    }
+
+    private static IEnumerable<int> GetKitchenItemScriptIds(ConstructionKitchenContent content)
     {
         yield return content.BeerGlassItemId;
         foreach (var drink in content.Drinks)

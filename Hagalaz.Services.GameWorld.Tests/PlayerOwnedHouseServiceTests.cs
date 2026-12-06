@@ -218,8 +218,9 @@ public sealed partial class PlayerOwnedHouseServiceTests
             var snapshots = new CharacterSnapshotCommitter(_state, scopeFactory, NullLogger<CharacterSnapshotCommitter>.Instance);
             var visits = new HouseVisitService(Maps, Cleanup, builder, definitions, _characters, Logouts, scopeFactory,
                 NullLogger<HouseVisitService>.Instance);
-            Houses = new(Maps, _services.GetRequiredService<IConstructionSkillService>(), definitions, snapshots, scopeFactory, Scheduler, visits,
-                NullLogger<PlayerOwnedHouseService>.Instance);
+            Houses = new(_services.GetRequiredService<IConstructionSkillService>(), snapshots, Scheduler, visits,
+                new HouseRoomConstructionService(_services.GetRequiredService<IConstructionSkillService>(), definitions, snapshots, visits),
+                new HouseFurnitureConstructionService(_services.GetRequiredService<IConstructionSkillService>(), definitions, snapshots, visits));
             var entrance = Location.Create(2951, 3222, 0);
             var region = Maps.GetOrCreateMapRegion(entrance.RegionId, 0);
             region.MarkReady();
