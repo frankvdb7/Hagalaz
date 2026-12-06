@@ -88,7 +88,37 @@ public sealed record ConstructionTeaDefinition(int KettleItemId, int FullKettleI
     ImmutableArray<ConstructionTeapotDefinition> Teapots, ImmutableArray<ConstructionTeaCupDefinition> Cups);
 
 public sealed record ConstructionKitchenContent(int BeerGlassItemId, ImmutableArray<ConstructionDrinkDefinition> Drinks,
-    ConstructionTeaDefinition Tea);
+    ConstructionTeaDefinition Tea)
+{
+    public ImmutableArray<int> HouseKitchenItemScriptIds => GetHouseKitchenItemScriptIds().Order().ToImmutableArray();
+
+    private IEnumerable<int> GetHouseKitchenItemScriptIds()
+    {
+        yield return BeerGlassItemId;
+        foreach (var drink in Drinks)
+            yield return drink.ItemId;
+
+        var tea = Tea;
+        yield return tea.KettleItemId;
+        yield return tea.FullKettleItemId;
+        yield return tea.HotKettleItemId;
+        yield return tea.LeavesItemId;
+        foreach (var pot in tea.Teapots)
+        {
+            yield return pot.EmptyItemId;
+            yield return pot.WithLeavesItemId;
+            foreach (var teaItemId in pot.TeaItemIds)
+                yield return teaItemId;
+        }
+
+        foreach (var cup in tea.Cups)
+        {
+            yield return cup.EmptyItemId;
+            yield return cup.PlainItemId;
+            yield return cup.MilkyItemId;
+        }
+    }
+}
 
 public sealed record ConstructionFurnitureDefinition(ConstructionFurnitureKey Key, int ObjectId, int PreviewItemId, int RequiredLevel,
     ImmutableArray<ConstructionIngredient> Ingredients, ImmutableArray<int> NailItemIds, int NailCount, int HammerItemId, int SawItemId,

@@ -19,7 +19,6 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
 {
     public ConstructionProgression Progression { get; private set; } = null!;
     public ConstructionKitchenContent KitchenContent { get; private set; } = null!;
-    public ImmutableArray<int> HouseKitchenItemIds { get; private set; } = [];
     public ImmutableArray<ConstructionRoomDefinition> Rooms { get; private set; } = [];
     public ImmutableArray<ConstructionHotspotDefinition> Hotspots { get; private set; } = [];
     public ImmutableArray<ConstructionFurnitureDefinition> Furniture { get; private set; } = [];
@@ -36,7 +35,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         var kitchenContentRow = await repository.FindKitchenContentAsync(cancellationToken)
             ?? throw new InvalidOperationException("The Construction kitchen content definition is missing.");
         var progression = ParseProgression(progressionRow);
-        var (kitchenContent, houseKitchenItemIds) = ParseKitchenContent(kitchenContentRow.ContentJson);
+        var kitchenContent = ParseKitchenContent(kitchenContentRow.ContentJson);
         var rooms = ParseRooms(roomRows);
         var furniture = ParseFurniture(furnitureRows);
         ValidateFurnitureContents(furniture);
@@ -82,7 +81,6 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         Furniture = furniture;
         Progression = progression;
         KitchenContent = kitchenContent;
-        HouseKitchenItemIds = houseKitchenItemIds;
     }
 
     private static void ValidateHotspots(ImmutableArray<ConstructionHotspotDefinition> hotspots,
@@ -273,7 +271,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             throw new InvalidOperationException($"The {description} for '{recipe.Key}' does not match its furniture group.");
     }
 
-    private static (ConstructionKitchenContent Content, ImmutableArray<int> ItemIds) ParseKitchenContent(string json)
+    private static ConstructionKitchenContent ParseKitchenContent(string json)
     {
         var content = JsonSerializer.Deserialize<ConstructionKitchenContent>(json)
             ?? throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
@@ -283,12 +281,12 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         ValidateDrinks(content);
         ValidateTea(tea);
 
-        var itemIds = GetHouseKitchenItemIds(content).ToImmutableArray();
+        var itemIds = content.HouseKitchenItemScriptIds;
         if (HasDuplicateIds(itemIds) || itemIds.Contains(tea.MilkItemId) || itemIds.Contains(tea.BucketItemId) ||
             tea.MilkItemId == tea.BucketItemId)
             throw new InvalidOperationException("The Construction kitchen content contains conflicting item identities.");
 
-        return (content, itemIds.Order().ToImmutableArray());
+        return content;
     }
 
     private static void ValidateDrinks(ConstructionKitchenContent content)
@@ -337,30 +335,4 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             throw new InvalidOperationException($"The Construction tea cup definition '{cup.EmptyItemId}' is invalid.");
     }
 
-    private static IEnumerable<int> GetHouseKitchenItemIds(ConstructionKitchenContent content)
-    {
-        yield return content.BeerGlassItemId;
-        foreach (var drink in content.Drinks)
-            yield return drink.ItemId;
-
-        var tea = content.Tea;
-        yield return tea.KettleItemId;
-        yield return tea.FullKettleItemId;
-        yield return tea.HotKettleItemId;
-        yield return tea.LeavesItemId;
-        foreach (var pot in tea.Teapots)
-        {
-            yield return pot.EmptyItemId;
-            yield return pot.WithLeavesItemId;
-            foreach (var teaItemId in pot.TeaItemIds)
-                yield return teaItemId;
-        }
-
-        foreach (var cup in tea.Cups)
-        {
-            yield return cup.EmptyItemId;
-            yield return cup.PlainItemId;
-            yield return cup.MilkyItemId;
-        }
-    }
 }

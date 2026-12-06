@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using NSubstitute;
@@ -24,7 +23,6 @@ internal static class ConstructionTestData
     {
         var catalog = Substitute.For<IConstructionCatalog>();
         catalog.KitchenContent.Returns(KitchenContent);
-        catalog.HouseKitchenItemIds.Returns(ImmutableArray<int>.Empty);
         return catalog;
     }
 }
