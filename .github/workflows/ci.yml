@@ -77,6 +77,9 @@ jobs:
       - name: Collect compiler warnings
         run: bash "$RUNNER_TEMP/compiler-warnings.sh" collect "$RUNNER_TEMP/warning-current"
 
+      - name: Test
+        run: dotnet test --no-build --no-restore --blame-hang-timeout 10m --blame-hang-dump-type none --results-directory TestResults --logger trx --collect "Code Coverage;Format=cobertura"
+
       - name: Install SARIF Multitool
         if: github.event_name == 'pull_request'
         run: dotnet tool install --tool-path "$RUNNER_TEMP/sarif-tool" Sarif.Multitool --version 5.8.0 --allow-roll-forward
@@ -86,10 +89,6 @@ jobs:
         run: |
           export PATH="$RUNNER_TEMP/sarif-tool:$PATH"
           bash "$RUNNER_TEMP/compiler-warnings.sh" compare "$RUNNER_TEMP/warning-baseline" "$RUNNER_TEMP/warning-current"
-
-
-      - name: Test
-        run: dotnet test --no-build --no-restore --blame-hang-timeout 10m --blame-hang-dump-type none --results-directory TestResults --logger trx --collect "Code Coverage;Format=cobertura"
 
       - name: Prepare main warning baseline
         if: github.event_name == 'push'

@@ -34,7 +34,7 @@ compare() {
     local baseline=$1 current=$2 report relative previous matched result_count matched_count failed=0
     require_reports "$baseline"
     require_reports "$current"
-    matched=$(mktemp)
+    matched=$(mktemp --suffix=.sarif)
     trap 'rm -f "$matched"' RETURN
     while IFS= read -r -d '' report; do
         result_count=$(jq '[.runs[].results[]] | length' "$report")
@@ -45,7 +45,7 @@ compare() {
         relative="${report#"$current"/}"
         previous="$baseline/$relative"
         if [[ -f "$previous" ]] && [[ "$(jq '[.runs[].results[]] | length' "$previous")" != 0 ]]; then
-            Sarif.Multitool match-results-forward "$report" --previous "$previous" --output-file-path "$matched" --force
+            Sarif.Multitool match-results-forward "$report" --previous "$previous" --output-file-path "$matched" --log ForceOverwrite
             # A matching failure must not silently become a passing check.
             jq -e 'all(.runs[].results[]; .baselineState == "new" or .baselineState == "unchanged" or .baselineState == "updated" or .baselineState == "absent")' "$matched" > /dev/null
             matched_count=$(jq '[.runs[].results[] | select(.baselineState != "absent")] | length' "$matched")
