@@ -39,10 +39,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
+using static Hagalaz.Services.GameWorld.Tests.PlayerOwnedHouseTestData;
+using Fixture = Hagalaz.Services.GameWorld.Tests.PlayerOwnedHouseTestData.Fixture;
 
 namespace Hagalaz.Services.GameWorld.Tests;
 
-public sealed partial class PlayerOwnedHouseServiceTests
+public sealed class PlayerOwnedHouseFurnitureTests
 {
     [TestMethod]
     public async Task Building_RejectsPartialCostAndProjectsCommittedChairChangesOnce()

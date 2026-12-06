@@ -39,11 +39,40 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
+using static Hagalaz.Services.GameWorld.Tests.PlayerOwnedHouseTestData;
+using Fixture = Hagalaz.Services.GameWorld.Tests.PlayerOwnedHouseTestData.Fixture;
 
 namespace Hagalaz.Services.GameWorld.Tests;
 
-public sealed partial class PlayerOwnedHouseServiceTests
+public sealed class PlayerOwnedHouseRoomTests
 {
+    [TestMethod]
+    public async Task RemoveRoom_QueriesAndQueuedExecutionRejectNonExitTargets()
+    {
+        using var fixture = new Fixture();
+        using var player = CreatePlayer();
+        var plan = PlayerOwnedHousePlan.Starter;
+        var workshop = new HouseRoomPlacement(new(3, 4, 0), "Workshop", 0, []);
+        var owner = fixture.AddPlayer(player, 1, 0, plan with { Rooms = plan.Rooms.Add(workshop) });
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+
+        var exit = fixture.Find(owner, 27, 27, 13405);
+        fixture.MoveNear(owner, exit);
+        var validOption = fixture.Houses.FindRoomOptions(owner, exit, RemoveRoom).Single();
+
+        var nonExit = fixture.Find(owner, 31, 27, 15313);
+        fixture.MoveNear(owner, nonExit);
+        Assert.IsFalse(fixture.Houses.CanPerformAction(owner, nonExit, RemoveRoom));
+        Assert.IsEmpty(fixture.Houses.FindRoomOptions(owner, nonExit, RemoveRoom));
+
+        fixture.Houses.QueueRoomAction(owner, nonExit, RemoveRoom, validOption);
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+
+        Assert.IsEmpty(fixture.Saves);
+        Assert.AreEqual(2, ((IPlayerOwnedHouseOwner)owner).HousePlan!.Rooms.Length);
+    }
+
     [TestMethod]
     public async Task RemoveRoom_BlocksStaleConstructionUntilAcknowledgedAndStillAllowsLeave()
     {

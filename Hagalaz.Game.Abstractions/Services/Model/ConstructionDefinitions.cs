@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Immutable;
 using System.Collections.Generic;
 using System.Linq;
@@ -61,6 +62,12 @@ public sealed record ConstructionHotspotDefinition(ConstructionRoomKey RoomKey, 
 
     public bool MatchesMarker(int id) => id == PrimaryMarkerId || id == CompanionMarkerId || id == CornerMarkerId;
 
+    public bool HasAllMarkers(IEnumerable<int> markerIds)
+    {
+        var available = markerIds.ToHashSet();
+        return MarkerIds().All(available.Contains);
+    }
+
     public IEnumerable<int> MarkerIds()
     {
         yield return PrimaryMarkerId;
@@ -90,9 +97,9 @@ public sealed record ConstructionTeaDefinition(int KettleItemId, int FullKettleI
 public sealed record ConstructionKitchenContent(int BeerGlassItemId, ImmutableArray<ConstructionDrinkDefinition> Drinks,
     ConstructionTeaDefinition Tea)
 {
-    public ImmutableArray<int> HouseKitchenItemScriptIds => GetHouseKitchenItemScriptIds().Order().ToImmutableArray();
+    public ImmutableArray<int> KitchenBehaviorItemIds => GetKitchenBehaviorItemIds().Order().ToImmutableArray();
 
-    private IEnumerable<int> GetHouseKitchenItemScriptIds()
+    private IEnumerable<int> GetKitchenBehaviorItemIds()
     {
         yield return BeerGlassItemId;
         foreach (var drink in Drinks)
@@ -137,6 +144,35 @@ public sealed record ConstructionFurnitureDefinition(ConstructionFurnitureKey Ke
             RequiredCookingLevel, CompanionObjectId, Content) { }
 
     public int RugCornerObjectId => Content?.RugCornerObjectId ?? 0;
+
+    public void Validate()
+    {
+        if (ObjectId <= 0 || PreviewItemId == 0 || BaseExperience <= 0 || string.IsNullOrWhiteSpace(HotspotGroup.Value))
+            throw new InvalidOperationException($"The Construction furniture product '{Key}' is invalid.");
+        if (RequiredLevel is < 1 or > 99 || RequiredCookingLevel > 99 || HammerItemId == 0 || SawItemId == 0)
+            throw new InvalidOperationException($"The Construction requirements for '{Key}' are invalid.");
+        if (Ingredients.IsDefaultOrEmpty || Ingredients.Any(ingredient => ingredient.ItemId == 0 || ingredient.Count == 0))
+            throw new InvalidOperationException($"The Construction ingredients for '{Key}' are invalid.");
+        if (CompanionObjectId < 0)
+            throw new InvalidOperationException($"The Construction placement for '{Key}' is invalid.");
+        if (FlatpackLevelLimit > 99 || FlatpackItemId != 0 && (FlatpackLevelLimit != 0 || PredecessorKey is not null))
+            throw new InvalidOperationException($"The Construction flatpack definition for '{Key}' is invalid.");
+        if ((NailCount == 0) != NailItemIds.IsEmpty || NailItemIds.Contains(0) ||
+            Ingredients.Any(ingredient => NailItemIds.Contains(ingredient.ItemId)) || NailItemIds.Distinct().Count() != NailItemIds.Length)
+            throw new InvalidOperationException($"The Construction furniture definition '{Key}' has invalid nail item IDs.");
+
+        var content = Content ?? throw new InvalidOperationException($"The Construction furniture content '{Key}' is invalid.");
+        if (content.SupplyItemIds.Any(id => id <= 0) || content.SupplyItemIds.Distinct().Count() != content.SupplyItemIds.Length)
+            throw new InvalidOperationException($"The supply item IDs for '{Key}' are invalid.");
+        if (content.BarrelDrinkId < 0 || (content.BarrelDrinkId > 0) != (HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel) ||
+            content.LitObjectId < 0 || (content.LitObjectId > 0) != (HotspotGroup == ConstructionFurnitureGroup.Fireplace) ||
+            content.RugCornerObjectId < 0 || (content.RugCornerObjectId > 0) != (HotspotGroup == ConstructionFurnitureGroup.Rug))
+            throw new InvalidOperationException($"The Construction furniture content for '{Key}' does not match its furniture group.");
+        if (content.SupportsKettle && HotspotGroup != ConstructionFurnitureGroup.KitchenStove)
+            throw new InvalidOperationException($"The kettle behavior on '{Key}' requires a kitchen stove.");
+        if (content.ProductCategory is not null && string.IsNullOrWhiteSpace(content.ProductCategory))
+            throw new InvalidOperationException($"The product category for '{Key}' is invalid.");
+    }
 
     public IEnumerable<int> PlacedObjectIds()
     {

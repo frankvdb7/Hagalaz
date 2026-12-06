@@ -42,17 +42,16 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 
 namespace Hagalaz.Services.GameWorld.Tests;
 
-[TestClass]
-public sealed partial class PlayerOwnedHouseServiceTests
+internal static class PlayerOwnedHouseTestData
 {
-    private static Scenario CreatePlayer() => new(Substitute.For<ICharacter, IPlayerOwnedHouseOwner>());
+    public static Scenario CreatePlayer() => new(Substitute.For<ICharacter, IPlayerOwnedHouseOwner>());
 
-    private static PlayerOwnedHousePlan ParlourPlan => PlayerOwnedHousePlan.Starter with
+    public static PlayerOwnedHousePlan ParlourPlan => PlayerOwnedHousePlan.Starter with
     {
         Rooms = PlayerOwnedHousePlan.Starter.Rooms.Add(new(new(4, 3, 0), "Parlour", 0, []))
     };
 
-    private sealed class Fixture : IDisposable
+    internal sealed class Fixture : IDisposable
     {
         private static readonly Lazy<ServiceDescriptor> ConstructionRegistration = new(() =>
         {
@@ -70,7 +69,7 @@ public sealed partial class PlayerOwnedHouseServiceTests
         private readonly Scenario _itemScenario = new();
         public readonly List<CharacterPersistenceReceipt> Saves = [];
         public readonly RsTaskService Scheduler = new(NullLogger<RsTaskService>.Instance);
-        public readonly IdleClock Clock = new();
+        private readonly IdleClock Clock = new();
         public readonly CharacterLogoutState Logouts = new();
         public readonly IMapRegionTemplateLoader Loader = Substitute.For<IMapRegionTemplateLoader>();
         public readonly ICharacterDehydrationService Dehydration = Substitute.For<ICharacterDehydrationService>();
@@ -216,10 +215,10 @@ public sealed partial class PlayerOwnedHouseServiceTests
             Cleanup = new(Maps, NullLogger<MapRegionBackgroundService>.Instance);
             var scopeFactory = _services.GetRequiredService<IServiceScopeFactory>();
             var snapshots = new CharacterSnapshotCommitter(_state, scopeFactory, NullLogger<CharacterSnapshotCommitter>.Instance);
-            var visits = new HouseVisitService(Maps, Cleanup, builder, definitions, _characters, Logouts, snapshots, scopeFactory,
+            var visits = new HouseVisitService(Maps, Cleanup, builder, definitions, _characters, Logouts, scopeFactory,
                 NullLogger<HouseVisitService>.Instance);
             Houses = new(_services.GetRequiredService<IConstructionSkillService>(), snapshots, Scheduler, visits,
-                new HouseRoomConstructionService(_services.GetRequiredService<IConstructionSkillService>(), definitions, visits),
+                new HouseRoomConstructionService(_services.GetRequiredService<IConstructionSkillService>(), definitions, snapshots, visits),
                 new HouseFurnitureConstructionService(_services.GetRequiredService<IConstructionSkillService>(), definitions, snapshots, visits));
             var entrance = Location.Create(2951, 3222, 0);
             var region = Maps.GetOrCreateMapRegion(entrance.RegionId, 0);

@@ -613,8 +613,9 @@ public sealed class MapRegionServiceTests
         Assert.IsTrue(service.TryCreateDimension(out var otherDimension));
         var destination = Location.Create(15360, 15360, 0, ownerDimension!.Id);
 
-        var (region, _) = await service.CreateMappedRegionAsync(ownerDimension, destination,
-            [new(3, 3, 0, 232, 633, 0, 0)], CancellationToken.None);
+        MapRegionPartMapping[] mappings = [new(3, 3, 0, 232, 633, 0, 0)];
+        var templates = await service.LoadMappedRegionTemplatesAsync(mappings, CancellationToken.None);
+        var (region, _) = await service.CreateMappedRegionAsync(ownerDimension, destination, mappings, templates, CancellationToken.None);
 
         Assert.AreEqual(MapRegionState.Ready, region.State);
         Assert.AreSame(region, service.FindMapRegion(destination.RegionId, ownerDimension.Id));

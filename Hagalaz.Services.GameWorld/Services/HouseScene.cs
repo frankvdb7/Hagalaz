@@ -99,7 +99,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
             {
                 var hotspot = placement.Hotspot;
                 var roomMarkers = markers.Where(marker => hotspot.MatchesMarker(marker.Id)).ToArray();
-                if (hotspot.MarkerIds().Except(roomMarkers.Select(marker => marker.Id)).Any() ||
+                if (!hotspot.HasAllMarkers(roomMarkers.Select(marker => marker.Id)) ||
                     roomMarkers.Any(marker => !FitsMappedRoom(marker, room.Rotation)))
                     throw new InvalidOperationException($"Room template '{room.RoomKey}' is missing pieces of hotspot '{hotspot.Key}'.");
 
@@ -125,22 +125,22 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
     {
         _rooms.Clear();
         _slots.Clear();
-        var byPosition = plan.Rooms.ToDictionary(room => room.Position);
-        _rooms.UnionWith(byPosition.Keys);
+        var projections = plan.Rooms.ToDictionary(room => room.Position, room => ResolveRoom(room, catalog));
+        _rooms.UnionWith(projections.Keys);
 
         var centre = FindInRoom(plan.Entrance!.Value, GardenCentre);
         _exit = BuildReplacement(centre, ExitPortal);
         Region.Add(_exit);
         foreach (var room in plan.Rooms)
         {
-            var projection = ResolveRoom(room, catalog);
+            var projection = projections[room.Position];
             var roomTemplate = projection.Definition;
             for (var side = 1; side <= 2; side++)
             {
                 var destination = HouseRoomGeometry.Adjacent(room.Position, side);
-                if (byPosition.TryGetValue(destination, out var neighbor) &&
+                if (projections.TryGetValue(destination, out var neighbor) &&
                     Connects((roomTemplate, room.Rotation),
-                        (ResolveRoom(neighbor, catalog).Definition, neighbor.Rotation), side))
+                        (neighbor.Definition, neighbor.Rotation), side))
                 {
                     ClearDoorway(room.Position, side);
                     ClearDoorway(destination, HouseRoomGeometry.OppositeSide(side));
@@ -152,7 +152,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
             {
                 var hotspot = placement.Hotspot;
                 var markers = roomObjects.Where(obj => hotspot.MatchesMarker(obj.Id)).ToArray();
-                if (hotspot.MarkerIds().Except(markers.Select(marker => marker.Id)).Any())
+                if (!hotspot.HasAllMarkers(markers.Select(marker => marker.Id)))
                     throw new InvalidOperationException($"Room template '{room.RoomKey}' is missing pieces of hotspot '{hotspot.Key}'.");
                 var slot = new FurnitureSlot(this, room.Position, hotspot, markers);
                 _slots.Add(slot);
@@ -173,7 +173,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
             var recipe = furnishing is null ? null : catalog.Furniture.Single(candidate => candidate.Key == new ConstructionFurnitureKey(furnishing.RecipeKey));
             return new HotspotProjection(hotspot, recipe);
         }).ToArray();
-        return new RoomProjection(definition, hotspots);
+        return new RoomProjection(definition, room.Rotation, hotspots);
     }
 
     private static int ReplacementId(ConstructionFurnitureDefinition recipe, ConstructionHotspotDefinition hotspot, int marker) =>
@@ -197,7 +197,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         }
     }
 
-    private sealed record RoomProjection(ConstructionRoomDefinition Definition, IReadOnlyList<HotspotProjection> Hotspots);
+    private sealed record RoomProjection(ConstructionRoomDefinition Definition, int Rotation, IReadOnlyList<HotspotProjection> Hotspots);
 
     private sealed record HotspotProjection(ConstructionHotspotDefinition Hotspot, ConstructionFurnitureDefinition? Recipe);
 

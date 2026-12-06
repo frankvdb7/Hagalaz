@@ -39,11 +39,29 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
+using static Hagalaz.Services.GameWorld.Tests.PlayerOwnedHouseTestData;
+using Fixture = Hagalaz.Services.GameWorld.Tests.PlayerOwnedHouseTestData.Fixture;
 
 namespace Hagalaz.Services.GameWorld.Tests;
 
-public sealed partial class PlayerOwnedHouseServiceTests
+public sealed class PlayerOwnedHouseVisitTests
 {
+    [TestMethod]
+    public async Task Enter_RejectsMissingTemplateHotspotWithoutAllocatingAnInstance()
+    {
+        using var fixture = new Fixture(missingHotspot: 15412);
+        using var player = CreatePlayer();
+        var owner = fixture.AddPlayer(player, 1, 0, ParlourPlan);
+
+        fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+
+        Assert.AreEqual(0, owner.Location.Dimension);
+        Assert.IsFalse(fixture.Houses.IsInHouse(owner));
+        Assert.AreEqual(1, fixture.Maps.FindAllDimensions().Count);
+        owner.Received(1).SendChatMessage(Arg.Is<string>(message => message.Contains("can't open that house layout right now")));
+    }
+
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]

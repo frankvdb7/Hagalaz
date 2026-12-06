@@ -22,7 +22,7 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 namespace Hagalaz.Services.GameWorld.Services;
 
 internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgroundService regionCleanup, IGameObjectBuilder objects,
-    IConstructionCatalog catalog, ICharacterStore characters, CharacterLogoutState logouts, CharacterSnapshotCommitter snapshots,
+    IConstructionCatalog catalog, ICharacterStore characters, CharacterLogoutState logouts,
     IServiceScopeFactory scopeFactory, ILogger<HouseVisitService> logger)
 {
     internal const int EntrancePortalId = 15478;
@@ -40,28 +40,8 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         return visit;
     }
 
-    internal HouseVisit? FindBuildingVisitForTarget(ICharacter character, IGameObject target, bool pending) =>
-        !pending && FindActiveVisitForTarget(character, target) is { BuildingMode: true } visit ? visit : null;
-
-    internal bool ValidatePlanChange(ICharacter character, HouseVisit visit, PlayerOwnedHousePlan plan, CancellationToken token)
-    {
-        try
-        {
-            visit.Scene.ValidatePlan(plan);
-            return true;
-        }
-        catch (Exception exception) when (!token.IsCancellationRequested)
-        {
-            ReportUnbuildablePlan(character, exception);
-            return false;
-        }
-    }
-
-    internal async Task<bool> WaitForPlanCommitAsync(ICharacter character, HouseVisit visit, CancellationToken token)
-    {
-        await snapshots.CaptureAndWaitForCommitAsync(character, token);
-        return IsCurrent(visit);
-    }
+    internal HouseVisit? FindBuildingVisitForTarget(ICharacter character, IGameObject target) =>
+        FindActiveVisitForTarget(character, target) is { BuildingMode: true } visit ? visit : null;
 
     internal bool CanPerformPortalAction(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
         PlayerOwnedHouseAction action, bool pending)
@@ -102,7 +82,8 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     internal async Task<bool> CanPurchaseHouseAsync(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
         CancellationToken token)
     {
-        if (owner.HousePlan is not { Entrance: null } currentPlan)
+        if (owner.HousePlan is not { Entrance: null } currentPlan ||
+            !CanPerformPortalAction(character, target, owner, BuyHouse, pending: false))
             return false;
 
         try
@@ -119,7 +100,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
 
     public void Close(HouseVisit visit)
     {
-        visit.Leaving = true;
+        visit.BeginLeaving();
         visit.Owner.Movement.Teleport(Teleport.Create(ReturnTile));
     }
 
@@ -136,22 +117,14 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         character.SendChatMessage("That construction cannot be placed in your house.");
     }
 
-    public void Release(ICharacter character)
+    private void Release(HouseVisit visit)
     {
-        if (!_activeVisits.Remove(character, out var visit))
+        if (!_activeVisits.TryGetValue(visit.Owner, out var current) || !ReferenceEquals(current, visit))
             return;
 
+        _activeVisits.Remove(visit.Owner);
+        visit.Dispose();
         regionCleanup.ReclaimWhenVacant(visit.Dimension);
-        var supplies = character.Inventory.Items.Where(item => item?.ItemScript is IHouseSupplyItemScript).ToArray();
-        foreach (var item in supplies)
-            character.Inventory.TryRemoveItemExact(item!, character.Inventory.Items.GetInstanceSlot(item!));
-
-        if (visit.WalkHandler is { } walkHandler)
-            character.UnregisterEventHandler<WalkAllowEvent>(walkHandler);
-        if (visit.LocationHandler is { } locationHandler)
-            character.UnregisterEventHandler<CreatureLocationChangedEvent>(locationHandler);
-        if (visit.DestroyHandler is { } destroyHandler)
-            character.UnregisterEventHandler<CreatureDestroyedEvent>(destroyHandler);
     }
 
     public async Task EnterAsync(ICharacter character, IGameObject target, bool buildingMode, CancellationToken token)
@@ -170,7 +143,18 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         }
 
         var objectIds = new[] { HouseScene.ExitPortal }.Concat(catalog.Furniture.SelectMany(recipe => recipe.PlacedObjectIds())).ToArray();
-        var assets = await PrepareEntranceAsync(character, target, owner, plan, plan, action, objectIds, token);
+        SceneAssets? assets;
+        try
+        {
+            assets = await PrepareEntranceAsync(character, target, owner, plan, plan, action, objectIds, token);
+        }
+        catch (Exception exception) when (!token.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Could not prepare the house for {MasterId}", character.MasterId);
+            character.SendChatMessage("This world can't open that house layout right now.");
+            return;
+        }
+
         if (assets is null)
             return;
         if (!maps.TryCreateDimension(out var dimension))
@@ -192,23 +176,9 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
             scene.Load(plan);
             var visit = new HouseVisit(character, dimension, scene, buildingMode);
             _activeVisits.Add(character, visit);
-            visit.WalkHandler = character.RegisterEventHandler(new EventHappened<WalkAllowEvent>(walk =>
-            {
-                if (!_activeVisits.TryGetValue(character, out var current) || !ReferenceEquals(current, visit))
-                    return false;
-                return visit.Leaving || !scene.ContainsRoom(walk.TargetLocation);
-            }));
-            visit.LocationHandler = character.RegisterEventHandler(new EventHappened<CreatureLocationChangedEvent>(change =>
-            {
-                if (change.OldLocation?.Dimension == dimension.Id && character.Location.Dimension != dimension.Id)
-                    Release(character);
-                return false;
-            }));
-            visit.DestroyHandler = character.RegisterEventHandler(new EventHappened<CreatureDestroyedEvent>(_ =>
-            {
-                Release(character);
-                return false;
-            }));
+            visit.RegisterHandlers(
+                () => _activeVisits.TryGetValue(character, out var current) && ReferenceEquals(current, visit),
+                () => Release(visit));
             var exit = visit.Scene.ExitLocation;
             character.Movement.Teleport(Teleport.Create(Location.Create(exit.X - 1, exit.Y, exit.Z, exit.Dimension)));
             region = null;
@@ -222,7 +192,8 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         {
             if (region is not null)
             {
-                Release(character);
+                if (_activeVisits.TryGetValue(character, out var visit))
+                    Release(visit);
                 maps.DiscardDynamicRegion(destination, region);
             }
             maps.TryRemoveEmptyDimension(dimension);
@@ -247,9 +218,6 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         PlayerOwnedHousePlan expectedPlan, PlayerOwnedHousePlan scenePlan, PlayerOwnedHouseAction action,
         IReadOnlyList<int> objectIds, CancellationToken token)
     {
-        if (!CanPerformPortalAction(character, target, owner, action, pending: false))
-            return null;
-
         var assets = await PrepareSceneAsync(scenePlan, objectIds, token);
         return !token.IsCancellationRequested && CanPerformPortalAction(character, target, owner, action, pending: false) &&
             owner.HousePlan == expectedPlan ? assets : null;
@@ -259,15 +227,60 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         IReadOnlyDictionary<int, IGameObjectDefinition> Definitions);
 }
 
-internal sealed class HouseVisit(ICharacter owner, IDimension dimension, HouseScene scene, bool buildingMode)
+internal sealed class HouseVisit(ICharacter owner, IDimension dimension, HouseScene scene, bool buildingMode) : IDisposable
 {
+    private EventHappened? _walkHandler;
+    private EventHappened? _locationHandler;
+    private EventHappened? _destroyHandler;
+
     public ICharacter Owner { get; } = owner;
     public IDimension Dimension { get; } = dimension;
     public HouseScene Scene { get; } = scene;
     public bool BuildingMode { get; } = buildingMode;
-    public int Generation { get; set; }
-    public bool Leaving { get; set; }
-    public EventHappened? WalkHandler { get; set; }
-    public EventHappened? LocationHandler { get; set; }
-    public EventHappened? DestroyHandler { get; set; }
+    public int Generation { get; private set; }
+    public bool Leaving { get; private set; }
+
+    internal void AdvanceGeneration() => Generation++;
+
+    internal void BeginLeaving() => Leaving = true;
+
+    internal void RegisterHandlers(Func<bool> isCurrent, Action release)
+    {
+        _walkHandler = Owner.RegisterEventHandler(new EventHappened<WalkAllowEvent>(walk =>
+        {
+            if (!isCurrent())
+                return false;
+            return Leaving || !Scene.ContainsRoom(walk.TargetLocation);
+        }));
+        _locationHandler = Owner.RegisterEventHandler(new EventHappened<CreatureLocationChangedEvent>(change =>
+        {
+            if (change.OldLocation?.Dimension == Dimension.Id && Owner.Location.Dimension != Dimension.Id)
+                release();
+            return false;
+        }));
+        _destroyHandler = Owner.RegisterEventHandler(new EventHappened<CreatureDestroyedEvent>(_ =>
+        {
+            release();
+            return false;
+        }));
+    }
+
+    public void Dispose()
+    {
+        BeginLeaving();
+        if (_walkHandler is { } walkHandler)
+            Owner.UnregisterEventHandler<WalkAllowEvent>(walkHandler);
+        if (_locationHandler is { } locationHandler)
+            Owner.UnregisterEventHandler<CreatureLocationChangedEvent>(locationHandler);
+        if (_destroyHandler is { } destroyHandler)
+            Owner.UnregisterEventHandler<CreatureDestroyedEvent>(destroyHandler);
+
+        var supplies = Owner.Inventory.Items.Where(item => item?.ItemScript is IHouseSupplyItemScript).ToArray();
+        foreach (var item in supplies)
+            Owner.Inventory.TryRemoveItemExact(item!, Owner.Inventory.Items.GetInstanceSlot(item!));
+
+        _walkHandler = null;
+        _locationHandler = null;
+        _destroyHandler = null;
+    }
 }
