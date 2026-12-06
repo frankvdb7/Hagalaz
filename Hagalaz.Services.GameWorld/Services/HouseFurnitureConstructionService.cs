@@ -19,8 +19,10 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         if (pending || action is not (BuildFurniture or UpgradeFurniture or RemoveFurniture or InstallFlatpack or MakeFlatpack))
             return false;
 
-        var visit = visits.FindActiveVisitForTarget(character, target);
-        if (visit is null || (!visit.BuildingMode && action != MakeFlatpack))
+        var visit = action == MakeFlatpack
+            ? visits.FindActiveVisitForTarget(character, target)
+            : visits.FindBuildingVisitForTarget(character, target, pending: false);
+        if (visit is null)
             return false;
 
         var slot = visit.Scene.FindFurnitureTarget(target);
@@ -32,8 +34,10 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         if (pending || action is not (BuildFurniture or UpgradeFurniture or MakeFlatpack))
             return [];
 
-        var visit = visits.FindActiveVisitForTarget(character, target);
-        if (visit is null || (!visit.BuildingMode && action != MakeFlatpack))
+        var visit = action == MakeFlatpack
+            ? visits.FindActiveVisitForTarget(character, target)
+            : visits.FindBuildingVisitForTarget(character, target, pending: false);
+        if (visit is null)
             return [];
 
         var slot = visit.Scene.FindFurnitureTarget(target);
@@ -70,24 +74,16 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
     internal async Task ExecuteRemoveAsync(ICharacter character, IGameObject target, CancellationToken token)
     {
         if (character is not IPlayerOwnedHouseOwner { HousePlan: { } plan } owner ||
-            visits.FindActiveVisitForTarget(character, target) is not { BuildingMode: true } visit ||
+            visits.FindBuildingVisitForTarget(character, target, pending: false) is not { } visit ||
             visit.Scene.FindFurnitureTarget(target) is not { Recipe: not null } slot)
             return;
 
         var next = ChangeFurniture(plan, slot, null);
-        try
-        {
-            visit.Scene.ValidatePlan(next);
-        }
-        catch (Exception exception) when (!token.IsCancellationRequested)
-        {
-            visits.ReportUnbuildablePlan(character, exception);
+        if (!visits.ValidatePlanChange(character, visit, next, token))
             return;
-        }
 
         owner.HousePlan = next;
-        await snapshots.CaptureAndWaitForCommitAsync(character, token);
-        if (!visits.IsCurrent(visit))
+        if (!await visits.WaitForPlanCommitAsync(character, visit, token))
             return;
 
         try
@@ -121,7 +117,7 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         CancellationToken token)
     {
         if (character is not IPlayerOwnedHouseOwner { HousePlan: { } plan } owner ||
-            visits.FindActiveVisitForTarget(character, target) is not { BuildingMode: true } visit ||
+            visits.FindBuildingVisitForTarget(character, target, pending: false) is not { } visit ||
             visit.Scene.FindFurnitureTarget(target) is not { } slot)
             return;
 
@@ -180,9 +176,11 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
     private IGameObject?[]? PrepareFurniture(ICharacter character, HouseVisit visit, HouseScene.FurnitureSlot slot,
         ConstructionFurnitureDefinition furniture, PlayerOwnedHousePlan next, CancellationToken token)
     {
+        if (!visits.ValidatePlanChange(character, visit, next, token))
+            return null;
+
         try
         {
-            visit.Scene.ValidatePlan(next);
             return slot.Prepare(furniture);
         }
         catch (Exception exception) when (!token.IsCancellationRequested)

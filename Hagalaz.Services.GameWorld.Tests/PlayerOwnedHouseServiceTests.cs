@@ -216,10 +216,10 @@ public sealed partial class PlayerOwnedHouseServiceTests
             Cleanup = new(Maps, NullLogger<MapRegionBackgroundService>.Instance);
             var scopeFactory = _services.GetRequiredService<IServiceScopeFactory>();
             var snapshots = new CharacterSnapshotCommitter(_state, scopeFactory, NullLogger<CharacterSnapshotCommitter>.Instance);
-            var visits = new HouseVisitService(Maps, Cleanup, builder, definitions, _characters, Logouts, scopeFactory,
+            var visits = new HouseVisitService(Maps, Cleanup, builder, definitions, _characters, Logouts, snapshots, scopeFactory,
                 NullLogger<HouseVisitService>.Instance);
             Houses = new(_services.GetRequiredService<IConstructionSkillService>(), snapshots, Scheduler, visits,
-                new HouseRoomConstructionService(_services.GetRequiredService<IConstructionSkillService>(), definitions, snapshots, visits),
+                new HouseRoomConstructionService(_services.GetRequiredService<IConstructionSkillService>(), definitions, visits),
                 new HouseFurnitureConstructionService(_services.GetRequiredService<IConstructionSkillService>(), definitions, snapshots, visits));
             var entrance = Location.Create(2951, 3222, 0);
             var region = Maps.GetOrCreateMapRegion(entrance.RegionId, 0);

@@ -22,8 +22,8 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 namespace Hagalaz.Services.GameWorld.Services;
 
 internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgroundService regionCleanup, IGameObjectBuilder objects,
-    IConstructionCatalog catalog, ICharacterStore characters, CharacterLogoutState logouts, IServiceScopeFactory scopeFactory,
-    ILogger<HouseVisitService> logger)
+    IConstructionCatalog catalog, ICharacterStore characters, CharacterLogoutState logouts, CharacterSnapshotCommitter snapshots,
+    IServiceScopeFactory scopeFactory, ILogger<HouseVisitService> logger)
 {
     internal const int EntrancePortalId = 15478;
     private static readonly ILocation ReturnTile = Location.Create(2953, 3224, 0);
@@ -40,6 +40,29 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         return visit;
     }
 
+    internal HouseVisit? FindBuildingVisitForTarget(ICharacter character, IGameObject target, bool pending) =>
+        !pending && FindActiveVisitForTarget(character, target) is { BuildingMode: true } visit ? visit : null;
+
+    internal bool ValidatePlanChange(ICharacter character, HouseVisit visit, PlayerOwnedHousePlan plan, CancellationToken token)
+    {
+        try
+        {
+            visit.Scene.ValidatePlan(plan);
+            return true;
+        }
+        catch (Exception exception) when (!token.IsCancellationRequested)
+        {
+            ReportUnbuildablePlan(character, exception);
+            return false;
+        }
+    }
+
+    internal async Task<bool> WaitForPlanCommitAsync(ICharacter character, HouseVisit visit, CancellationToken token)
+    {
+        await snapshots.CaptureAndWaitForCommitAsync(character, token);
+        return IsCurrent(visit);
+    }
+
     internal bool CanPerformPortalAction(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
         PlayerOwnedHouseAction action, bool pending)
     {
@@ -50,6 +73,9 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         var availableAction = owner.HousePlan?.Entrance is null ? BuyHouse : Enter;
         return (action == EnterBuildingMode ? Enter : action) == availableAction;
     }
+
+    internal bool CanPerformLeaveAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
+        action == Leave && FindActiveVisitForTarget(character, target)?.Scene.IsExit(target) == true;
 
     public bool IsInHouse(ICharacter character) =>
         _activeVisits.TryGetValue(character, out var visit) && !visit.Leaving && !logouts.IsPending(character) &&

@@ -21,20 +21,10 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
 
     public bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
     {
-        if (character is not IPlayerOwnedHouseOwner { HousePlan: not null } owner)
-            return false;
-
         var pending = _pending.Contains(character);
-        if (action is BuyHouse or Enter or EnterBuildingMode)
-            return visits.CanPerformPortalAction(character, target, owner, action, pending);
-
-        if (action == Leave)
-            return visits.FindActiveVisitForTarget(character, target)?.Scene.IsExit(target) == true;
-
-        if (action is BuildRoom or RemoveRoom)
-            return rooms.CanPerformAction(character, target, action, pending);
-
-        return furniture.CanPerformAction(character, target, action, pending);
+        return (character is IPlayerOwnedHouseOwner owner && visits.CanPerformPortalAction(character, target, owner, action, pending)) ||
+            visits.CanPerformLeaveAction(character, target, action) || rooms.CanPerformAction(character, target, action, pending) ||
+            furniture.CanPerformAction(character, target, action, pending);
     }
 
     public IReadOnlyList<int> FindFurnitureProducts(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>

@@ -14,15 +14,14 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 namespace Hagalaz.Services.GameWorld.Services;
 
 internal sealed class HouseRoomConstructionService(IConstructionSkillService construction, IConstructionCatalog catalog,
-    CharacterSnapshotCommitter snapshots, HouseVisitService visits)
+    HouseVisitService visits)
 {
     internal bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, bool pending)
     {
         if (pending || action is not (BuildRoom or RemoveRoom))
             return false;
 
-        var visit = visits.FindActiveVisitForTarget(character, target);
-        if (visit is null || !visit.BuildingMode)
+        if (visits.FindBuildingVisitForTarget(character, target, pending) is not { } visit)
             return false;
 
         return action == BuildRoom ? visit.Scene.CanBuildAtDoor(target) : visit.Scene.IsExit(target);
@@ -32,7 +31,7 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
     {
         if (pending || action is not (BuildRoom or RemoveRoom) ||
             character is not IPlayerOwnedHouseOwner { HousePlan: { } plan } ||
-            visits.FindActiveVisitForTarget(character, target) is not { BuildingMode: true } visit)
+            visits.FindBuildingVisitForTarget(character, target, pending) is not { } visit)
             return [];
 
         return FindOptions(character, target, action, plan, visit);
@@ -43,7 +42,7 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
     {
         if (action is not (BuildRoom or RemoveRoom) ||
             character is not IPlayerOwnedHouseOwner { HousePlan: { } currentPlan } owner ||
-            visits.FindActiveVisitForTarget(character, target) is not { BuildingMode: true } visit ||
+            visits.FindBuildingVisitForTarget(character, target, pending: false) is not { } visit ||
             !FindOptions(character, target, action, currentPlan, visit).Contains(option))
             return;
 
@@ -58,15 +57,8 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
         else
             next = currentPlan with { Rooms = currentPlan.Rooms.Remove(currentPlan.Rooms.Single(placed => placed.Position == position)) };
 
-        try
-        {
-            visit.Scene.ValidatePlan(next);
-        }
-        catch (Exception exception) when (!token.IsCancellationRequested)
-        {
-            visits.ReportUnbuildablePlan(character, exception);
+        if (!visits.ValidatePlanChange(character, visit, next, token))
             return;
-        }
 
         if (room is not null && !construction.TryBuildRoom(character, room))
         {
@@ -75,8 +67,7 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
         }
 
         owner.HousePlan = next;
-        await snapshots.CaptureAndWaitForCommitAsync(character, token);
-        if (!visits.IsCurrent(visit))
+        if (!await visits.WaitForPlanCommitAsync(character, visit, token))
             return;
 
         try
