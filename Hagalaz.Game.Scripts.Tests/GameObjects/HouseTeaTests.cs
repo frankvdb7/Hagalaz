@@ -18,7 +18,7 @@ public sealed class HouseTeaTests
     public async Task ItemScriptFactoryRegistersCatalogKitchenItems()
     {
         var catalog = ConstructionTestData.CreateCatalog();
-        catalog.KitchenItemIds.Returns([50001, 50002]);
+        catalog.HouseSupplyItemIds.Returns([50001, 50002]);
         var registrations = new List<(int ItemId, Type ScriptType)>();
         await foreach (var registration in new HouseKitchenItemScriptFactory(catalog).GetScripts())
             registrations.Add(registration);

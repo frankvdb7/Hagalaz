@@ -90,6 +90,36 @@ public sealed class KitchenSupplyTests
         Assert.IsFalse(script.CanTradeItem(drink, owner));
     }
 
+    [TestMethod]
+    public void DataConfiguredBarrelDrinkUsesItsConfiguredEffect()
+    {
+        const int drinkId = 50000;
+        var (owner, inventory) = CreateInventory();
+        var glass = NewItem(7742);
+        var drink = NewItem(drinkId);
+        inventory.Items.GetInstanceSlot(drink).Returns(3);
+        var stats = Substitute.For<ICharacterStatistics>();
+        owner.Statistics.Returns(stats);
+        stats.LevelForExperience(StatisticsConstants.Mining).Returns(45);
+        owner.EventManager.SendEvent(Arg.Any<EatAllowEvent>()).Returns(true);
+        var houses = Substitute.For<IPlayerOwnedHouseService>();
+        houses.IsInHouse(owner).Returns(true);
+        var catalog = ConstructionTestData.CreateCatalog();
+        catalog.KitchenContent.Returns(ConstructionTestData.KitchenContent with
+        {
+            Drinks = ConstructionTestData.KitchenContent.Drinks.Add(
+                new ConstructionDrinkDefinition(drinkId, 7742, StatisticsConstants.Mining, FlatBoost: 2, Healing: 7))
+        });
+        var builder = BuilderFor(glass);
+        var script = new HouseKitchenItem(houses, builder, new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog), catalog);
+
+        script.ItemClickedInInventory(ComponentClickType.LeftClick, drink, owner);
+
+        inventory.Received(1).ReplaceItem(3, glass);
+        stats.Received(1).HealLifePoints(7, Arg.Any<int>());
+        stats.Received(1).HealSkill(StatisticsConstants.Mining, 47, 2);
+    }
+
     private static ConstructionFurnitureDefinition Recipe(string key, int objectId, string group, ConstructionFurnitureContent? content = null) =>
         new(key, objectId, 8239, 7, [new(960, 3)], [], 0, 2347, 8794, 87, group, Content: content);
 

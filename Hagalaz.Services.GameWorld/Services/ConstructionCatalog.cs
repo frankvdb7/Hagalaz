@@ -19,7 +19,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
 {
     public ConstructionProgression Progression { get; private set; } = null!;
     public ConstructionKitchenContent KitchenContent { get; private set; } = null!;
-    public ImmutableArray<int> KitchenItemIds { get; private set; } = [];
+    public ImmutableArray<int> HouseSupplyItemIds { get; private set; } = [];
     public ImmutableArray<ConstructionRoomDefinition> Rooms { get; private set; } = [];
     public ImmutableArray<ConstructionHotspotDefinition> Hotspots { get; private set; } = [];
     public ImmutableArray<ConstructionFurnitureDefinition> Furniture { get; private set; } = [];
@@ -76,6 +76,23 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
 
         var furniture = furnitureRows.Select(CreateFurniture).ToImmutableArray();
         ValidateFurnitureContents(furniture);
+        var objectService = scope.ServiceProvider.GetRequiredService<IGameObjectService>();
+        var alternateObjectIds = furniture.SelectMany(recipe => new[]
+                { recipe.CompanionObjectId, recipe.Content!.LitObjectId, recipe.Content.RugCornerObjectId })
+            .Where(id => id > 0).Distinct().ToArray();
+        if (alternateObjectIds.Length > 0)
+        {
+            var objectDefinitions = await objectService.FindGameObjectDefinitionsByIdsAsync(alternateObjectIds, cancellationToken);
+            if (alternateObjectIds.Any(id => !objectDefinitions.TryGetValue(id, out var definition) ||
+                    string.IsNullOrWhiteSpace(definition.Name) || string.Equals(definition.Name, "null", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("A Construction furniture definition references an unknown game object.");
+        }
+
+        var placedObjectIds = furniture.SelectMany(recipe => recipe.PlacedObjectIds()).ToHashSet();
+        var litObjectIds = furniture.Where(recipe => recipe.HotspotGroup == ConstructionFurnitureGroup.Fireplace)
+            .Select(recipe => recipe.Content!.LitObjectId).ToArray();
+        if (HasDuplicateIds(litObjectIds) || litObjectIds.Any(placedObjectIds.Contains))
+            throw new InvalidOperationException("A Construction fireplace references a conflicting lit object ID.");
         if (furniture.Where(recipe => recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel)
             .Any(recipe => !kitchenContent.Drinks.Any(drink => drink.ItemId == recipe.Content!.BarrelDrinkId)))
             throw new InvalidOperationException("A Construction barrel references an item without a configured house drink effect.");
@@ -100,9 +117,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         Furniture = furniture;
         Progression = progression;
         KitchenContent = kitchenContent;
-        KitchenItemIds = furniture.SelectMany(recipe => recipe.Content!.SupplyItemIds)
-            .Concat(furniture.Select(recipe => recipe.Content!.BarrelDrinkId).Where(id => id > 0))
-            .Concat(KitchenItemIdsOf(kitchenContent)).Distinct().Order().ToImmutableArray();
+        HouseSupplyItemIds = HouseSupplyItemIdsOf(kitchenContent).Distinct().Order().ToImmutableArray();
     }
 
     private static void ValidateHotspots(ImmutableArray<ConstructionHotspotDefinition> hotspots,
@@ -225,9 +240,20 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             HasDuplicateIds(tea.Teapots.SelectMany(pot => new[] { pot.EmptyItemId, pot.WithLeavesItemId }.Concat(pot.TeaItemIds))) ||
             HasDuplicateIds(tea.Cups.SelectMany(cup => new[] { cup.EmptyItemId, cup.PlainItemId, cup.MilkyItemId })))
             throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
+
+        var itemStates = new[]
+            {
+                content.BeerGlassItemId, tea.KettleItemId, tea.FullKettleItemId, tea.HotKettleItemId, tea.LeavesItemId,
+                tea.MilkItemId, tea.BucketItemId
+            }
+            .Concat(content.Drinks.Select(drink => drink.ItemId))
+            .Concat(tea.Teapots.SelectMany(pot => new[] { pot.EmptyItemId, pot.WithLeavesItemId }.Concat(pot.TeaItemIds)))
+            .Concat(tea.Cups.SelectMany(cup => new[] { cup.EmptyItemId, cup.PlainItemId, cup.MilkyItemId }));
+        if (HasDuplicateIds(itemStates))
+            throw new InvalidOperationException("The Construction kitchen content contains conflicting item identities.");
     }
 
-    private static IEnumerable<int> KitchenItemIdsOf(ConstructionKitchenContent content)
+    private static IEnumerable<int> HouseSupplyItemIdsOf(ConstructionKitchenContent content)
     {
         yield return content.BeerGlassItemId;
         foreach (var drink in content.Drinks)
@@ -241,8 +267,6 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         yield return tea.FullKettleItemId;
         yield return tea.HotKettleItemId;
         yield return tea.LeavesItemId;
-        yield return tea.MilkItemId;
-        yield return tea.BucketItemId;
         foreach (var pot in tea.Teapots)
         {
             yield return pot.EmptyItemId;

@@ -114,7 +114,8 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
                 return tea.TryBoil(character, Owner, used, installed);
             case var group when group == ConstructionFurnitureGroup.KitchenStove && used.ItemScript is RawFood food:
                 return food.TryCookFood(character, Owner, used);
-            case var group when group == ConstructionFurnitureGroup.KitchenSink && water.TryFill(used, character, "the sink"):
+            case var group when group == ConstructionFurnitureGroup.KitchenSink &&
+                                water.TryFill(used, character, "the sink", tea.KettleItemId, tea.FullKettleItemId):
                 return true;
         }
 

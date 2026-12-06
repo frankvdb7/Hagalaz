@@ -10,7 +10,7 @@ public sealed class HouseKitchenItemScriptFactory(IConstructionCatalog catalog) 
     public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts()
     {
         await Task.CompletedTask;
-        foreach (var itemId in catalog.KitchenItemIds)
+        foreach (var itemId in catalog.HouseSupplyItemIds)
             yield return (itemId, typeof(HouseKitchenItem));
     }
 }

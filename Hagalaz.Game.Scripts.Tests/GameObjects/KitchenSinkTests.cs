@@ -5,6 +5,7 @@ using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
+using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Scripts.Model.GameObjects;
 using Hagalaz.Game.Scripts.Skills.Construction;
 using Hagalaz.Game.Scripts.Skills.Cooking;
@@ -83,5 +84,57 @@ public sealed class KitchenSinkTests
         Assert.IsFalse(script.UseItemOnGameObject(empty, character));
         Assert.IsTrue(script.UseItemOnGameObject(empty, character));
         inventory.Received(1).ReplaceItem(4, filled);
+    }
+
+    [TestMethod]
+    public void SinkFillsAndBoilsTheConfiguredKettleItems()
+    {
+        const int emptyKettleId = 50000;
+        const int fullKettleId = 50001;
+        const int hotKettleId = 50002;
+        var catalog = ConstructionTestData.CreateCatalog();
+        catalog.KitchenContent.Returns(ConstructionTestData.KitchenContent with
+        {
+            Tea = ConstructionTestData.KitchenContent.Tea with
+            {
+                KettleItemId = emptyKettleId,
+                FullKettleItemId = fullKettleId,
+                HotKettleItemId = hotKettleId,
+                BoilTicks = 1
+            }
+        });
+        var houses = Substitute.For<IPlayerOwnedHouseService>();
+        houses.IsInHouse(Arg.Any<ICharacter>()).Returns(true);
+        var sink = Substitute.For<IGameObject>();
+        sink.Id.Returns(13559);
+        var stove = Substitute.For<IGameObject>();
+        var sinkRecipe = new ConstructionFurnitureDefinition("PumpAndDrain", 13559, 8230, 7, [new(2353, 5)], [], 0, 2347, 8794, 100, "KitchenSink");
+        var stoveRecipe = new ConstructionFurnitureDefinition("FirepitWithHook", 13529, 8217, 11, [new(2353, 2)], [], 0, 2347, 8794, 60,
+            "KitchenStove", Content: new ConstructionFurnitureContent([], SupportsKettle: true));
+        houses.FindInstalledFurniture(Arg.Any<ICharacter>(), sink).Returns(sinkRecipe);
+        houses.FindInstalledFurniture(Arg.Any<ICharacter>(), stove).Returns(stoveRecipe);
+
+        var inventory = new ComposedTestContainer(4);
+        var kettle = ComposedTestContainer.CreateTestItem(emptyKettleId);
+        inventory.SetItem(0, kettle);
+        var character = Substitute.For<ICharacter>();
+        character.Inventory.Returns(inventory);
+        ITaskItem? queued = null;
+        character.When(value => value.QueueTask(Arg.Any<ITaskItem>())).Do(call => queued = call.Arg<ITaskItem>());
+
+        var items = new TestItemBuilder(ComposedTestContainer.CreateTestItem);
+        var tea = new HouseTea(houses, items, NullLogger<HouseTea>.Instance, catalog);
+        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(), new WaterContainerFiller(items),
+            new KitchenSupplies(items, Substitute.For<IItemService>(), catalog), tea);
+        script.Initialize(sink);
+
+        Assert.IsTrue(script.UseItemOnGameObject(kettle, character));
+        Assert.AreEqual(fullKettleId, inventory.Items[0]?.Id);
+        var fullKettle = inventory.Items[0]!;
+        Assert.IsTrue(tea.TryBoil(character, stove, fullKettle));
+        Assert.IsNotNull(queued);
+        queued.Tick();
+
+        Assert.AreEqual(hotKettleId, inventory.Items[0]?.Id);
     }
 }

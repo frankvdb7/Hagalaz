@@ -1,10 +1,14 @@
 using System.Text.Json;
 using Hagalaz.Database.Migrations.Seeding;
+using Hagalaz.Game.Abstractions.Model.GameObjects;
+using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
+using Hagalaz.Game.Scripts.Skills.Construction;
 using Hagalaz.Services.GameWorld.Data;
 using Hagalaz.Services.GameWorld.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
 using Testcontainers.MySql;
 
 namespace Hagalaz.Services.GameWorld.IntegrationTests;
@@ -73,7 +77,19 @@ public sealed class ConstructionCatalogIntegrationTests
         Assert.AreEqual(7742, catalog.KitchenContent.BeerGlassItemId);
         Assert.AreEqual(7754, catalog.Furniture.Single(recipe => recipe.Key == new ConstructionFurnitureKey("ChefsDelightBarrel")).Content!.BarrelDrinkId);
         Assert.AreEqual(52, catalog.KitchenContent.Tea.BrewingExperience);
-        Assert.IsTrue(catalog.KitchenItemIds.Contains(7754));
+        CollectionAssert.AreEqual(new[]
+        {
+            7688, 7690, 7691, 7692, 7694, 7696, 7698, 7700, 7702, 7704, 7706, 7708, 7710, 7712, 7714,
+            7716, 7718, 7720, 7722, 7724, 7726, 7728, 7730, 7731, 7732, 7733, 7734, 7735, 7736, 7737,
+            7738, 7740, 7742, 7744, 7746, 7748, 7752, 7754
+        }, catalog.HouseSupplyItemIds.ToArray());
+        foreach (var ordinaryItemId in new[] { 1923, 1925, 1927, 1933, 1944, 1957, 1985 })
+            Assert.IsFalse(catalog.HouseSupplyItemIds.Contains(ordinaryItemId), $"Ordinary item {ordinaryItemId} must not receive the house-supply script.");
+        var registrations = new List<(int ItemId, Type ScriptType)>();
+        await foreach (var registration in new HouseKitchenItemScriptFactory(catalog).GetScripts())
+            registrations.Add(registration);
+        CollectionAssert.AreEqual(catalog.HouseSupplyItemIds.ToArray(), registrations.Select(entry => entry.ItemId).ToArray());
+        Assert.IsTrue(registrations.All(entry => entry.ScriptType == typeof(HouseKitchenItem)));
         Assert.AreEqual(1, catalog.KitchenContent.Tea.Cups.Single(cup => cup.EmptyItemId == 7728).ConstructionBoost);
     }
 
@@ -87,7 +103,7 @@ public sealed class ConstructionCatalogIntegrationTests
 
         try
         {
-            await Assert.ThrowsExactlyAsync<InvalidOperationException>(LoadCatalogAsync);
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => LoadCatalogAsync());
         }
         finally
         {
@@ -105,7 +121,7 @@ public sealed class ConstructionCatalogIntegrationTests
 
         try
         {
-            await Assert.ThrowsExactlyAsync<InvalidOperationException>(LoadCatalogAsync);
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => LoadCatalogAsync());
         }
         finally
         {
@@ -124,7 +140,7 @@ public sealed class ConstructionCatalogIntegrationTests
 
         try
         {
-            await Assert.ThrowsExactlyAsync<InvalidOperationException>(LoadCatalogAsync);
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => LoadCatalogAsync());
         }
         finally
         {
@@ -146,7 +162,7 @@ public sealed class ConstructionCatalogIntegrationTests
 
         try
         {
-            await Assert.ThrowsExactlyAsync<InvalidOperationException>(LoadCatalogAsync);
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => LoadCatalogAsync());
         }
         finally
         {
@@ -175,7 +191,7 @@ public sealed class ConstructionCatalogIntegrationTests
 
         try
         {
-            await Assert.ThrowsExactlyAsync<InvalidOperationException>(LoadCatalogAsync);
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => LoadCatalogAsync());
         }
         finally
         {
@@ -185,34 +201,129 @@ public sealed class ConstructionCatalogIntegrationTests
     }
 
     [TestMethod]
+    public async Task LoadAsync_RejectsConflictingKitchenItemIdentities()
+    {
+        await using var context = GameWorldTestDatabase.CreateContext(_database!);
+        var original = await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
+            .Select(row => row.ContentJson).SingleAsync();
+        var content = JsonSerializer.Deserialize<ConstructionKitchenContent>(original)!;
+        var conflictingDrink = content.Drinks[0] with { ItemId = content.Tea.FullKettleItemId };
+        await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.ContentJson,
+                JsonSerializer.Serialize(content with { Drinks = content.Drinks.SetItem(0, conflictingDrink) })));
+
+        try
+        {
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => LoadCatalogAsync());
+        }
+        finally
+        {
+            await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.ContentJson, original));
+        }
+    }
+
+    [TestMethod]
+    public async Task LoadAsync_RejectsFireplaceLitObjectThatConflictsWithItsUnlitObject()
+    {
+        await using var context = GameWorldTestDatabase.CreateContext(_database!);
+        var original = await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == "ClayFireplace")
+            .Select(recipe => recipe.ContentJson).SingleAsync();
+        var content = JsonSerializer.Deserialize<ConstructionFurnitureContent>(original)! with { LitObjectId = 13609 };
+        await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == "ClayFireplace")
+            .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.ContentJson, JsonSerializer.Serialize(content)));
+
+        try
+        {
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => LoadCatalogAsync());
+        }
+        finally
+        {
+            await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == "ClayFireplace")
+                .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.ContentJson, original));
+        }
+    }
+
+    [TestMethod]
+    public async Task LoadAsync_RejectsUnknownAlternateObjectDefinitions()
+    {
+        await using var context = GameWorldTestDatabase.CreateContext(_database!);
+        var original = await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == "ClayFireplace")
+            .Select(recipe => recipe.ContentJson).SingleAsync();
+        var content = JsonSerializer.Deserialize<ConstructionFurnitureContent>(original)! with { LitObjectId = 999999 };
+        await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == "ClayFireplace")
+            .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.ContentJson, JsonSerializer.Serialize(content)));
+
+        try
+        {
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => LoadCatalogAsync(999999));
+        }
+        finally
+        {
+            await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == "ClayFireplace")
+                .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.ContentJson, original));
+        }
+    }
+
+    [TestMethod]
     public async Task LoadAsync_UsesChangedBarrelOutputWithItsConfiguredDrinkEffect()
     {
         await using var context = GameWorldTestDatabase.CreateContext(_database!);
-        var original = await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == "ChefsDelightBarrel")
+        const int addedDrinkId = 50000;
+        var originalFurniture = await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == "ChefsDelightBarrel")
             .Select(recipe => recipe.ContentJson).SingleAsync();
-        var content = JsonSerializer.Deserialize<ConstructionFurnitureContent>(original)! with { BarrelDrinkId = 7740 };
+        var originalKitchenContent = await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
+            .Select(row => row.ContentJson).SingleAsync();
+        var furnitureContent = JsonSerializer.Deserialize<ConstructionFurnitureContent>(originalFurniture)! with { BarrelDrinkId = addedDrinkId };
+        var kitchenContent = JsonSerializer.Deserialize<ConstructionKitchenContent>(originalKitchenContent)! with
+        {
+            Drinks = JsonSerializer.Deserialize<ConstructionKitchenContent>(originalKitchenContent)!.Drinks.Add(
+                new ConstructionDrinkDefinition(addedDrinkId, 7742, 2, FlatBoost: 3))
+        };
         await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == "ChefsDelightBarrel")
-            .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.ContentJson, JsonSerializer.Serialize(content)));
+            .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.ContentJson, JsonSerializer.Serialize(furnitureContent)));
+        await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.ContentJson, JsonSerializer.Serialize(kitchenContent)));
 
         try
         {
             var catalog = await LoadCatalogAsync();
             var barrel = catalog.Furniture.Single(recipe => recipe.Key == new ConstructionFurnitureKey("ChefsDelightBarrel"));
-            Assert.AreEqual(7740, barrel.Content!.BarrelDrinkId);
-            Assert.IsTrue(catalog.KitchenItemIds.Contains(7740));
-            Assert.IsTrue(catalog.KitchenContent.Drinks.Any(drink => drink.ItemId == 7740));
+            Assert.AreEqual(addedDrinkId, barrel.Content!.BarrelDrinkId);
+            Assert.IsTrue(catalog.HouseSupplyItemIds.Contains(addedDrinkId));
+            Assert.IsTrue(catalog.KitchenContent.Drinks.Any(drink => drink.ItemId == addedDrinkId));
+            var registrations = new List<(int ItemId, Type ScriptType)>();
+            await foreach (var registration in new HouseKitchenItemScriptFactory(catalog).GetScripts())
+                registrations.Add(registration);
+            Assert.IsTrue(registrations.Contains((addedDrinkId, typeof(HouseKitchenItem))));
         }
         finally
         {
             await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == "ChefsDelightBarrel")
-                .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.ContentJson, original));
+                .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.ContentJson, originalFurniture));
+            await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.ContentJson, originalKitchenContent));
         }
     }
 
-    private static async Task<ConstructionCatalog> LoadCatalogAsync()
+    private static async Task<ConstructionCatalog> LoadCatalogAsync(params int[] missingObjectIds)
     {
+        var missing = missingObjectIds.ToHashSet();
+        var gameObjects = Substitute.For<IGameObjectService>();
+        gameObjects.FindGameObjectDefinitionsByIdsAsync(Arg.Any<IEnumerable<int>>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult<IReadOnlyDictionary<int, IGameObjectDefinition>>(
+                call.Arg<IEnumerable<int>>()!.ToDictionary(id => id, id =>
+                {
+                    var definition = Substitute.For<IGameObjectDefinition>();
+                    definition.Name.Returns(missing.Contains(id) ? "null" : "Construction object");
+                    return definition;
+                })));
         await using var provider = GameWorldTestDatabase.CreateServiceProvider(_database!,
-            services => services.AddScoped<ConstructionDefinitionRepository>());
+            services =>
+            {
+                services.AddScoped<ConstructionDefinitionRepository>();
+                services.AddScoped(_ => gameObjects);
+            });
         var catalog = new ConstructionCatalog(provider.GetRequiredService<IServiceScopeFactory>());
         await catalog.LoadAsync();
         return catalog;

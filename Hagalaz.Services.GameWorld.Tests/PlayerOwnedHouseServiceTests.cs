@@ -59,12 +59,14 @@ public sealed class PlayerOwnedHouseServiceTests
         await fixture.TickUntil(() => fixture.Houses.IsInHouse(owner));
         fixture.GiveHouseSupply(owner, 7740);
         fixture.Give(owner, 1917, 1);
+        fixture.Give(owner, 1927, 1);
+        fixture.Give(owner, 1923, 1);
         var inventory = (InventoryContainer)owner.Inventory;
         var draft = inventory.Items.GetById(7740)!;
         Assert.IsNotNull(draft);
         Assert.IsFalse(inventory.TryTransferItemTo(Substitute.For<IItemContainer>(), draft, 1));
         Assert.IsFalse(inventory.DropItem(draft));
-        CollectionAssert.AreEqual(new[] { 1917 }, inventory.Dehydrate().Select(item => item.ItemId).ToArray());
+        CollectionAssert.AreEqual(new[] { 1917, 1927, 1923 }, inventory.Dehydrate().Select(item => item.ItemId).ToArray());
 
         if (teleport)
             owner.Movement.Teleport(Teleport.Create(Location.Create(3200, 3200, 0)));
@@ -78,6 +80,8 @@ public sealed class PlayerOwnedHouseServiceTests
         Assert.IsFalse(fixture.Houses.IsInHouse(owner));
         Assert.AreEqual(0, inventory.Items.GetCountById(7740));
         Assert.AreEqual(1, inventory.Items.GetCountById(1917));
+        Assert.AreEqual(1, inventory.Items.GetCountById(1927));
+        Assert.AreEqual(1, inventory.Items.GetCountById(1923));
     }
 
     [TestMethod]

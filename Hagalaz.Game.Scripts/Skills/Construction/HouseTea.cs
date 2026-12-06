@@ -15,6 +15,8 @@ public sealed class HouseTea(IPlayerOwnedHouseService houses, IItemBuilder items
 {
     private ConstructionTeaDefinition Definition => catalog.KitchenContent.Tea;
 
+    public int KettleItemId => Definition.KettleItemId;
+
     public int FullKettleItemId => Definition.FullKettleItemId;
 
     public bool TryBoil(ICharacter character, IGameObject stove, IItem kettle, ConstructionFurnitureDefinition? installed = null)
