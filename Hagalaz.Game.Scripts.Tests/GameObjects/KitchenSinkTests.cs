@@ -137,4 +137,14 @@ public sealed class KitchenSinkTests
 
         Assert.AreEqual(hotKettleId, inventory.Items[0]?.Id);
     }
+
+    [TestMethod]
+    public void GenericWaterFillDoesNotUseConstructionKettleIdentities()
+    {
+        var kettle = Substitute.For<IItem>();
+        kettle.Id.Returns(7688);
+
+        Assert.IsFalse(new WaterContainerFiller(Substitute.For<IItemBuilder>())
+            .TryFill(kettle, Substitute.For<ICharacter>(), "the well"));
+    }
 }

@@ -224,6 +224,32 @@ public sealed class ConstructionCatalogIntegrationTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task LoadAsync_RejectsHouseSupplyIdentityConflictingWithOrdinaryKitchenItems(bool conflictWithBucket)
+    {
+        await using var context = GameWorldTestDatabase.CreateContext(_database!);
+        var original = await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
+            .Select(row => row.ContentJson).SingleAsync();
+        var content = JsonSerializer.Deserialize<ConstructionKitchenContent>(original)!;
+        var ordinaryItemId = conflictWithBucket ? content.Tea.BucketItemId : content.Tea.MilkItemId;
+        var conflictingDrink = content.Drinks[0] with { ItemId = ordinaryItemId };
+        await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.ContentJson,
+                JsonSerializer.Serialize(content with { Drinks = content.Drinks.SetItem(0, conflictingDrink) })));
+
+        try
+        {
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => LoadCatalogAsync());
+        }
+        finally
+        {
+            await context.SkillsConstructionKitchenContent.Where(row => row.Id == 1)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.ContentJson, original));
+        }
+    }
+
+    [TestMethod]
     public async Task LoadAsync_RejectsFireplaceLitObjectThatConflictsWithItsUnlitObject()
     {
         await using var context = GameWorldTestDatabase.CreateContext(_database!);

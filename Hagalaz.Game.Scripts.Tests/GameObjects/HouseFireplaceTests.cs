@@ -88,6 +88,26 @@ public sealed class HouseFireplaceTests
         fixture.Objects.Received(1).UpdateGameObject(Arg.Any<GameObjectUpdate>());
     }
 
+    [TestMethod]
+    public void ExperienceFailureStillLeavesTheLitFireplaceWithItsScheduledBurnout()
+    {
+        var fixture = new Fixture(13609);
+        fixture.Install();
+        fixture.AddTinderbox();
+        var log = fixture.AddLog();
+        fixture.Character.Inventory.TryRemoveItemExact(log).Returns(true);
+        fixture.Character.Statistics.When(statistics => statistics.AddExperience(StatisticsConstants.Firemaking, 80))
+            .Do(_ => throw new InvalidOperationException("Experience subscriber failed."));
+
+        Assert.ThrowsExactly<InvalidOperationException>(fixture.Light);
+
+        Assert.AreEqual(13610, fixture.Target.Id);
+        var timer = fixture.Burnout!;
+        for (var tick = 0; tick < 50; tick++)
+            timer.Tick();
+        Assert.AreEqual(13609, fixture.Target.Id);
+    }
+
     private sealed class Fixture
     {
         private readonly IPlayerOwnedHouseService _houses = Substitute.For<IPlayerOwnedHouseService>();

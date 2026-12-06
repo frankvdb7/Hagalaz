@@ -47,7 +47,8 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
 
         var kitchenContent = JsonSerializer.Deserialize<ConstructionKitchenContent>(kitchenContentRow.ContentJson)
             ?? throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
-        ValidateKitchenContent(kitchenContent);
+        var houseSupplyItemIds = HouseSupplyItemIdsOf(kitchenContent).ToArray();
+        ValidateKitchenContent(kitchenContent, houseSupplyItemIds);
 
         foreach (var row in roomRows)
         {
@@ -117,7 +118,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         Furniture = furniture;
         Progression = progression;
         KitchenContent = kitchenContent;
-        HouseSupplyItemIds = HouseSupplyItemIdsOf(kitchenContent).Distinct().Order().ToImmutableArray();
+        HouseSupplyItemIds = houseSupplyItemIds.Order().ToImmutableArray();
     }
 
     private static void ValidateHotspots(ImmutableArray<ConstructionHotspotDefinition> hotspots,
@@ -223,33 +224,23 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
                 throw new InvalidOperationException($"Construction furniture group '{group.Key}' has inconsistent product categories.");
     }
 
-    private static void ValidateKitchenContent(ConstructionKitchenContent content)
+    private static void ValidateKitchenContent(ConstructionKitchenContent content, int[] houseSupplyItemIds)
     {
         var tea = content.Tea;
         if (content.BeerGlassItemId <= 0 || content.Drinks.IsDefaultOrEmpty ||
             content.Drinks.Any(drink => drink.ItemId <= 0 || drink.EmptyContainerItemId <= 0 ||
                 drink.SkillId is < 0 or >= StatisticsConstants.SkillsCount || drink.FlatBoost < 0 || drink.PercentBoost < 0 ||
                 drink.AttackDrain < 0 || drink.AttackDrainPercent < 0 || drink.StrengthDrain < 0 || drink.Healing < 0) ||
-            HasDuplicateIds(content.Drinks.Select(drink => drink.ItemId)) ||
             content.Drinks.Any(drink => drink.EmptyContainerItemId != content.BeerGlassItemId) ||
             tea.KettleItemId <= 0 || tea.FullKettleItemId <= 0 || tea.HotKettleItemId <= 0 || tea.LeavesItemId <= 0 ||
             tea.MilkItemId <= 0 || tea.BucketItemId <= 0 || tea.CookingLevel is < 1 or > 99 ||
             tea.BrewingExperience <= 0 || tea.BoilTicks <= 0 || tea.Teapots.IsDefaultOrEmpty || tea.Cups.IsDefaultOrEmpty ||
             tea.Teapots.Any(pot => pot.EmptyItemId <= 0 || pot.WithLeavesItemId <= 0 || pot.TeaItemIds.IsDefaultOrEmpty || pot.TeaItemIds.Any(id => id <= 0)) ||
-            tea.Cups.Any(cup => cup.EmptyItemId <= 0 || cup.PlainItemId <= 0 || cup.MilkyItemId <= 0 || cup.ConstructionBoost <= 0) ||
-            HasDuplicateIds(tea.Teapots.SelectMany(pot => new[] { pot.EmptyItemId, pot.WithLeavesItemId }.Concat(pot.TeaItemIds))) ||
-            HasDuplicateIds(tea.Cups.SelectMany(cup => new[] { cup.EmptyItemId, cup.PlainItemId, cup.MilkyItemId })))
+            tea.Cups.Any(cup => cup.EmptyItemId <= 0 || cup.PlainItemId <= 0 || cup.MilkyItemId <= 0 || cup.ConstructionBoost <= 0))
             throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
 
-        var itemStates = new[]
-            {
-                content.BeerGlassItemId, tea.KettleItemId, tea.FullKettleItemId, tea.HotKettleItemId, tea.LeavesItemId,
-                tea.MilkItemId, tea.BucketItemId
-            }
-            .Concat(content.Drinks.Select(drink => drink.ItemId))
-            .Concat(tea.Teapots.SelectMany(pot => new[] { pot.EmptyItemId, pot.WithLeavesItemId }.Concat(pot.TeaItemIds)))
-            .Concat(tea.Cups.SelectMany(cup => new[] { cup.EmptyItemId, cup.PlainItemId, cup.MilkyItemId }));
-        if (HasDuplicateIds(itemStates))
+        if (HasDuplicateIds(houseSupplyItemIds) || houseSupplyItemIds.Contains(tea.MilkItemId) ||
+            houseSupplyItemIds.Contains(tea.BucketItemId) || tea.MilkItemId == tea.BucketItemId)
             throw new InvalidOperationException("The Construction kitchen content contains conflicting item identities.");
     }
 
@@ -257,10 +248,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
     {
         yield return content.BeerGlassItemId;
         foreach (var drink in content.Drinks)
-        {
             yield return drink.ItemId;
-            yield return drink.EmptyContainerItemId;
-        }
 
         var tea = content.Tea;
         yield return tea.KettleItemId;

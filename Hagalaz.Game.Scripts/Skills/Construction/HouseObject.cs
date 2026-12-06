@@ -162,14 +162,14 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
         character.FaceLocation(Owner.Location, Owner.SizeX, Owner.SizeY);
         character.QueueAnimation(Animation.Create(733));
         SetFireplaceObject(litId);
-        character.Statistics.AddExperience(StatisticsConstants.Firemaking, FireplaceExperience);
-        character.SendChatMessage("You light the fireplace.");
         _fireplaceBurnout = new RsTask(() =>
         {
             _fireplaceBurnout = null;
             SetFireplaceObject(unlitId);
         }, FireplaceBurnTicks);
         scheduler.Schedule(_fireplaceBurnout);
+        character.Statistics.AddExperience(StatisticsConstants.Firemaking, FireplaceExperience);
+        character.SendChatMessage("You light the fireplace.");
         return true;
 
         void SetFireplaceObject(int id) =>
