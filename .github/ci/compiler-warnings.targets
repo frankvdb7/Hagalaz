@@ -1,7 +1,0 @@
-<Project>
-  <Target Name="CollectCompilerWarningSarif" BeforeTargets="CoreCompile">
-    <PropertyGroup>
-      <ErrorLog>$(IntermediateOutputPath)hagalaz-compiler-warnings.sarif,version=2.1</ErrorLog>
-    </PropertyGroup>
-  </Target>
-</Project>

@@ -1,6 +1,6 @@
 ## 1. Warning gate
 
-- [ ] Verify CI-only per-compilation SARIF collection on the full solution.
-- [ ] Verify exact-base cache hit and miss paths, including main-only baseline publication.
-- [ ] Verify the gate passes existing and shifted warnings and rejects new compiler and analyzer warnings (including in unchanged source and new projects).
+- [ ] Verify that Reviewdog's built-in .NET parser receives source-located warnings from the existing solution build and that build errors still fail.
+- [ ] Verify that changed-line warnings fail, unchanged-line warnings pass, and annotations point to the correct source files.
+- [ ] Verify main and fork PR behavior without elevated token permissions or an additional build.
 - [ ] Validate strict OpenSpec and hosted CI, including the existing build and test workflow.

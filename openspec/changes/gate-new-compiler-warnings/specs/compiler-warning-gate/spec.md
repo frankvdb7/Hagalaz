@@ -1,33 +1,33 @@
 ## ADDED Requirements
 
-### Requirement: Pull requests reject new compiler warnings
+### Requirement: Pull requests reject warnings on changed lines
 
-CI SHALL compare unsuppressed compiler and analyzer warnings with the exact base commit of the pull request and SHALL fail when a new warning is identified.
+CI SHALL fail pull requests when the .NET build emits a compiler or analyzer warning located on an added or modified source line.
 
-#### Scenario: Existing warnings remain or are removed
-- **WHEN** a pull request introduces no new warnings relative to its base
-- **THEN** the warning gate passes even if historical warnings remain
+#### Scenario: Existing warnings remain on unchanged lines
+- **WHEN** a pull request contains no warnings on added or modified source lines
+- **THEN** the warning gate passes even if historical warnings remain elsewhere
 
-#### Scenario: A new warning is introduced
-- **WHEN** a pull request introduces an unsuppressed compiler or analyzer warning anywhere in the solution
-- **THEN** CI fails and reports the new warning and its location
+#### Scenario: Changed source contains a warning
+- **WHEN** the build reports a warning on an added or modified source line
+- **THEN** the warning gate fails and identifies its location through a CI annotation
 
-#### Scenario: Existing warning lines shift
-- **WHEN** unrelated lines are inserted ahead of an existing warning without changing the diagnostic
-- **THEN** CI does not treat the shifted diagnostic as new
+#### Scenario: A warning is outside changed lines
+- **WHEN** a diagnostic is located exclusively outside the added or modified lines
+- **THEN** that diagnostic does not fail the changed-line warning gate
 
-### Requirement: Baselines remain tied to the compared commit
+### Requirement: Existing build verification is preserved
 
-CI SHALL use the exact PR base for its comparison and SHALL fail visibly when collection or comparison fails.
+CI SHALL use the existing build to obtain diagnostics and SHALL preserve ordinary compilation and test failure behavior.
 
-#### Scenario: A matching baseline exists
-- **WHEN** reports from the exact base commit are available
-- **THEN** CI reuses those reports without recompiling the base
+#### Scenario: The build fails
+- **WHEN** compilation fails
+- **THEN** the build job fails regardless of the diagnostic filter
 
-#### Scenario: A matching baseline is unavailable
-- **WHEN** reports for the exact base commit are not available
-- **THEN** CI builds that commit to obtain reports before comparing the pull request
+#### Scenario: The build runs on the main branch
+- **WHEN** CI runs on a main-branch push
+- **THEN** it does not attempt pull-request warning filtering
 
-#### Scenario: Diagnostics cannot be collected or compared
-- **WHEN** report collection or comparison fails
-- **THEN** CI fails rather than treating missing diagnostics as a clean build
+#### Scenario: The pull request comes from a fork
+- **WHEN** CI runs with read-only repository and pull-request permissions
+- **THEN** the warning gate reports annotations and enforces the same changed-line policy
