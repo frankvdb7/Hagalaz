@@ -157,13 +157,13 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
     private IReadOnlyList<ConstructionFurnitureDefinition> ChoicesForAction(ICharacter character, HouseScene.FurnitureSlot slot,
         PlayerOwnedHouseAction action)
     {
-        var constructionAction = action switch
+        ConstructionFurnitureAction? constructionAction = action switch
         {
             BuildFurniture => ConstructionFurnitureAction.Build,
             UpgradeFurniture => ConstructionFurnitureAction.Upgrade,
             MakeFlatpack => ConstructionFurnitureAction.MakeFlatpack,
             InstallFlatpack => ConstructionFurnitureAction.InstallFlatpack,
-            _ => (ConstructionFurnitureAction?)null
+            _ => null
         };
         return constructionAction is { } choiceAction
             ? construction.FindFurnitureChoices(character, slot.Definition, slot.Recipe, choiceAction)
