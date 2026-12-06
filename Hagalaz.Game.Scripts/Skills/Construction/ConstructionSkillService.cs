@@ -79,6 +79,9 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
         _ => false
     };
 
+    private static bool IsMaterialPlacement(PlayerOwnedHouseAction action) =>
+        action is PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.UpgradeFurniture;
+
     private static bool IsFurnitureAvailable(ConstructionFurnitureDefinition recipe, ConstructionHotspotDefinition hotspot,
         ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action, int level)
     {
@@ -88,7 +91,9 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
         if (recipe.HotspotGroup != hotspot.FurnitureGroup || recipe.PredecessorKey != installed?.Key)
             return false;
 
-        return action == PlayerOwnedHouseAction.InstallFlatpack ? recipe.FlatpackItemId != 0 : recipe.RequiredLevel <= level;
+        return action == PlayerOwnedHouseAction.InstallFlatpack
+            ? recipe.FlatpackItemId != 0
+            : IsMaterialPlacement(action) && recipe.RequiredLevel <= level;
     }
 
     public bool TryBuyHouse(ICharacter character) => TryPurchaseWithCoins(character, 1, HousePrice);
@@ -131,12 +136,9 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
 
     public bool TryPayForFurniturePlacement(ICharacter character, ConstructionFurnitureDefinition recipe, PlayerOwnedHouseAction action)
     {
-        var paid = action switch
-        {
-            PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.UpgradeFurniture => TryCraft(character, recipe, outputItemId: null),
-            PlayerOwnedHouseAction.InstallFlatpack => TryConsumeFlatpack(character, recipe),
-            _ => false
-        };
+        var paid = IsMaterialPlacement(action)
+            ? TryCraft(character, recipe, outputItemId: null)
+            : action == PlayerOwnedHouseAction.InstallFlatpack && TryConsumeFlatpack(character, recipe);
         if (!paid)
             ReportRequirementsNotMet(character);
         return paid;
@@ -144,7 +146,7 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
 
     public void CompleteFurniturePlacement(ICharacter character, ConstructionFurnitureDefinition recipe, PlayerOwnedHouseAction action)
     {
-        if (action is PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.UpgradeFurniture)
+        if (IsMaterialPlacement(action))
             AwardFurnitureExperience(character, recipe);
     }
 
