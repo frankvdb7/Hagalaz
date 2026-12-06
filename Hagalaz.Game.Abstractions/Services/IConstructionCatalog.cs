@@ -10,5 +10,5 @@ public interface IConstructionCatalog
     ImmutableArray<ConstructionFurnitureDefinition> Furniture { get; }
     ConstructionProgression Progression { get; }
     ConstructionKitchenContent KitchenContent { get; }
-    ImmutableArray<int> KitchenItemScriptIds { get; }
+    ImmutableArray<int> HouseKitchenItemIds { get; }
 }

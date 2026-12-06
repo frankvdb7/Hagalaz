@@ -19,7 +19,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
 {
     public ConstructionProgression Progression { get; private set; } = null!;
     public ConstructionKitchenContent KitchenContent { get; private set; } = null!;
-    public ImmutableArray<int> KitchenItemScriptIds { get; private set; } = [];
+    public ImmutableArray<int> HouseKitchenItemIds { get; private set; } = [];
     public ImmutableArray<ConstructionRoomDefinition> Rooms { get; private set; } = [];
     public ImmutableArray<ConstructionHotspotDefinition> Hotspots { get; private set; } = [];
     public ImmutableArray<ConstructionFurnitureDefinition> Furniture { get; private set; } = [];
@@ -36,7 +36,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         var kitchenContentRow = await repository.FindKitchenContentAsync(cancellationToken)
             ?? throw new InvalidOperationException("The Construction kitchen content definition is missing.");
         var progression = ParseProgression(progressionRow);
-        var (kitchenContent, kitchenItemScriptIds) = ParseKitchenContent(kitchenContentRow.ContentJson);
+        var (kitchenContent, houseKitchenItemIds) = ParseKitchenContent(kitchenContentRow.ContentJson);
         var rooms = ParseRooms(roomRows);
         var furniture = ParseFurniture(furnitureRows);
         ValidateFurnitureContents(furniture);
@@ -82,7 +82,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         Furniture = furniture;
         Progression = progression;
         KitchenContent = kitchenContent;
-        KitchenItemScriptIds = kitchenItemScriptIds;
+        HouseKitchenItemIds = houseKitchenItemIds;
     }
 
     private static void ValidateHotspots(ImmutableArray<ConstructionHotspotDefinition> hotspots,
@@ -283,7 +283,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         ValidateDrinks(content);
         ValidateTea(tea);
 
-        var itemIds = GetKitchenItemScriptIds(content).ToImmutableArray();
+        var itemIds = GetHouseKitchenItemIds(content).ToImmutableArray();
         if (HasDuplicateIds(itemIds) || itemIds.Contains(tea.MilkItemId) || itemIds.Contains(tea.BucketItemId) ||
             tea.MilkItemId == tea.BucketItemId)
             throw new InvalidOperationException("The Construction kitchen content contains conflicting item identities.");
@@ -337,7 +337,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             throw new InvalidOperationException($"The Construction tea cup definition '{cup.EmptyItemId}' is invalid.");
     }
 
-    private static IEnumerable<int> GetKitchenItemScriptIds(ConstructionKitchenContent content)
+    private static IEnumerable<int> GetHouseKitchenItemIds(ConstructionKitchenContent content)
     {
         yield return content.BeerGlassItemId;
         foreach (var drink in content.Drinks)
