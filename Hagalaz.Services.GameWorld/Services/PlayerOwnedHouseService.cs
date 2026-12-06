@@ -102,10 +102,7 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
             return;
 
         if (!construction.TryBuyHouse(character))
-        {
-            character.SendChatMessage("You don't meet the requirements for that construction.");
             return;
-        }
 
         owner.HousePlan = PlayerOwnedHousePlan.Starter;
         await snapshots.CaptureAndWaitForCommitAsync(character, token);

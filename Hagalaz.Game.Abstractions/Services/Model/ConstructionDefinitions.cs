@@ -31,20 +31,6 @@ public readonly record struct ConstructionFurnitureGroup(string Value)
     public override string ToString() => Value;
 }
 
-public enum ConstructionPortalAction
-{
-    BuyHouse,
-    EnterHouse
-}
-
-public enum ConstructionFurnitureAction
-{
-    Build,
-    Upgrade,
-    MakeFlatpack,
-    InstallFlatpack
-}
-
 public sealed record ConstructionRoomTemplate(string DisplayName, int SourceX, int SourceY);
 
 public sealed record ConstructionLevelLimit(int RequiredLevel, int Limit);
@@ -131,12 +117,32 @@ public sealed record ConstructionTeaDefinition(int KettleItemId, int FullKettleI
         foreach (var cup in Cups)
             cup.Validate();
 
-        var itemIds = new[] { KettleItemId, FullKettleItemId, HotKettleItemId, LeavesItemId }
-            .Concat(Teapots.SelectMany(pot => new[] { pot.EmptyItemId, pot.WithLeavesItemId }.Concat(pot.TeaItemIds)))
-            .Concat(Cups.SelectMany(cup => new[] { cup.EmptyItemId, cup.PlainItemId, cup.MilkyItemId })).ToArray();
+        var itemIds = GetScriptItemIds().ToArray();
         if (itemIds.Any(id => id <= 0) || itemIds.Distinct().Count() != itemIds.Length ||
             itemIds.Contains(MilkItemId) || itemIds.Contains(BucketItemId) || MilkItemId == BucketItemId)
             throw new InvalidOperationException("The Construction tea content contains conflicting item identities.");
+    }
+
+    internal IEnumerable<int> GetScriptItemIds()
+    {
+        yield return KettleItemId;
+        yield return FullKettleItemId;
+        yield return HotKettleItemId;
+        yield return LeavesItemId;
+        foreach (var pot in Teapots)
+        {
+            yield return pot.EmptyItemId;
+            yield return pot.WithLeavesItemId;
+            foreach (var teaItemId in pot.TeaItemIds)
+                yield return teaItemId;
+        }
+
+        foreach (var cup in Cups)
+        {
+            yield return cup.EmptyItemId;
+            yield return cup.PlainItemId;
+            yield return cup.MilkyItemId;
+        }
     }
 }
 
@@ -159,7 +165,7 @@ public sealed record ConstructionKitchenContent(int BeerGlassItemId, ImmutableAr
         }
 
         var itemIds = KitchenScriptItemIds;
-        if (itemIds.Any(id => id <= 0) || itemIds.Distinct().Count() != itemIds.Length ||
+        if (itemIds.Distinct().Count() != itemIds.Length ||
             itemIds.Contains(Tea.MilkItemId) || itemIds.Contains(Tea.BucketItemId))
             throw new InvalidOperationException("The Construction kitchen content contains conflicting item identities.");
     }
@@ -171,26 +177,8 @@ public sealed record ConstructionKitchenContent(int BeerGlassItemId, ImmutableAr
         yield return BeerGlassItemId;
         foreach (var drink in Drinks)
             yield return drink.ItemId;
-
-        var tea = Tea;
-        yield return tea.KettleItemId;
-        yield return tea.FullKettleItemId;
-        yield return tea.HotKettleItemId;
-        yield return tea.LeavesItemId;
-        foreach (var pot in tea.Teapots)
-        {
-            yield return pot.EmptyItemId;
-            yield return pot.WithLeavesItemId;
-            foreach (var teaItemId in pot.TeaItemIds)
-                yield return teaItemId;
-        }
-
-        foreach (var cup in tea.Cups)
-        {
-            yield return cup.EmptyItemId;
-            yield return cup.PlainItemId;
-            yield return cup.MilkyItemId;
-        }
+        foreach (var itemId in Tea.GetScriptItemIds())
+            yield return itemId;
     }
 }
 

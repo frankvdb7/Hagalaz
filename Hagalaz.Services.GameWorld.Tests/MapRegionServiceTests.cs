@@ -604,7 +604,7 @@ public sealed class MapRegionServiceTests
     }
 
     [TestMethod]
-    public async Task CreateMappedRegionAsync_PublishesOnlySelectedChunksInTheExpectedDimension()
+    public async Task CreateMappedRegion_PublishesOnlySelectedChunksInTheExpectedDimension()
     {
         var loader = CreateTemplateLoader();
         using var provider = CreateProvider(templateLoader: loader);
@@ -615,7 +615,7 @@ public sealed class MapRegionServiceTests
 
         MapRegionPartMapping[] mappings = [new(3, 3, 0, 232, 633, 0, 0)];
         var templates = await service.LoadMappedRegionTemplatesAsync(mappings, CancellationToken.None);
-        var (region, _) = await service.CreateMappedRegionAsync(ownerDimension, destination, mappings, templates, CancellationToken.None);
+        var region = service.CreateMappedRegion(ownerDimension, destination, mappings, templates, CancellationToken.None);
 
         Assert.AreEqual(MapRegionState.Ready, region.State);
         Assert.AreSame(region, service.FindMapRegion(destination.RegionId, ownerDimension.Id));

@@ -45,12 +45,12 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     internal bool CanPerformPortalAction(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
         PlayerOwnedHouseAction action, bool pending)
     {
-        if (pending || action is not (BuyHouse or Enter or EnterBuildingMode) || !IsCurrentTarget(character, target))
+        if (pending || action is not (BuyHouse or Enter or EnterBuildingMode) || !construction.IsHousePortal(target) ||
+            !IsCurrentTarget(character, target, 6))
             return false;
 
         var hasHouse = owner.HousePlan?.Entrance is not null;
-        var requestedAction = action == BuyHouse ? ConstructionPortalAction.BuyHouse : ConstructionPortalAction.EnterHouse;
-        return construction.FindPortalAction(target, hasHouse) == requestedAction;
+        return construction.CanPerformPortalAction(hasHouse, action);
     }
 
     internal bool CanPerformLeaveAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
@@ -64,10 +64,10 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         _activeVisits.TryGetValue(character, out var visit) && character.Location.Dimension == visit.Scene.Region.BaseLocation.Dimension
             ? ReturnTile : null;
 
-    public bool IsCurrentTarget(ICharacter character, IGameObject target) =>
-        ReferenceEquals(characters.FindByMasterId(character.MasterId), character) && !logouts.IsPending(character) &&
+    public bool IsCurrentTarget(ICharacter character, IGameObject target, int maxDistance = 3) =>
+        IsCurrentCharacter(character) &&
         character.Location.Dimension == target.Location.Dimension && character.Location.Z == target.Location.Z &&
-        character.Location.WithinDistance(target.Location, construction.FindPortalAction(target, hasHouse: false) is not null ? 6 : 3) &&
+        character.Location.WithinDistance(target.Location, maxDistance) &&
         maps.FindMapRegion(target.Location.RegionId, target.Location.Dimension) is { State: MapRegionState.Ready } region &&
         region.FindGameObjects(target.Location.RegionLocalX, target.Location.RegionLocalY, target.Location.Z).Any(obj => ReferenceEquals(obj, target));
 
@@ -166,8 +166,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         IMapRegion? region = null;
         try
         {
-            var result = await maps.CreateMappedRegionAsync(dimension, destination, HouseScene.Mappings(plan, catalog), assets.Templates, token);
-            region = result.Region;
+            region = maps.CreateMappedRegion(dimension, destination, HouseScene.Mappings(plan, catalog), assets.Templates, token);
             var scene = new HouseScene(region, assets.Templates, assets.Definitions, catalog, objects);
             if (!CanPerformPortalAction(character, target, owner, action, pending: false) || owner.HousePlan != plan || !scene.IsConnected(plan))
                 return;

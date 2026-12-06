@@ -13,33 +13,55 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
 {
     public int HousePrice => catalog.Progression.HousePrice;
 
-    public ConstructionPortalAction? FindPortalAction(IGameObject target, bool hasHouse)
-    {
-        if (target.Id != 15478 || (target.Location.X, target.Location.Y, target.Location.Z, target.Location.Dimension) != (2951, 3222, 0, 0))
-            return null;
+    public bool IsHousePortal(IGameObject target) =>
+        target.Id == 15478 && (target.Location.X, target.Location.Y, target.Location.Z, target.Location.Dimension) == (2951, 3222, 0, 0);
 
-        return hasHouse ? ConstructionPortalAction.EnterHouse : ConstructionPortalAction.BuyHouse;
+    public bool CanPerformPortalAction(bool hasHouse, PlayerOwnedHouseAction action)
+    {
+        return action switch
+        {
+            PlayerOwnedHouseAction.BuyHouse => !hasHouse,
+            PlayerOwnedHouseAction.Enter or PlayerOwnedHouseAction.EnterBuildingMode => hasHouse,
+            _ => false
+        };
     }
 
     public IReadOnlyList<ConstructionRoomDefinition> FindAvailableRooms(ICharacter character, int x, int y, int roomCount)
     {
-        if (x is < 0 or >= 7 || y is < 0 or >= 7)
+        if (AvailableRoomLevel(character, x, y, roomCount) is not { } effectiveLevel)
             return [];
 
-        var level = character.Statistics.LevelForExperience(StatisticsConstants.Construction);
-        var width = catalog.Progression.PlotWidthAt(level);
-        var start = (7 - width) / 2;
-        if (x < start || x >= start + width || y < start || y >= start + width || roomCount >= catalog.Progression.RoomLimitAt(level))
-            return [];
-
-        return catalog.Rooms.Where(room => room.RequiredLevel <= level).ToArray();
+        return catalog.Rooms.Where(room => IsRoomAvailable(room, effectiveLevel)).ToArray();
     }
 
+    public ConstructionRoomDefinition? FindAvailableRoom(ICharacter character, int x, int y, int roomCount, ConstructionRoomKey roomKey)
+    {
+        if (AvailableRoomLevel(character, x, y, roomCount) is not { } effectiveLevel)
+            return null;
+
+        var room = catalog.Rooms.SingleOrDefault(candidate => candidate.Key == roomKey);
+        return room is not null && IsRoomAvailable(room, effectiveLevel) ? room : null;
+    }
+
+    private int? AvailableRoomLevel(ICharacter character, int x, int y, int roomCount)
+    {
+        if (x is < 0 or >= 7 || y is < 0 or >= 7)
+            return null;
+
+        var permanentLevel = character.Statistics.LevelForExperience(StatisticsConstants.Construction);
+        var width = catalog.Progression.PlotWidthAt(permanentLevel);
+        var start = (7 - width) / 2;
+        return x >= start && x < start + width && y >= start && y < start + width && roomCount < catalog.Progression.RoomLimitAt(permanentLevel)
+            ? character.Statistics.GetSkillLevel(StatisticsConstants.Construction) : null;
+    }
+
+    private static bool IsRoomAvailable(ConstructionRoomDefinition room, int effectiveLevel) => room.RequiredLevel <= effectiveLevel;
+
     public IReadOnlyList<ConstructionFurnitureDefinition> FindFurnitureChoices(ICharacter character,
-        ConstructionHotspotDefinition hotspot, ConstructionFurnitureDefinition? installed, ConstructionFurnitureAction action)
+        ConstructionHotspotDefinition hotspot, ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action)
     {
         var level = character.Statistics.GetSkillLevel(StatisticsConstants.Construction);
-        if (action == ConstructionFurnitureAction.MakeFlatpack)
+        if (action == PlayerOwnedHouseAction.MakeFlatpack)
         {
             if (installed is not { FlatpackLevelLimit: > 0 } workbench)
                 return [];
@@ -48,13 +70,14 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
                 recipe.RequiredLevel <= level).ToArray();
         }
 
-        if ((action == ConstructionFurnitureAction.Upgrade && installed is null) ||
-            ((action is ConstructionFurnitureAction.Build or ConstructionFurnitureAction.InstallFlatpack) && installed is not null))
+        if (action is not (PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.UpgradeFurniture or PlayerOwnedHouseAction.InstallFlatpack) ||
+            (action == PlayerOwnedHouseAction.UpgradeFurniture && installed is null) ||
+            ((action is PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.InstallFlatpack) && installed is not null))
             return [];
 
         return catalog.Furniture.Where(recipe => recipe.HotspotGroup == hotspot.FurnitureGroup &&
-            recipe.PredecessorKey == installed?.Key && (action == ConstructionFurnitureAction.InstallFlatpack || recipe.RequiredLevel <= level) &&
-            (action != ConstructionFurnitureAction.InstallFlatpack || recipe.FlatpackItemId != 0)).ToArray();
+            recipe.PredecessorKey == installed?.Key && (action == PlayerOwnedHouseAction.InstallFlatpack || recipe.RequiredLevel <= level) &&
+            (action != PlayerOwnedHouseAction.InstallFlatpack || recipe.FlatpackItemId != 0)).ToArray();
     }
 
     public bool TryBuyHouse(ICharacter character)
@@ -62,26 +85,64 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
         if (TrySpendCoins(character, 1, HousePrice))
             return true;
 
-        character.SendChatMessage("You don't meet the requirements for that construction.");
+        ReportRequirementsNotMet(character);
         return false;
     }
 
-    public bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room) =>
-        TrySpendCoins(character, room.RequiredLevel, room.CoinCost);
+    public bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room)
+    {
+        if (TrySpendCoins(character, room.RequiredLevel, room.CoinCost))
+            return true;
 
-    public bool TrySpendFurnitureMaterials(ICharacter character, ConstructionFurnitureDefinition recipe) =>
-        TryCraft(character, recipe, outputItemId: null);
+        ReportRequirementsNotMet(character);
+        return false;
+    }
 
     public bool TryMakeFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe)
     {
-        if (recipe.FlatpackItemId == 0 || !TryCraft(character, recipe, recipe.FlatpackItemId))
+        if (recipe.FlatpackItemId != 0 && TryCraft(character, recipe, recipe.FlatpackItemId))
+        {
+            AwardFurnitureExperience(character, recipe);
+            return true;
+        }
+
+        character.SendChatMessage("You don't meet the requirements to make that flatpack.");
+        return false;
+    }
+
+    public bool TryPayForFurniturePlacement(ICharacter character, ConstructionFurnitureDefinition recipe, PlayerOwnedHouseAction action)
+    {
+        var paid = action switch
+        {
+            PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.UpgradeFurniture => TryCraft(character, recipe, outputItemId: null),
+            PlayerOwnedHouseAction.InstallFlatpack => TryConsumeFlatpack(character, recipe),
+            _ => false
+        };
+        if (!paid)
+            ReportRequirementsNotMet(character);
+        return paid;
+    }
+
+    public void CompleteFurniturePlacement(ICharacter character, ConstructionFurnitureDefinition recipe, PlayerOwnedHouseAction action)
+    {
+        if (action is PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.UpgradeFurniture)
+            AwardFurnitureExperience(character, recipe);
+    }
+
+    private bool TryConsumeFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe)
+    {
+        if (recipe.FlatpackItemId == 0)
             return false;
 
-        AwardFurnitureExperience(character, recipe);
+        using var transaction = ItemContainerTransaction.Begin(character.Inventory, character.MoneyPouch);
+        if (!character.Inventory.TryRemoveItemExact(items.Create().WithId(recipe.FlatpackItemId).WithCount(1).Build()))
+            return false;
+
+        Commit(transaction, character);
         return true;
     }
 
-    public void AwardFurnitureExperience(ICharacter character, ConstructionFurnitureDefinition recipe)
+    private void AwardFurnitureExperience(ICharacter character, ConstructionFurnitureDefinition recipe)
     {
         try
         {
@@ -94,18 +155,8 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
         }
     }
 
-    public bool TryInstallFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe)
-    {
-        if (recipe.FlatpackItemId == 0)
-            return false;
-
-        using var transaction = ItemContainerTransaction.Begin(character.Inventory, character.MoneyPouch);
-        if (!character.Inventory.TryRemoveItemExact(items.Create().WithId(recipe.FlatpackItemId).WithCount(1).Build()))
-            return false;
-
-        Commit(transaction, character);
-        return true;
-    }
+    private static void ReportRequirementsNotMet(ICharacter character) =>
+        character.SendChatMessage("You don't meet the requirements for that construction.");
 
     private bool TryCraft(ICharacter character, ConstructionFurnitureDefinition recipe, int? outputItemId)
     {

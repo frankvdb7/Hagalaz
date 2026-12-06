@@ -547,7 +547,7 @@ namespace Hagalaz.Services.GameWorld.Services
             }
         }
 
-        internal Task<(IMapRegion Region, IReadOnlyDictionary<int, MapRegionTemplate> Templates)> CreateMappedRegionAsync(
+        internal IMapRegion CreateMappedRegion(
             IDimension dimension, ILocation destination, IReadOnlyList<MapRegionPartMapping> mappings,
             IReadOnlyDictionary<int, MapRegionTemplate> templates, CancellationToken cancellationToken)
         {
@@ -557,7 +557,7 @@ namespace Hagalaz.Services.GameWorld.Services
                 cancellationToken.ThrowIfCancellationRequested();
                 var parts = GetMappedSourceParts(mappings).ToArray();
                 var region = PublishPopulatedDynamicRegion(destination, destinationDimension, null, parts, templates);
-                return Task.FromResult<(IMapRegion Region, IReadOnlyDictionary<int, MapRegionTemplate> Templates)>((region, templates));
+                return region;
             }
             finally
             {

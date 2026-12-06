@@ -8,15 +8,16 @@ namespace Hagalaz.Game.Abstractions.Services;
 public interface IConstructionSkillService
 {
     int HousePrice { get; }
-    ConstructionPortalAction? FindPortalAction(IGameObject target, bool hasHouse);
+    bool IsHousePortal(IGameObject target);
+    bool CanPerformPortalAction(bool hasHouse, PlayerOwnedHouseAction action);
     IReadOnlyList<ConstructionRoomDefinition> FindAvailableRooms(ICharacter character, int x, int y, int roomCount);
+    ConstructionRoomDefinition? FindAvailableRoom(ICharacter character, int x, int y, int roomCount, ConstructionRoomKey roomKey);
     IReadOnlyList<ConstructionFurnitureDefinition> FindFurnitureChoices(ICharacter character, ConstructionHotspotDefinition hotspot,
-        ConstructionFurnitureDefinition? installed, ConstructionFurnitureAction action);
+        ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action);
 
     bool TryBuyHouse(ICharacter character);
     bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room);
-    bool TrySpendFurnitureMaterials(ICharacter character, ConstructionFurnitureDefinition recipe);
-    void AwardFurnitureExperience(ICharacter character, ConstructionFurnitureDefinition recipe);
     bool TryMakeFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe);
-    bool TryInstallFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe);
+    bool TryPayForFurniturePlacement(ICharacter character, ConstructionFurnitureDefinition recipe, PlayerOwnedHouseAction action);
+    void CompleteFurniturePlacement(ICharacter character, ConstructionFurnitureDefinition recipe, PlayerOwnedHouseAction action);
 }
