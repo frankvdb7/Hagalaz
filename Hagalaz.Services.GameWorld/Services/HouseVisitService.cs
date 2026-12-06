@@ -163,7 +163,9 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         {
             try
             {
-                visit.Dispose();
+                using (visit)
+                {
+                }
             }
             finally
             {

@@ -81,12 +81,18 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
             return installed is { FlatpackLevelLimit: > 0 } workbench && recipe.FlatpackItemId != 0 &&
                    recipe.RequiredLevel <= workbench.FlatpackLevelLimit && recipe.RequiredLevel <= level;
 
-        return action is (PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.UpgradeFurniture or PlayerOwnedHouseAction.InstallFlatpack) &&
-               (action != PlayerOwnedHouseAction.UpgradeFurniture || installed is not null) &&
-               ((action is not (PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.InstallFlatpack)) || installed is null) &&
-               recipe.HotspotGroup == hotspot.FurnitureGroup && recipe.PredecessorKey == installed?.Key &&
-               (action == PlayerOwnedHouseAction.InstallFlatpack || recipe.RequiredLevel <= level) &&
-               (action != PlayerOwnedHouseAction.InstallFlatpack || recipe.FlatpackItemId != 0);
+        if (action is not (PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.UpgradeFurniture or PlayerOwnedHouseAction.InstallFlatpack))
+            return false;
+        if (action == PlayerOwnedHouseAction.UpgradeFurniture && installed is null)
+            return false;
+        if (action is PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.InstallFlatpack && installed is not null)
+            return false;
+        if (recipe.HotspotGroup != hotspot.FurnitureGroup || recipe.PredecessorKey != installed?.Key)
+            return false;
+        if (action != PlayerOwnedHouseAction.InstallFlatpack && recipe.RequiredLevel > level)
+            return false;
+
+        return action != PlayerOwnedHouseAction.InstallFlatpack || recipe.FlatpackItemId != 0;
     }
 
     public bool TryBuyHouse(ICharacter character) => TryPurchaseWithCoins(character, 1, HousePrice);
