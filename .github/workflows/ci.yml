@@ -25,6 +25,42 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Prepare compiler warning collection
+        run: cp .github/ci/compiler-warnings.{targets,sh} "$RUNNER_TEMP"
+
+      - name: Restore exact base warning reports
+        if: github.event_name == 'pull_request'
+        id: warning-baseline
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/warning-baseline
+          key: compiler-warnings-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.event.pull_request.base.sha }}
+
+      - name: Checkout base on warning cache miss
+        if: github.event_name == 'pull_request' && steps.warning-baseline.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+
+      - name: Set up base .NET SDK
+        if: github.event_name == 'pull_request' && steps.warning-baseline.outputs.cache-hit != 'true'
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: "**/packages.lock*.json"
+
+      - name: Build exact base on warning cache miss
+        if: github.event_name == 'pull_request' && steps.warning-baseline.outputs.cache-hit != 'true'
+        run: |
+          dotnet restore --configfile NuGet.config --locked-mode
+          dotnet build --no-restore --verbosity minimal -p:ContinuousIntegrationBuild=true -clp:NoSummary -p:CustomAfterMicrosoftCommonTargets="$RUNNER_TEMP/compiler-warnings.targets"
+          bash "$RUNNER_TEMP/compiler-warnings.sh" collect "$RUNNER_TEMP/warning-baseline"
+
+      - name: Restore pull request checkout
+        if: github.event_name == 'pull_request' && steps.warning-baseline.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@v6
         with:
@@ -36,10 +72,45 @@ jobs:
         run: dotnet restore --configfile NuGet.config --locked-mode
 
       - name: Build
-        run: dotnet build --no-restore --verbosity minimal -p:ContinuousIntegrationBuild=true -clp:NoSummary
+        run: dotnet build --no-restore --verbosity minimal -p:ContinuousIntegrationBuild=true -clp:NoSummary -p:CustomAfterMicrosoftCommonTargets="$RUNNER_TEMP/compiler-warnings.targets"
+
+      - name: Collect compiler warnings
+        run: bash "$RUNNER_TEMP/compiler-warnings.sh" collect "$RUNNER_TEMP/warning-current"
+
+      - name: Install SARIF Multitool
+        if: github.event_name == 'pull_request'
+        run: dotnet tool install --tool-path "$RUNNER_TEMP/sarif-tool" Sarif.Multitool --version 5.8.0 --allow-roll-forward
+
+      - name: Reject new compiler and analyzer warnings
+        if: github.event_name == 'pull_request'
+        run: |
+          export PATH="$RUNNER_TEMP/sarif-tool:$PATH"
+          bash "$RUNNER_TEMP/compiler-warnings.sh" compare "$RUNNER_TEMP/warning-baseline" "$RUNNER_TEMP/warning-current"
+
 
       - name: Test
         run: dotnet test --no-build --no-restore --blame-hang-timeout 10m --blame-hang-dump-type none --results-directory TestResults --logger trx --collect "Code Coverage;Format=cobertura"
+
+      - name: Prepare main warning baseline
+        if: github.event_name == 'push'
+        run: cp -a "$RUNNER_TEMP/warning-current" "$RUNNER_TEMP/warning-baseline"
+
+      - name: Cache main warning baseline
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/warning-baseline
+          key: compiler-warnings-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+
+      - name: Upload compiler warning reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dotnet-compiler-warnings
+          path: |
+            ${{ runner.temp }}/warning-current
+            ${{ runner.temp }}/warning-baseline
+          if-no-files-found: warn
 
       - name: Upload Test Results
         if: always()
