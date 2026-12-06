@@ -158,6 +158,84 @@ jobs:
           JSCPD_EXIT_CODE: ${{ steps.jscpd.outputs.exit-code }}
         run: test "$JSCPD_EXIT_CODE" = "0"
 
+  semantic-clones:
+    name: C# Semantic Clone Report
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository with history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Find changed C# files
+        id: changed
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --name-only -z --find-renames --diff-filter=AMRT "$BASE_SHA" HEAD -- '*.cs' > "$RUNNER_TEMP/changed-csharp"
+          if [[ -s "$RUNNER_TEMP/changed-csharp" ]]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache jscpd model and embeddings
+        if: steps.changed.outputs.has_changes == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/jscpd
+          key: jscpd-5.4.3-semantic-${{ runner.os }}-${{ github.event.pull_request.number }}
+
+      - name: Scan C# semantic clones
+        if: steps.changed.outputs.has_changes == 'true'
+        uses: kucherenko/jscpd@b82d84186389590fed0813d005391f3b8147dcfa # v5.4.3
+        with:
+          version: '5.4.3'
+          config: .jscpd.json
+          extra-args: --semantic --semantic-download --semantic-scope same --kind semantic
+          baseline-from-ref: ${{ github.event.pull_request.base.sha }}
+          threshold: '100'
+          reporters: json,sarif
+          output: semantic-report
+          upload-sarif: false
+
+      - name: Keep new semantic matches that touch changed files
+        if: steps.changed.outputs.has_changes == 'true'
+        shell: bash
+        run: |
+          # jscpd marks clones absent from the baseline as errors in SARIF.
+          jq --rawfile paths "$RUNNER_TEMP/changed-csharp" '
+            INDEX(($paths | split("\u0000")[] | select(length > 0)); .) as $changed
+            | .runs[].results |= map(select(
+                .ruleId == "jscpd/semantic-code" and .level == "error" and
+                any((.locations[]?, .relatedLocations[]?);
+                    .physicalLocation.artifactLocation.uri as $path | $changed | has($path))
+              ) | .level = "warning")
+          ' semantic-report/jscpd-report.sarif > semantic-report/new-semantic-clones.sarif
+          count=$(jq '.runs[0].results | length' semantic-report/new-semantic-clones.sarif)
+          echo "$count new semantic clone matches touch changed C# files." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload semantic clone report
+        if: steps.changed.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: new-semantic-clones
+          path: semantic-report/new-semantic-clones.sarif
+
+      - name: Upload semantic clone SARIF
+        if: >-
+          steps.changed.outputs.has_changes == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.login != 'dependabot[bot]'
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: semantic-report/new-semantic-clones.sarif
+          category: jscpd-semantic
+
   webapp:
     runs-on: ubuntu-latest
     defaults:
