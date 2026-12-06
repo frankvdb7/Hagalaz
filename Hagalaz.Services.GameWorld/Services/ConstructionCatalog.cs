@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Text.Json;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.Abstractions;
@@ -14,21 +15,7 @@ namespace Hagalaz.Services.GameWorld.Services;
 
 public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : IConstructionCatalog, IStartupService
 {
-    // Pinned cache ground-floor templates. Basement destinations need a separate floor mapping.
-    private static readonly ImmutableDictionary<string, (string Name, int X, int Y)> GroundTemplates =
-        new (string Key, string Name, int X, int Y)[]
-        {
-            ("Garden", "Garden", 232, 633), ("Parlour", "Parlour", 232, 639),
-            ("Kitchen", "Kitchen", 234, 639), ("DiningRoom", "Dining room", 236, 639),
-            ("Workshop", "Workshop", 232, 637), ("Bedroom", "Bedroom", 238, 639),
-            ("SkillHall", "Skill hall", 233, 638), ("GamesRoom", "Games room", 237, 636),
-            ("CombatRoom", "Combat room", 235, 636), ("QuestHall", "Quest hall", 237, 638),
-            ("Menagerie", "Menagerie", 239, 634), ("Study", "Study", 236, 637),
-            ("CostumeRoom", "Costume room", 238, 633), ("Chapel", "Chapel", 234, 637),
-            ("PortalChamber", "Portal chamber", 233, 636), ("FormalGarden", "Formal garden", 234, 633),
-            ("ThroneRoom", "Throne room", 238, 637)
-        }.ToImmutableDictionary(room => room.Key, room => (room.Name, room.X, room.Y), StringComparer.Ordinal);
-
+    public ConstructionProgression Progression { get; private set; } = null!;
     public ImmutableArray<ConstructionRoomDefinition> Rooms { get; private set; } = [];
     public ImmutableArray<ConstructionHotspotDefinition> Hotspots { get; private set; } = [];
     public ImmutableArray<ConstructionFurnitureDefinition> Furniture { get; private set; } = [];
@@ -40,21 +27,39 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         var roomRows = await repository.FindRoomsAsync(cancellationToken);
         var hotspotRows = await repository.FindHotspotsAsync(cancellationToken);
         var furnitureRows = await repository.FindFurnitureAsync(cancellationToken);
+        var progressionRow = await repository.FindProgressionAsync(cancellationToken)
+            ?? throw new InvalidOperationException("The Construction progression definition is missing.");
+        var progression = new ConstructionProgression(progressionRow.HousePrice, progressionRow.InitialPlotWidth,
+            progressionRow.InitialRoomLimit,
+            JsonSerializer.Deserialize<ConstructionLevelLimit[]>(progressionRow.PlotWidthsJson)?.ToImmutableArray() ?? [],
+            JsonSerializer.Deserialize<ConstructionLevelLimit[]>(progressionRow.RoomLimitsJson)?.ToImmutableArray() ?? []);
+        if (progression.HousePrice <= 0 || progression.InitialPlotWidth is < 1 or > 7 ||
+            progression.InitialRoomLimit <= 0 || progression.PlotWidths.IsEmpty || progression.RoomLimits.IsEmpty ||
+            progression.PlotWidths.Any(entry => entry.RequiredLevel is < 1 or > 99 || entry.Limit is < 1 or > 7) ||
+            progression.RoomLimits.Any(entry => entry.RequiredLevel is < 1 or > 99 || entry.Limit < progression.InitialRoomLimit))
+            throw new InvalidOperationException("The Construction progression definition is invalid.");
 
-        var rooms = roomRows.Where(row => GroundTemplates.ContainsKey(row.RoomKey)).Select(row =>
+        var supportedRooms = roomRows.Where(row => row.DisplayName is not null &&
+            row.TemplateSourceX is not null && row.TemplateSourceY is not null).Select(row =>
         {
-            var template = GroundTemplates[row.RoomKey];
-            if (row.RequiredLevel is < 1 or > 99 || row.CoinCost <= 0)
+            if (row.RequiredLevel is < 1 or > 99 || row.CoinCost <= 0 ||
+                string.IsNullOrWhiteSpace(row.DisplayName) || row.TemplateSourceX is < 232 or > 239 ||
+                row.TemplateSourceY is < 633 or > 639)
                 throw new InvalidOperationException($"The Construction room definition '{row.RoomKey}' is invalid.");
-            return new ConstructionRoomDefinition(row.RoomKey, template.Name, row.RequiredLevel, row.CoinCost, template.X, template.Y);
+            return new ConstructionRoomDefinition(new ConstructionRoomKey(row.RoomKey),
+                new ConstructionRoomTemplate(row.DisplayName!, row.TemplateSourceX!.Value, row.TemplateSourceY!.Value),
+                row.RequiredLevel, row.CoinCost);
         }).ToImmutableArray();
-        if (rooms.Length != GroundTemplates.Count)
-            throw new InvalidOperationException("The Construction ground-floor room definitions are incomplete.");
+        if (supportedRooms.IsEmpty || roomRows.Any(row => (row.DisplayName is null) !=
+            (row.TemplateSourceX is null || row.TemplateSourceY is null)) ||
+            supportedRooms.Select(room => (room.SourceX, room.SourceY)).Distinct().Count() != supportedRooms.Length)
+            throw new InvalidOperationException("The Construction room template definitions are invalid.");
+        var rooms = supportedRooms;
 
         var furniture = furnitureRows.Select(CreateFurniture).ToImmutableArray();
         var productItems = furniture.Select(recipe => recipe.PreviewItemId)
             .Concat(furniture.Select(recipe => recipe.FlatpackItemId).Where(id => id != 0));
-        if (!furniture.Any(recipe => recipe.Key == "CrudeWoodenChair") || HasDuplicateIds(productItems) ||
+        if (!furniture.Any(recipe => recipe.Key == ConstructionFurnitureKey.CrudeWoodenChair) || HasDuplicateIds(productItems) ||
             HasDuplicateIds(furniture.SelectMany(recipe => recipe.PlacedObjectIds())))
             throw new InvalidOperationException("The Construction furniture catalog is missing the starter chair or has duplicate product IDs.");
 
@@ -63,20 +68,22 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
                 previous.RequiredLevel < recipe.RequiredLevel))
                 throw new InvalidOperationException($"The Construction recipe '{recipe.Key}' has an invalid predecessor.");
 
-        var hotspots = hotspotRows.Select(row => new ConstructionHotspotDefinition(row.RoomKey, row.HotspotKey, row.FurnitureGroup,
+        var hotspots = hotspotRows.Select(row => new ConstructionHotspotDefinition(new ConstructionRoomKey(row.RoomKey), row.HotspotKey,
+            new ConstructionFurnitureGroup(row.FurnitureGroup),
             row.PrimaryMarkerId, row.CompanionMarkerId, row.CornerMarkerId)).ToImmutableArray();
         ValidateHotspots(hotspots, rooms, furniture);
 
         Rooms = rooms;
         Hotspots = hotspots;
         Furniture = furniture;
+        Progression = progression;
     }
 
     private static void ValidateHotspots(ImmutableArray<ConstructionHotspotDefinition> hotspots,
         ImmutableArray<ConstructionRoomDefinition> rooms, ImmutableArray<ConstructionFurnitureDefinition> furniture)
     {
-        var roomKeys = rooms.Select(room => room.Key).ToHashSet(StringComparer.Ordinal);
-        var recipes = furniture.ToLookup(recipe => recipe.HotspotGroup, StringComparer.Ordinal);
+        var roomKeys = rooms.Select(room => room.Key).ToHashSet();
+        var recipes = furniture.ToLookup(recipe => recipe.HotspotGroup);
         foreach (var hotspot in hotspots)
         {
             if (!roomKeys.Contains(hotspot.RoomKey) || string.IsNullOrWhiteSpace(hotspot.Key) ||
@@ -103,11 +110,9 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             recipe.HammerItemId == 0 || recipe.SawItemId == 0;
         var invalidIngredients = recipe.Ingredients.Count == 0 ||
             recipe.Ingredients.Any(ingredient => ingredient.ItemId == 0 || ingredient.Count == 0);
-        var requiresCompanion = recipe.HotspotGroup is "KitchenShelf" or "Rug";
-        var invalidCompanion = recipe.CompanionObjectId < 0 || requiresCompanion != (recipe.CompanionObjectId > 0);
-        var invalidRug = recipe.HotspotGroup == "Rug" &&
-            (recipe.PlacedObjectId < 3 || recipe.CompanionObjectId != recipe.PlacedObjectId - 1);
-        var invalidPlacement = invalidCompanion || invalidRug;
+        var content = JsonSerializer.Deserialize<ConstructionFurnitureContent>(recipe.ContentJson)
+            ?? throw new InvalidOperationException($"The Construction furniture content '{recipe.FurnitureKey}' is invalid.");
+        var invalidPlacement = recipe.CompanionObjectId < 0 || content.RugCornerObjectId < 0;
         var invalidFlatpack = recipe.FlatpackLevelLimit > 99 ||
             (recipe.FlatpackItemId != 0 && (recipe.FlatpackLevelLimit != 0 || recipe.PredecessorKey is not null));
         if (invalidProduct || invalidRequirements || invalidIngredients || invalidPlacement || invalidFlatpack)
@@ -121,9 +126,12 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
 
         var ingredients = recipe.Ingredients.OrderBy(ingredient => ingredient.Order)
             .Select(ingredient => new ConstructionIngredient(ingredient.ItemId, ingredient.Count)).ToImmutableArray();
-        return new(recipe.FurnitureKey, recipe.PlacedObjectId, recipe.PreviewItemId, recipe.RequiredLevel, ingredients,
-            nails, recipe.NailCount, recipe.HammerItemId, recipe.SawItemId, (double)recipe.Experience, recipe.HotspotGroup, recipe.PredecessorKey,
-            recipe.FlatpackItemId, recipe.FlatpackLevelLimit, recipe.RequiredCookingLevel, recipe.CompanionObjectId);
+        return new(new ConstructionFurnitureKey(recipe.FurnitureKey), recipe.PlacedObjectId, recipe.PreviewItemId, recipe.RequiredLevel, ingredients,
+            nails, recipe.NailCount, recipe.HammerItemId, recipe.SawItemId, (double)recipe.Experience,
+            new ConstructionFurnitureGroup(recipe.HotspotGroup),
+            recipe.PredecessorKey is null ? null : new ConstructionFurnitureKey(recipe.PredecessorKey),
+            recipe.FlatpackItemId, recipe.FlatpackLevelLimit, recipe.RequiredCookingLevel, recipe.CompanionObjectId,
+            content with { SupplyItemIds = content.SupplyItemIds.IsDefault ? [] : content.SupplyItemIds });
     }
 
     private static bool HasDuplicateIds(IEnumerable<int> ids)

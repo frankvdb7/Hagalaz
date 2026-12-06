@@ -71,7 +71,7 @@ internal static class HouseRoomGeometry
         if (!byPosition.ContainsKey(entrance))
             return false;
 
-        var byKey = recipes.ToDictionary(recipe => recipe.Key, StringComparer.Ordinal);
+        var byKey = recipes.ToDictionary(recipe => recipe.Key);
         var reachable = new HashSet<HouseRoomPosition> { entrance };
         var pending = new Queue<HouseRoomPosition>();
         pending.Enqueue(entrance);
@@ -82,7 +82,8 @@ internal static class HouseRoomGeometry
             {
                 var next = Adjacent(position, side);
                 if (!reachable.Contains(next) && byPosition.TryGetValue(next, out var neighbor) &&
-                    Connects((byKey[room.RoomKey], room.Rotation), (byKey[neighbor.RoomKey], neighbor.Rotation), side, templates))
+                    Connects((byKey[new ConstructionRoomKey(room.RoomKey)], room.Rotation),
+                        (byKey[new ConstructionRoomKey(neighbor.RoomKey)], neighbor.Rotation), side, templates))
                 {
                     reachable.Add(next);
                     pending.Enqueue(next);

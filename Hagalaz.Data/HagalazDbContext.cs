@@ -108,6 +108,7 @@ namespace Hagalaz.Data
         public virtual DbSet<SkillsThievingStallDefinition> SkillsThievingStallDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsThievingStallGameObject> SkillsThievingStallGameObjects { get; set; } = null!;
         public virtual DbSet<SkillsConstructionRoomDefinition> SkillsConstructionRooms { get; set; } = null!;
+        public virtual DbSet<SkillsConstructionProgressionDefinition> SkillsConstructionProgression { get; set; } = null!;
         public virtual DbSet<SkillsConstructionHotspotDefinition> SkillsConstructionHotspots { get; set; } = null!;
         public virtual DbSet<SkillsConstructionFurnitureDefinition> SkillsConstructionFurniture { get; set; } = null!;
         public virtual DbSet<SkillsMagicCombatDefinition> SkillsMagicCombatDefinitions { get; set; } = null!;
@@ -3008,8 +3009,23 @@ namespace Hagalaz.Data
                 entity.HasKey(e => e.RoomKey).HasName("PRIMARY");
                 entity.ToTable("skills_construction_rooms");
                 entity.Property(e => e.RoomKey).HasMaxLength(32).HasColumnName("room_key");
+                entity.Property(e => e.DisplayName).HasMaxLength(32).HasColumnName("display_name");
+                entity.Property(e => e.TemplateSourceX).HasColumnName("template_source_x");
+                entity.Property(e => e.TemplateSourceY).HasColumnName("template_source_y");
                 entity.Property(e => e.RequiredLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_level");
                 entity.Property(e => e.CoinCost).HasColumnType("int(11)").HasColumnName("coin_cost");
+            });
+
+            modelBuilder.Entity<SkillsConstructionProgressionDefinition>(entity =>
+            {
+                entity.HasKey(e => e.Id).HasName("PRIMARY");
+                entity.ToTable("skills_construction_progression");
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.HousePrice).HasColumnName("house_price");
+                entity.Property(e => e.InitialPlotWidth).HasColumnType("tinyint(3) unsigned").HasColumnName("initial_plot_width");
+                entity.Property(e => e.InitialRoomLimit).HasColumnType("tinyint(3) unsigned").HasColumnName("initial_room_limit");
+                entity.Property(e => e.PlotWidthsJson).HasColumnType("json").HasColumnName("plot_widths");
+                entity.Property(e => e.RoomLimitsJson).HasColumnType("json").HasColumnName("room_limits");
             });
 
             modelBuilder.Entity<SkillsConstructionHotspotDefinition>(entity =>
@@ -3045,6 +3061,7 @@ namespace Hagalaz.Data
                 entity.Property(e => e.HammerItemId).HasColumnType("smallint(6) unsigned").HasColumnName("hammer_item_id");
                 entity.Property(e => e.SawItemId).HasColumnType("smallint(6) unsigned").HasColumnName("saw_item_id");
                 entity.Property(e => e.Experience).HasPrecision(11, 2).HasColumnName("experience");
+                entity.Property(e => e.ContentJson).HasColumnType("json").HasColumnName("content");
             });
 
             modelBuilder.Entity<SkillsConstructionFurnitureIngredient>(entity =>

@@ -15,6 +15,19 @@ namespace Hagalaz.Game.Scripts.Skills.Construction;
     7740, 7742, 7744, 7746, 7748, 7752, 7754])]
 public sealed class HouseKitchenItem(IPlayerOwnedHouseService houses, IItemBuilder items, HouseTea tea) : ItemScript, IHouseSupplyItemScript
 {
+    private sealed record DrinkEffect(int Skill, int FlatBoost = 0, int PercentBoost = 0, int AttackDrain = 0,
+        int AttackDrainPercent = 0, int StrengthDrain = 0, int Healing = 0);
+
+    private static readonly IReadOnlyDictionary<int, DrinkEffect> DrinkEffects = new Dictionary<int, DrinkEffect>
+    {
+        [7740] = new(StatisticsConstants.Strength, PercentBoost: 4, AttackDrainPercent: 7, Healing: 10),
+        [7752] = new(StatisticsConstants.Farming, FlatBoost: 1, AttackDrain: 2, StrengthDrain: 2, Healing: 20),
+        [7744] = new(StatisticsConstants.Strength, FlatBoost: 2, AttackDrain: 4, Healing: 10),
+        [7746] = new(StatisticsConstants.Herblore, FlatBoost: 1, AttackDrain: 4, Healing: 10),
+        [7748] = new(StatisticsConstants.Strength, FlatBoost: 2, AttackDrain: 4, Healing: 10),
+        [7754] = new(StatisticsConstants.Cooking, FlatBoost: 1, PercentBoost: 5, AttackDrain: 2, StrengthDrain: 2, Healing: 10)
+    };
+
     public override bool CanTradeItem(IItem item, ICharacter character) => false;
 
     public override bool CanDropItem(IItem item, ICharacter character) => false;
@@ -29,19 +42,8 @@ public sealed class HouseKitchenItem(IPlayerOwnedHouseService houses, IItemBuild
             return;
 
         var (emptyCupId, teaBoost) = tea.GetDrink(item);
-        var effects = item.Id switch
-        {
-            7740 => (StatisticsConstants.Strength, 0, 4, 0, 7, 0, 10),
-            7752 => (StatisticsConstants.Farming, 1, 0, 2, 0, 2, 20),
-            7744 => (StatisticsConstants.Strength, 2, 0, 4, 0, 0, 10),
-            7746 => (StatisticsConstants.Herblore, 1, 0, 4, 0, 0, 10),
-            7748 => (StatisticsConstants.Strength, 2, 0, 4, 0, 0, 10),
-            7754 => (StatisticsConstants.Cooking, 1, 5, 2, 0, 2, 10),
-            _ when teaBoost > 0 => (StatisticsConstants.Construction, teaBoost, 0, 0, 0, 0, 0),
-            _ => default
-        };
-        var (skill, flatBoost, percentBoost, attackDrain, attackPercent, strengthDrain, healing) = effects;
-        if (clickType != ComponentClickType.LeftClick || (healing == 0 && teaBoost == 0))
+        var effect = DrinkEffects.GetValueOrDefault(item.Id);
+        if (clickType != ComponentClickType.LeftClick || (effect is null && teaBoost == 0))
         {
             base.ItemClickedInInventory(clickType, item, character);
             return;
@@ -62,17 +64,18 @@ public sealed class HouseKitchenItem(IPlayerOwnedHouseService houses, IItemBuild
         character.QueueAnimation(Animation.Create(829));
         character.SendChatMessage($"You drink the {item.Name}.");
         var stats = character.Statistics;
-        if (healing > 0)
-            stats.HealLifePoints(healing, stats.GetMaximumLifePoints());
+        if (effect is { Healing: > 0 })
+            stats.HealLifePoints(effect.Healing, stats.GetMaximumLifePoints());
+        var skill = effect?.Skill ?? StatisticsConstants.Construction;
         var level = stats.LevelForExperience(skill);
-        var boost = flatBoost + level * percentBoost / 100;
+        var boost = (effect?.FlatBoost ?? teaBoost) + level * (effect?.PercentBoost ?? 0) / 100;
         if (boost > 0)
             stats.HealSkill(skill, level + boost, boost);
 
-        attackDrain += stats.LevelForExperience(StatisticsConstants.Attack) * attackPercent / 100;
+        var attackDrain = (effect?.AttackDrain ?? 0) + stats.LevelForExperience(StatisticsConstants.Attack) * (effect?.AttackDrainPercent ?? 0) / 100;
         if (attackDrain > 0)
             stats.SetSkillLevel(StatisticsConstants.Attack, Math.Max(0, stats.GetSkillLevel(StatisticsConstants.Attack) - attackDrain));
-        if (strengthDrain > 0)
-            stats.SetSkillLevel(StatisticsConstants.Strength, Math.Max(0, stats.GetSkillLevel(StatisticsConstants.Strength) - strengthDrain));
+        if (effect is { StrengthDrain: > 0 })
+            stats.SetSkillLevel(StatisticsConstants.Strength, Math.Max(0, stats.GetSkillLevel(StatisticsConstants.Strength) - effect.StrengthDrain));
     }
 }

@@ -1,37 +1,101 @@
 using Hagalaz.Data;
 using Hagalaz.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace Hagalaz.Database.Migrations.Seeding;
 
 public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGameWorldSeeder
 {
+    private sealed record FurnitureContent(int[] SupplyItemIds, int BarrelDrinkId = 0, int LitObjectId = 0,
+        int RugCornerObjectId = 0, string? ProductCategory = null, bool SupportsKettle = false);
+
+    private static readonly IReadOnlyDictionary<string, FurnitureContent> FurnitureContents =
+        new Dictionary<string, FurnitureContent>(StringComparer.Ordinal)
+        {
+            ["WoodenLarder"] = new([7738, 1927]),
+            ["OakLarder"] = new([7738, 1927, 1944, 1933]),
+            ["TeakLarder"] = new([7738, 1927, 1944, 1933, 1942, 1550, 1957, 1985]),
+            ["ClayFireplace"] = new([], LitObjectId: 13610),
+            ["StoneFireplace"] = new([], LitObjectId: 13612),
+            ["MarbleFireplace"] = new([], LitObjectId: 13614),
+            ["BrownRug"] = new([], RugCornerObjectId: 13588),
+            ["Rug"] = new([], RugCornerObjectId: 13591),
+            ["OpulentRug"] = new([], RugCornerObjectId: 13594),
+            ["CrudeWoodenChair"] = new([], ProductCategory: "Parlour chairs"),
+            ["WoodenChair"] = new([], ProductCategory: "Parlour chairs"),
+            ["RockingChair"] = new([], ProductCategory: "Parlour chairs"),
+            ["OakChair"] = new([], ProductCategory: "Parlour chairs"),
+            ["OakArmchair"] = new([], ProductCategory: "Parlour chairs"),
+            ["TeakArmchair"] = new([], ProductCategory: "Parlour chairs"),
+            ["MahoganyArmchair"] = new([], ProductCategory: "Parlour chairs"),
+            ["WoodKitchenTable"] = new([], ProductCategory: "Kitchen tables"),
+            ["OakKitchenTable"] = new([], ProductCategory: "Kitchen tables"),
+            ["TeakKitchenTable"] = new([], ProductCategory: "Kitchen tables"),
+            ["WoodenShelves1"] = new([7688, 7702, 7728], ProductCategory: "Kitchen shelves"),
+            ["WoodenShelves2"] = new([7688, 7702, 7728, 7742], ProductCategory: "Kitchen shelves"),
+            ["WoodenShelves3"] = new([7688, 7714, 7732, 7742, 1887], ProductCategory: "Kitchen shelves"),
+            ["OakShelves1"] = new([7688, 7702, 7728, 7742, 1887, 1923], ProductCategory: "Kitchen shelves"),
+            ["OakShelves2"] = new([7688, 7714, 7732, 7742, 1887, 1923, 2313], ProductCategory: "Kitchen shelves"),
+            ["TeakShelves1"] = new([7688, 7714, 7732, 7742, 1887, 1923, 2313, 1931], ProductCategory: "Kitchen shelves"),
+            ["TeakShelves2"] = new([7688, 7726, 7735, 7742, 1887, 1923, 2313, 1931, 1949], ProductCategory: "Kitchen shelves"),
+            ["BeerBarrel"] = new([], BarrelDrinkId: 7740, ProductCategory: "Kitchen barrels"),
+            ["CiderBarrel"] = new([], BarrelDrinkId: 7752, ProductCategory: "Kitchen barrels"),
+            ["AsgarnianAleBarrel"] = new([], BarrelDrinkId: 7744, ProductCategory: "Kitchen barrels"),
+            ["GreenmansAleBarrel"] = new([], BarrelDrinkId: 7746, ProductCategory: "Kitchen barrels"),
+            ["DragonBitterBarrel"] = new([], BarrelDrinkId: 7748, ProductCategory: "Kitchen barrels"),
+            ["ChefsDelightBarrel"] = new([], BarrelDrinkId: 7754, ProductCategory: "Kitchen barrels"),
+            ["FirepitWithHook"] = new([], SupportsKettle: true),
+            ["FirepitWithPot"] = new([], SupportsKettle: true),
+            ["SmallOven"] = new([], SupportsKettle: true),
+            ["LargeOven"] = new([], SupportsKettle: true),
+            ["SteelRange"] = new([], SupportsKettle: true),
+            ["FancyRange"] = new([], SupportsKettle: true),
+            ["WoodDiningTable"] = new([], ProductCategory: "Dining tables"),
+            ["OakDiningTable"] = new([], ProductCategory: "Dining tables"),
+            ["CarvedOakDiningTable"] = new([], ProductCategory: "Dining tables"),
+            ["TeakDiningTable"] = new([], ProductCategory: "Dining tables"),
+            ["CarvedTeakDiningTable"] = new([], ProductCategory: "Dining tables"),
+            ["MahoganyDiningTable"] = new([], ProductCategory: "Dining tables"),
+            ["OpulentDiningTable"] = new([], ProductCategory: "Dining tables"),
+            ["WoodenDiningBench"] = new([], ProductCategory: "Dining benches"),
+            ["OakDiningBench"] = new([], ProductCategory: "Dining benches"),
+            ["CarvedOakDiningBench"] = new([], ProductCategory: "Dining benches"),
+            ["TeakDiningBench"] = new([], ProductCategory: "Dining benches"),
+            ["CarvedTeakDiningBench"] = new([], ProductCategory: "Dining benches"),
+            ["MahoganyDiningBench"] = new([], ProductCategory: "Dining benches"),
+            ["GildedDiningBench"] = new([], ProductCategory: "Dining benches"),
+            ["WoodenBookcase"] = new([], ProductCategory: "Bookcases"),
+            ["OakBookcase"] = new([], ProductCategory: "Bookcases"),
+            ["MahoganyBookcase"] = new([], ProductCategory: "Bookcases"),
+        };
+
     // Revision 742 room creation menu (widget 402). The trophy hall floor templates share their menu recipe.
-    private static readonly (string Key, byte Level, int Coins)[] Rooms =
+    private static readonly (string Key, string? Name, int? X, int? Y, byte Level, int Coins)[] Rooms =
     [
-        ("Parlour", 1, 1000),
-        ("Garden", 1, 1000),
-        ("Kitchen", 5, 5000),
-        ("DiningRoom", 10, 5000),
-        ("Workshop", 15, 10000),
-        ("Bedroom", 20, 10000),
-        ("SkillHall", 25, 15000),
-        ("GamesRoom", 30, 25000),
-        ("CombatRoom", 32, 25000),
-        ("QuestHall", 35, 25000),
-        ("Menagerie", 37, 30000),
-        ("Study", 40, 50000),
-        ("CostumeRoom", 42, 50000),
-        ("Chapel", 45, 50000),
-        ("PortalChamber", 50, 100000),
-        ("FormalGarden", 55, 75000),
-        ("ThroneRoom", 60, 150000),
-        ("Oubliette", 65, 150000),
-        ("DungeonCorridor", 70, 7500),
-        ("DungeonJunction", 70, 7500),
-        ("DungeonStairs", 70, 7500),
-        ("DungeonPit", 70, 10000),
-        ("TreasureRoom", 75, 250000),
+        ("Parlour", "Parlour", 232, 639, 1, 1000),
+        ("Garden", "Garden", 232, 633, 1, 1000),
+        ("Kitchen", "Kitchen", 234, 639, 5, 5000),
+        ("DiningRoom", "Dining room", 236, 639, 10, 5000),
+        ("Workshop", "Workshop", 232, 637, 15, 10000),
+        ("Bedroom", "Bedroom", 238, 639, 20, 10000),
+        ("SkillHall", "Skill hall", 233, 638, 25, 15000),
+        ("GamesRoom", "Games room", 237, 636, 30, 25000),
+        ("CombatRoom", "Combat room", 235, 636, 32, 25000),
+        ("QuestHall", "Quest hall", 237, 638, 35, 25000),
+        ("Menagerie", "Menagerie", 239, 634, 37, 30000),
+        ("Study", "Study", 236, 637, 40, 50000),
+        ("CostumeRoom", "Costume room", 238, 633, 42, 50000),
+        ("Chapel", "Chapel", 234, 637, 45, 50000),
+        ("PortalChamber", "Portal chamber", 233, 636, 50, 100000),
+        ("FormalGarden", "Formal garden", 234, 633, 55, 75000),
+        ("ThroneRoom", "Throne room", 238, 637, 60, 150000),
+        ("Oubliette", null, null, null, 65, 150000),
+        ("DungeonCorridor", null, null, null, 70, 7500),
+        ("DungeonJunction", null, null, null, 70, 7500),
+        ("DungeonStairs", null, null, null, 70, 7500),
+        ("DungeonPit", null, null, null, 70, 10000),
+        ("TreasureRoom", null, null, null, 75, 250000),
     ];
 
     // Product IDs and levels are checked against the pinned 742 cache. Materials and XP use the June 2012 Parlour table.
@@ -149,19 +213,33 @@ public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGa
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
-        var existingRooms = await context.SkillsConstructionRooms.Select(room => room.RoomKey).ToListAsync(cancellationToken);
-        var existingKeys = existingRooms.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var (key, level, coins) in Rooms)
+        if (!await context.SkillsConstructionProgression.AnyAsync(row => row.Id == 1, cancellationToken))
         {
-            if (existingKeys.Contains(key))
-                continue;
-
-            context.SkillsConstructionRooms.Add(new SkillsConstructionRoomDefinition
+            context.SkillsConstructionProgression.Add(new SkillsConstructionProgressionDefinition
             {
-                RoomKey = key,
-                RequiredLevel = level,
-                CoinCost = coins
+                Id = 1,
+                HousePrice = 1000,
+                InitialPlotWidth = 3,
+                InitialRoomLimit = 20,
+                PlotWidthsJson = JsonSerializer.Serialize(new[] { new { RequiredLevel = 15, Limit = 4 }, new { RequiredLevel = 30, Limit = 5 }, new { RequiredLevel = 45, Limit = 6 }, new { RequiredLevel = 60, Limit = 7 } }),
+                RoomLimitsJson = JsonSerializer.Serialize(new[] { new { RequiredLevel = 1, Limit = 20 }, new { RequiredLevel = 38, Limit = 21 }, new { RequiredLevel = 44, Limit = 22 }, new { RequiredLevel = 50, Limit = 23 }, new { RequiredLevel = 56, Limit = 24 }, new { RequiredLevel = 62, Limit = 25 }, new { RequiredLevel = 68, Limit = 26 }, new { RequiredLevel = 74, Limit = 27 }, new { RequiredLevel = 80, Limit = 28 }, new { RequiredLevel = 86, Limit = 29 }, new { RequiredLevel = 92, Limit = 30 }, new { RequiredLevel = 96, Limit = 31 }, new { RequiredLevel = 99, Limit = 32 } })
             });
+        }
+
+        var existingRooms = await context.SkillsConstructionRooms.ToDictionaryAsync(room => room.RoomKey, StringComparer.OrdinalIgnoreCase, cancellationToken);
+        foreach (var (key, name, x, y, level, coins) in Rooms)
+        {
+            if (!existingRooms.TryGetValue(key, out var room))
+            {
+                room = new SkillsConstructionRoomDefinition { RoomKey = key };
+                context.SkillsConstructionRooms.Add(room);
+            }
+
+            room.DisplayName = name;
+            room.TemplateSourceX = x;
+            room.TemplateSourceY = y;
+            room.RequiredLevel = level;
+            room.CoinCost = coins;
         }
 
         var existingHotspots = await context.SkillsConstructionHotspots
@@ -190,6 +268,7 @@ public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGa
                     existing.PlacedObjectId = objectId;
                 if (existing.PreviewItemId == 0)
                     existing.PreviewItemId = preview;
+                existing.ContentJson = JsonSerializer.Serialize(FurnitureContents.GetValueOrDefault(key) ?? new FurnitureContent([]));
                 continue;
             }
 
@@ -216,7 +295,8 @@ public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGa
                     ItemId = material.ItemId,
                     Count = material.Count
                 }).ToList(),
-                Experience = experience
+                Experience = experience,
+                ContentJson = JsonSerializer.Serialize(FurnitureContents.GetValueOrDefault(key) ?? new FurnitureContent([]))
             });
         }
 

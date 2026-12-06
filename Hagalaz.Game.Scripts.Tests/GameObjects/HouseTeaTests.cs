@@ -25,11 +25,11 @@ public sealed class HouseTeaTests
         fixture.Character.When(character => character.QueueTask(Arg.Any<ITaskItem>()))
             .Do(call => queued = call.Arg<ITaskItem>());
 
-        fixture.Houses.FindInstalledFurniture(fixture.Character, stove).Returns(Stove("Firepit"));
+        fixture.Houses.FindInstalledFurniture(fixture.Character, stove).Returns(Stove(supportsKettle: false));
         Assert.IsFalse(fixture.Tea.TryBoil(fixture.Character, stove, kettle));
         Assert.IsNull(queued);
 
-        fixture.Houses.FindInstalledFurniture(fixture.Character, stove).Returns(Stove("SmallOven"));
+        fixture.Houses.FindInstalledFurniture(fixture.Character, stove).Returns(Stove(supportsKettle: true));
         Assert.IsTrue(fixture.Tea.TryBoil(fixture.Character, stove, kettle));
         Assert.IsNotNull(queued);
         var interrupted = queued;
@@ -40,7 +40,7 @@ public sealed class HouseTeaTests
         interrupted.Tick();
         Assert.AreSame(kettle, fixture.Inventory.Items[0]);
 
-        fixture.Houses.FindInstalledFurniture(fixture.Character, stove).Returns(Stove("SmallOven"));
+        fixture.Houses.FindInstalledFurniture(fixture.Character, stove).Returns(Stove(supportsKettle: true));
         Assert.IsTrue(fixture.Tea.TryBoil(fixture.Character, stove, kettle));
         Assert.IsNotNull(queued);
         queued.Tick();
@@ -119,7 +119,11 @@ public sealed class HouseTeaTests
     public void TemporaryLevelsDoNotIncreaseThePlotOrRoomLimits()
     {
         var fixture = new Fixture();
-        var construction = new ConstructionSkillService(fixture.Items, NullLogger<ConstructionSkillService>.Instance);
+        var catalog = Substitute.For<IConstructionCatalog>();
+        catalog.Progression.Returns(new ConstructionProgression(1000, 3, 20, [new(15, 4), new(30, 5), new(45, 6), new(60, 7)],
+            [new(1, 20), new(38, 21), new(44, 22), new(50, 23), new(56, 24), new(62, 25), new(68, 26),
+                new(74, 27), new(80, 28), new(86, 29), new(92, 30), new(96, 31), new(99, 32)]));
+        var construction = new ConstructionSkillService(fixture.Items, NullLogger<ConstructionSkillService>.Instance, catalog);
         fixture.Statistics.GetSkillLevel(StatisticsConstants.Construction).Returns(16);
         fixture.Statistics.LevelForExperience(StatisticsConstants.Construction).Returns(14);
         Assert.IsFalse(construction.CanAddRoom(fixture.Character, 1, 2, 2));
@@ -146,8 +150,9 @@ public sealed class HouseTeaTests
         fixture.Statistics.DidNotReceive().HealSkill(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>());
     }
 
-    private static ConstructionFurnitureDefinition Stove(string key) =>
-        new(key, 13533, 8219, 24, [new(2353, 4)], [], 0, 2347, 8794, 80, "KitchenStove");
+    private static ConstructionFurnitureDefinition Stove(bool supportsKettle) =>
+        new("Stove", 13533, 8219, 24, [new(2353, 4)], [], 0, 2347, 8794, 80, "KitchenStove",
+            Content: new ConstructionFurnitureContent([], SupportsKettle: supportsKettle));
 
     private sealed class Fixture
     {

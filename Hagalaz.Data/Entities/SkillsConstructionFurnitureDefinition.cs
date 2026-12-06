@@ -19,5 +19,6 @@ public class SkillsConstructionFurnitureDefinition
     public virtual byte RequiredCookingLevel { get; set; }
     public virtual int CompanionObjectId { get; set; }
     public virtual decimal Experience { get; set; }
+    public virtual string ContentJson { get; set; } = "{}";
     public virtual ICollection<SkillsConstructionFurnitureIngredient> Ingredients { get; set; } = [];
 }

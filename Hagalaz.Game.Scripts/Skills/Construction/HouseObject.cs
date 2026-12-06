@@ -66,7 +66,7 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
                     if (TryLightFireplace(clicker, furnishing))
                         return;
 
-                    if (furnishing.HotspotGroup == "DiningBench")
+                    if (furnishing.HotspotGroup == ConstructionFurnitureGroup.DiningBench)
                     {
                         new DiningBenchSeat(Owner).Sit(clicker);
                         return;
@@ -105,15 +105,16 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
         var installed = houses.FindInstalledFurniture(character, Owner);
         switch (installed?.HotspotGroup)
         {
-            case "Fireplace" when used.Id is FireplaceLog or FiremakingConstants.Tinderbox:
+            case var group when group == ConstructionFurnitureGroup.Fireplace &&
+                                (used.Id == FireplaceLog || used.Id == FiremakingConstants.Tinderbox):
                 return TryLightFireplace(character, installed, used.Id == FireplaceLog ? used : null);
-            case "KitchenBarrel" when used.Id == KitchenSupplies.BeerGlass:
+            case var group when group == ConstructionFurnitureGroup.KitchenBarrel && used.Id == KitchenSupplies.BeerGlass:
                 return kitchen.TryFillGlass(character, installed, used);
-            case "KitchenStove" when used.Id == HouseTea.FullKettle:
+            case var group when group == ConstructionFurnitureGroup.KitchenStove && used.Id == HouseTea.FullKettle:
                 return tea.TryBoil(character, Owner, used, installed);
-            case "KitchenStove" when used.ItemScript is RawFood food:
+            case var group when group == ConstructionFurnitureGroup.KitchenStove && used.ItemScript is RawFood food:
                 return food.TryCookFood(character, Owner, used);
-            case "KitchenSink" when water.TryFill(used, character, "the sink"):
+            case var group when group == ConstructionFurnitureGroup.KitchenSink && water.TryFill(used, character, "the sink"):
                 return true;
         }
 
@@ -127,17 +128,11 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
 
     private bool TryLightFireplace(ICharacter character, ConstructionFurnitureDefinition furnishing, IItem? selectedLog = null)
     {
-        if (furnishing.HotspotGroup != "Fireplace")
+        if (furnishing.HotspotGroup != ConstructionFurnitureGroup.Fireplace)
             return false;
 
         var unlitId = Owner.Id;
-        var litId = unlitId switch
-        {
-            13609 => 13610,
-            13611 => 13612,
-            13613 => 13614,
-            _ => 0
-        };
+        var litId = furnishing.Content?.LitObjectId ?? 0;
         if (litId == 0)
             return false;
 
@@ -206,7 +201,7 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
 
     private string Label(HouseRoomOption option, PlayerOwnedHouseAction action)
     {
-        var room = catalog.Rooms.Single(room => room.Key == option.RoomKey);
+        var room = catalog.Rooms.Single(room => room.Key == new ConstructionRoomKey(option.RoomKey));
         return action == RemoveRoom ? $"{room.Name} ({option.X}, {option.Y})" :
             $"{room.Name}, {option.Rotation * 90}° (level {room.RequiredLevel}, {room.CoinCost} coins)";
     }
@@ -233,16 +228,8 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
         OfferProductGroups(clicker, target, action, choices);
     }
 
-    private static string ProductCategory(string group) => group switch
-    {
-        "Chair" => "Parlour chairs",
-        "KitchenTable" => "Kitchen tables",
-        "KitchenBarrel" => "Kitchen barrels",
-        "DiningTable" => "Dining tables",
-        "DiningBench" => "Dining benches",
-        "Bookcase" => "Bookcases",
-        _ => group
-    };
+    private string ProductCategory(ConstructionFurnitureGroup group) =>
+        catalog.Furniture.FirstOrDefault(recipe => recipe.HotspotGroup == group)?.Content?.ProductCategory ?? group.Value;
 
     private void OfferProductGroups(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action,
         IReadOnlyList<(string Text, Action Run)> choices, int offset = 0)

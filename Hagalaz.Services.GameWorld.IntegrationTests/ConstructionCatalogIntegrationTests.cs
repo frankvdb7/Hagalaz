@@ -55,20 +55,21 @@ public sealed class ConstructionCatalogIntegrationTests
         await catalog.LoadAsync();
 
         Assert.HasCount(17, catalog.Rooms);
-        Assert.AreEqual(new ConstructionRoomDefinition("Parlour", "Parlour", 1, 1000, 232, 639), catalog.Rooms.Single(room => room.Key == "Parlour"));
+        Assert.AreEqual(new ConstructionRoomDefinition("Parlour", "Parlour", 1, 1000, 232, 639),
+            catalog.Rooms.Single(room => room.Key == new ConstructionRoomKey("Parlour")));
         Assert.HasCount(22, catalog.Hotspots);
-        var rugs = catalog.Hotspots.Single(hotspot => hotspot.RoomKey == "Parlour" && hotspot.Key == "Rug");
-        Assert.AreEqual("Rug", rugs.FurnitureGroup);
+        var rugs = catalog.Hotspots.Single(hotspot => hotspot.RoomKey == new ConstructionRoomKey("Parlour") && hotspot.Key == "Rug");
+        Assert.AreEqual(new ConstructionFurnitureGroup("Rug"), rugs.FurnitureGroup);
         CollectionAssert.AreEqual(new[] { 15413, 15414, 15415 }, rugs.MarkerIds().ToArray());
         Assert.HasCount(73, catalog.Furniture);
-        var rug = catalog.Furniture.Single(recipe => recipe.Key == "BrownRug");
+        var rug = catalog.Furniture.Single(recipe => recipe.Key == new ConstructionFurnitureKey("BrownRug"));
         Assert.AreEqual((13588, 13589, 13590), (rug.RugCornerObjectId, rug.CompanionObjectId, rug.ObjectId));
-        CollectionAssert.AreEqual(new[] { 8510, 8512, 8514 }, catalog.Furniture.Where(recipe => recipe.HotspotGroup == "Bookcase")
+        CollectionAssert.AreEqual(new[] { 8510, 8512, 8514 }, catalog.Furniture.Where(recipe => recipe.HotspotGroup == new ConstructionFurnitureGroup("Bookcase"))
             .OrderBy(recipe => recipe.RequiredLevel).Select(recipe => recipe.FlatpackItemId).ToArray());
-        var lathe = catalog.Furniture.Single(recipe => recipe.Key == "WorkbenchWithLathe");
-        Assert.AreEqual(("Workbench", 13708, 8379, 77, 2353, 1, "WorkbenchWithVice"),
+        var lathe = catalog.Furniture.Single(recipe => recipe.Key == new ConstructionFurnitureKey("WorkbenchWithLathe"));
+        Assert.AreEqual((new ConstructionFurnitureGroup("Workbench"), 13708, 8379, 77, 2353, 1, new ConstructionFurnitureKey("WorkbenchWithVice")),
             (lathe.HotspotGroup, lathe.ObjectId, lathe.PreviewItemId, lathe.RequiredLevel, lathe.Ingredients[1].ItemId, lathe.Ingredients[1].Count, lathe.PredecessorKey));
-        var chair = catalog.Furniture.Single(chair => chair.Key == "CrudeWoodenChair");
+        var chair = catalog.Furniture.Single(chair => chair.Key == ConstructionFurnitureKey.CrudeWoodenChair);
         Assert.AreEqual((1, 960, 2, 2, 2347, 8794, 66d),
             (chair.RequiredLevel, chair.Ingredients.Single().ItemId, chair.Ingredients.Single().Count, chair.NailCount, chair.HammerItemId, chair.SawItemId, chair.BaseExperience));
         CollectionAssert.AreEqual(new[] { 1539, 4820, 4821, 4822, 4823, 4824 }, chair.NailItemIds.ToArray());

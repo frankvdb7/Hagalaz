@@ -255,7 +255,7 @@ public sealed class PlayerOwnedHouseServiceTests
 
         fixture.Houses.QueueAction(character, chair, RemoveFurniture);
         await fixture.TickUntil(() => fixture.Saves.Count == 3);
-        Assert.AreEqual("CrudeWoodenChair", fixture.Houses.FindInstalledFurniture(character, chair)?.Key);
+        Assert.AreEqual(new ConstructionFurnitureKey("CrudeWoodenChair"), fixture.Houses.FindInstalledFurniture(character, chair)?.Key);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.AreSame(hotspot, fixture.Find(character, 36, 27, 15412));
@@ -350,7 +350,7 @@ public sealed class PlayerOwnedHouseServiceTests
         var fireplace = fixture.Find(owner, 35, 31, 13609);
         fixture.MoveNear(owner, fireplace);
         var installed = fixture.Houses.FindInstalledFurniture(owner, fireplace);
-        Assert.AreEqual("ClayFireplace", installed?.Key);
+        Assert.AreEqual(new ConstructionFurnitureKey("ClayFireplace"), installed?.Key);
 
         var objects = new GameObjectService(fixture.Maps, Substitute.For<IGameObjectDefinitionRepository>(),
             Substitute.For<ITypeProvider<GameObjectDefinition>>());
@@ -825,7 +825,7 @@ public sealed class PlayerOwnedHouseServiceTests
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         var shelfPiece = fixture.Find(owner, 25, 39, 13558);
         fixture.MoveNear(owner, shelfPiece);
-        Assert.AreEqual("TeakShelves2", fixture.Houses.FindInstalledFurniture(owner, shelfPiece)?.Key);
+        Assert.AreEqual(new ConstructionFurnitureKey("TeakShelves2"), fixture.Houses.FindInstalledFurniture(owner, shelfPiece)?.Key);
         fixture.Houses.QueueAction(owner, shelfPiece, RemoveFurniture);
         await fixture.TickUntil(() => fixture.Saves.Count == 2);
         fixture.Acknowledge();
@@ -1227,6 +1227,10 @@ public sealed class PlayerOwnedHouseServiceTests
             objectService.FindGameObjectDefinitionsByIdsAsync(Arg.Any<IEnumerable<int>>(), Arg.Any<CancellationToken>())
                 .Returns(Task.FromResult(objects));
             var definitions = Substitute.For<IConstructionCatalog>();
+            definitions.Progression.Returns(new ConstructionProgression(1000, 3, 20,
+                [new(15, 4), new(30, 5), new(45, 6), new(60, 7)],
+                [new(1, 20), new(38, 21), new(44, 22), new(50, 23), new(56, 24), new(62, 25), new(68, 26),
+                    new(74, 27), new(80, 28), new(86, 29), new(92, 30), new(96, 31), new(99, 32)]));
             definitions.Rooms.Returns([
                 new ConstructionRoomDefinition("Garden", "Garden", 1, 1000, 232, 633),
                 new ConstructionRoomDefinition("Parlour", "Parlour", 1, 1000, 232, 639),
@@ -1268,7 +1272,7 @@ public sealed class PlayerOwnedHouseServiceTests
                     2347, 8794, 115, "DiningBench", FlatpackItemId: 8562),
                 new ConstructionFurnitureDefinition("ClayFireplace", 13609, 8325, 3, [new(1761, 3)], [], 0, 2347, 8794, 30, "Fireplace"),
                 new ConstructionFurnitureDefinition("BrownRug", 13590, 8316, 2, [new(8790, 2)], [], 0, 2347, 8794, 30,
-                    "Rug", CompanionObjectId: 13589),
+                    "Rug", CompanionObjectId: 13589, Content: new ConstructionFurnitureContent([], RugCornerObjectId: 13588)),
                 new ConstructionFurnitureDefinition("WoodenBookcase", 13597, 8319, 4, [new(960, 4)], [1539, 4820], 4, 2347,
                     8794, 115, "Bookcase", FlatpackItemId: 8510),
                 new ConstructionFurnitureDefinition("TornCurtains", 13603, 8322, 2, [new(960, 3), new(8790, 3)], [1539, 4820], 3, 2347,
@@ -1325,7 +1329,8 @@ public sealed class PlayerOwnedHouseServiceTests
                 .AddSingleton(Loader)
                 .AddSingleton(objectService)
                 .AddSingleton(Dehydration)
-                .AddSingleton(persistence);
+                .AddSingleton(persistence)
+                .AddSingleton<IConstructionCatalog>(definitions);
             services.Add(ConstructionRegistration.Value);
             _services = services.BuildServiceProvider();
             var builder = new GameObjectBuilder(_services, scripts);

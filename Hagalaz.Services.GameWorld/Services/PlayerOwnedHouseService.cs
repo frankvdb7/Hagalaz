@@ -145,7 +145,7 @@ internal sealed class PlayerOwnedHouseService(
         var sourceTemplate = (Room(source.RoomKey), (int)source.Rotation);
         return catalog.Rooms.SelectMany(recipe => Enumerable.Range(0, 4)
                 .Where(rotation => visit.Scene.Connects(sourceTemplate, (recipe, rotation), target.Rotation))
-                .Select(rotation => new HouseRoomOption(recipe.Key, destination.X, destination.Y, rotation, visit.Generation)))
+                .Select(rotation => new HouseRoomOption(recipe.Key.Value, destination.X, destination.Y, rotation, visit.Generation)))
             .ToArray();
     }
 
@@ -254,7 +254,7 @@ internal sealed class PlayerOwnedHouseService(
             var recipe = action == BuildRoom ? Room(roomOption!.RoomKey) : null;
             var next = action switch
             {
-                BuildRoom => plan with { Rooms = plan.Rooms.Add(new HouseRoomPlacement(selectedPosition, recipe!.Key, (byte)roomOption!.Rotation, [])) },
+                BuildRoom => plan with { Rooms = plan.Rooms.Add(new HouseRoomPlacement(selectedPosition, recipe!.Key.Value, (byte)roomOption!.Rotation, [])) },
                 RemoveRoom => plan with { Rooms = plan.Rooms.Remove(plan.Rooms.Single(room => room.Position == selectedPosition)) },
                 BuildFurniture or UpgradeFurniture or InstallFlatpack or RemoveFurniture => ChangeFurniture(plan, slot!, furniture),
                 _ => throw new InvalidOperationException($"Unexpected housing action {action}.")
@@ -458,14 +458,14 @@ internal sealed class PlayerOwnedHouseService(
         room.Position != plan.Entrance && room.Position != HouseRoomGeometry.PositionOf(character.Location) &&
         visit.Scene.IsConnected(plan with { Rooms = plan.Rooms.Remove(room) });
 
-    private ConstructionRoomDefinition Room(string key) => catalog.Rooms.Single(room => room.Key == key);
+    private ConstructionRoomDefinition Room(string key) => catalog.Rooms.Single(room => room.Key == new ConstructionRoomKey(key));
 
     private static PlayerOwnedHousePlan ChangeFurniture(PlayerOwnedHousePlan plan, HouseScene.FurnitureSlot slot, ConstructionFurnitureDefinition? recipe)
     {
         var room = plan.Rooms.Single(room => room.Position == slot.Position);
         var furnishings = room.Furnishings.RemoveAll(furnishing => furnishing.HotspotKey == slot.Definition.Key);
         if (recipe is not null)
-            furnishings = furnishings.Add(new HouseFurnishing(slot.Definition.Key, recipe.Key));
+            furnishings = furnishings.Add(new HouseFurnishing(slot.Definition.Key, recipe.Key.Value));
         return plan with { Rooms = plan.Rooms.Replace(room, room with { Furnishings = furnishings }) };
     }
 

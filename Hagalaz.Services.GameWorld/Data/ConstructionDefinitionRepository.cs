@@ -17,4 +17,7 @@ public sealed class ConstructionDefinitionRepository(HagalazDbContext context)
 
     public Task<SkillsConstructionFurnitureDefinition[]> FindFurnitureAsync(CancellationToken cancellationToken) =>
         context.SkillsConstructionFurniture.AsNoTracking().Include(recipe => recipe.Ingredients).OrderBy(row => row.RequiredLevel).ToArrayAsync(cancellationToken);
+
+    public Task<SkillsConstructionProgressionDefinition?> FindProgressionAsync(CancellationToken cancellationToken) =>
+        context.SkillsConstructionProgression.AsNoTracking().SingleOrDefaultAsync(row => row.Id == 1, cancellationToken);
 }

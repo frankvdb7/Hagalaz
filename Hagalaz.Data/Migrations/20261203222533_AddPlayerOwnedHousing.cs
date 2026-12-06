@@ -48,7 +48,8 @@ namespace Hagalaz.Data.Migrations
                     flatpack_level_limit = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
                     required_cooking_level = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
                     companion_object_id = table.Column<int>(type: "int", nullable: false),
-                    experience = table.Column<decimal>(type: "decimal(11,2)", precision: 11, scale: 2, nullable: false)
+                    experience = table.Column<decimal>(type: "decimal(11,2)", precision: 11, scale: 2, nullable: false),
+                    content = table.Column<string>(type: "json", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -62,6 +63,9 @@ namespace Hagalaz.Data.Migrations
                 columns: table => new
                 {
                     room_key = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false),
+                    display_name = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: true),
+                    template_source_x = table.Column<int>(type: "int", nullable: true),
+                    template_source_y = table.Column<int>(type: "int", nullable: true),
                     required_level = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
                     coin_cost = table.Column<int>(type: "int(11)", nullable: false)
                 },
@@ -69,6 +73,21 @@ namespace Hagalaz.Data.Migrations
                 {
                     table.PrimaryKey("PRIMARY", x => x.room_key);
                 })
+                .Annotation("MySQL:Charset", "utf8mb4")
+                .Annotation("Relational:Collation", "utf8mb4_0900_ai_ci");
+
+            migrationBuilder.CreateTable(
+                name: "skills_construction_progression",
+                columns: table => new
+                {
+                    id = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
+                    house_price = table.Column<int>(type: "int", nullable: false),
+                    initial_plot_width = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
+                    initial_room_limit = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
+                    plot_widths = table.Column<string>(type: "json", nullable: false),
+                    room_limits = table.Column<string>(type: "json", nullable: false)
+                },
+                constraints: table => table.PrimaryKey("PRIMARY", x => x.id))
                 .Annotation("MySQL:Charset", "utf8mb4")
                 .Annotation("Relational:Collation", "utf8mb4_0900_ai_ci");
 
@@ -133,6 +152,9 @@ namespace Hagalaz.Data.Migrations
 
             migrationBuilder.DropTable(
                 name: "skills_construction_rooms");
+
+            migrationBuilder.DropTable(
+                name: "skills_construction_progression");
 
             migrationBuilder.DropTable(
                 name: "skills_construction_furniture");

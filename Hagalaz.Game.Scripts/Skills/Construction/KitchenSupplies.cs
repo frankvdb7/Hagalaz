@@ -12,22 +12,7 @@ public sealed class KitchenSupplies(IItemBuilder items, IItemService itemDefinit
 {
     public const int BeerGlass = 7742;
 
-    private static readonly IReadOnlyDictionary<string, int[]> Supplies = new Dictionary<string, int[]>
-    {
-        ["WoodenShelves1"] = [7688, 7702, 7728],
-        ["WoodenShelves2"] = [7688, 7702, 7728, BeerGlass],
-        ["WoodenShelves3"] = [7688, 7714, 7732, BeerGlass, 1887],
-        ["OakShelves1"] = [7688, 7702, 7728, BeerGlass, 1887, 1923],
-        ["OakShelves2"] = [7688, 7714, 7732, BeerGlass, 1887, 1923, 2313],
-        ["TeakShelves1"] = [7688, 7714, 7732, BeerGlass, 1887, 1923, 2313, 1931],
-        ["TeakShelves2"] = [7688, 7726, 7735, BeerGlass, 1887, 1923, 2313, 1931, 1949],
-        ["WoodenLarder"] = [7738, 1927],
-        ["OakLarder"] = [7738, 1927, 1944, 1933],
-        ["TeakLarder"] = [7738, 1927, 1944, 1933, 1942, 1550, 1957, 1985],
-    };
-
-    public IReadOnlyList<int> GetItems(ConstructionFurnitureDefinition furnishing) =>
-        Supplies.TryGetValue(furnishing.Key, out var itemIds) ? itemIds : [];
+    public IReadOnlyList<int> GetItems(ConstructionFurnitureDefinition furnishing) => furnishing.Content?.SupplyItemIds ?? [];
 
     public string ItemName(int itemId) => itemDefinitions.FindItemDefinitionById(itemId).Name;
 
@@ -46,16 +31,7 @@ public sealed class KitchenSupplies(IItemBuilder items, IItemService itemDefinit
         if (slot < 0)
             return false;
 
-        var drinkId = barrel.Key switch
-        {
-            "BeerBarrel" => 7740,
-            "CiderBarrel" => 7752,
-            "AsgarnianAleBarrel" => 7744,
-            "GreenmansAleBarrel" => 7746,
-            "DragonBitterBarrel" => 7748,
-            "ChefsDelightBarrel" => 7754,
-            _ => 0
-        };
+        var drinkId = barrel.Content?.BarrelDrinkId ?? 0;
         if (drinkId == 0)
             return false;
 

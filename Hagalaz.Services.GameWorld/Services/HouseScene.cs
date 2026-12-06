@@ -44,15 +44,17 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
     internal FurnitureSlot? FindFurnitureTarget(IGameObject target) => _slots.FirstOrDefault(slot => slot.Contains(target));
 
     internal static MapRegionPartMapping[] Mappings(PlayerOwnedHousePlan plan, IConstructionCatalog catalog) =>
-        plan.Rooms.Select(room => HouseRoomGeometry.Mapping(room, catalog.Rooms.Single(recipe => recipe.Key == room.RoomKey))).ToArray();
+        plan.Rooms.Select(room => HouseRoomGeometry.Mapping(room,
+            catalog.Rooms.Single(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey)))).ToArray();
 
     internal static bool CanDisplay(PlayerOwnedHousePlan plan, IConstructionCatalog catalog) =>
         plan.Version == PlayerOwnedHousePlan.CurrentVersion && plan.Entrance is { Floor: 0 } entrance &&
-        plan.Rooms.Any(room => room.Position == entrance && room.RoomKey == "Garden" && room.Rotation == 0) &&
-        plan.Rooms.All(room => room.Position.Floor == 0 && catalog.Rooms.Any(recipe => recipe.Key == room.RoomKey) &&
+        plan.Rooms.Any(room => room.Position == entrance && new ConstructionRoomKey(room.RoomKey) == ConstructionRoomKey.Garden && room.Rotation == 0) &&
+        plan.Rooms.All(room => room.Position.Floor == 0 && catalog.Rooms.Any(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey)) &&
             room.Furnishings.All(furnishing => furnishing.Portal is null &&
-                catalog.Hotspots.Any(slot => slot.RoomKey == room.RoomKey && slot.Key == furnishing.HotspotKey &&
-                    catalog.Furniture.Any(recipe => recipe.HotspotGroup == slot.FurnitureGroup && recipe.Key == furnishing.RecipeKey))));
+                catalog.Hotspots.Any(slot => slot.RoomKey == new ConstructionRoomKey(room.RoomKey) && slot.Key == furnishing.HotspotKey &&
+                    catalog.Furniture.Any(recipe => recipe.HotspotGroup == slot.FurnitureGroup &&
+                        recipe.Key == new ConstructionFurnitureKey(furnishing.RecipeKey)))));
 
     internal static void ValidatePlan(PlayerOwnedHousePlan plan, IConstructionCatalog catalog,
         IReadOnlyDictionary<int, MapRegionTemplate> templates, IReadOnlyDictionary<int, IGameObjectDefinition> definitions)
@@ -87,13 +89,13 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         _ = definitions[ExitPortal];
         foreach (var room in plan.Rooms)
         {
-            var source = catalog.Rooms.Single(recipe => recipe.Key == room.RoomKey);
+            var source = catalog.Rooms.Single(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey));
             var regionId = ((source.SourceX >> 3) << 8) | (source.SourceY >> 3);
             var markers = templates[regionId].GetSourceObjects(0, source.SourceX & 7, source.SourceY & 7);
             if (room.Position == plan.Entrance && markers.Count(marker => marker.Id == GardenCentre) != 1)
                 throw new InvalidOperationException("The house entrance template must contain one centrepiece.");
 
-            foreach (var hotspot in catalog.Hotspots.Where(slot => slot.RoomKey == room.RoomKey))
+            foreach (var hotspot in catalog.Hotspots.Where(slot => slot.RoomKey == new ConstructionRoomKey(room.RoomKey)))
             {
                 var roomMarkers = markers.Where(marker => hotspot.MatchesMarker(marker.Id)).ToArray();
                 if (hotspot.MarkerIds().Except(roomMarkers.Select(marker => marker.Id)).Any() ||
@@ -103,7 +105,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
                 if (room.Furnishings.FirstOrDefault(furnishing => furnishing.HotspotKey == hotspot.Key) is not { } placed)
                     continue;
 
-                var recipe = catalog.Furniture.Single(recipe => recipe.Key == placed.RecipeKey);
+                var recipe = catalog.Furniture.Single(recipe => recipe.Key == new ConstructionFurnitureKey(placed.RecipeKey));
                 foreach (var id in roomMarkers.Select(marker => ReplacementId(recipe, hotspot, marker.Id)).Where(id => id > 0))
                     _ = definitions[id];
             }
@@ -131,13 +133,13 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         Region.Add(_exit);
         foreach (var room in plan.Rooms)
         {
-            var roomTemplate = catalog.Rooms.Single(recipe => recipe.Key == room.RoomKey);
+            var roomTemplate = catalog.Rooms.Single(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey));
             for (var side = 1; side <= 2; side++)
             {
                 var destination = HouseRoomGeometry.Adjacent(room.Position, side);
                 if (byPosition.TryGetValue(destination, out var neighbor) &&
                     Connects((roomTemplate, room.Rotation),
-                        (catalog.Rooms.Single(recipe => recipe.Key == neighbor.RoomKey), neighbor.Rotation), side))
+                        (catalog.Rooms.Single(recipe => recipe.Key == new ConstructionRoomKey(neighbor.RoomKey)), neighbor.Rotation), side))
                 {
                     ClearDoorway(room.Position, side);
                     ClearDoorway(destination, HouseRoomGeometry.OppositeSide(side));
@@ -145,7 +147,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
             }
 
             var roomObjects = Region.GetRegionPartByLocalPart(room.Position.X, room.Position.Y, 0).FindAllGameObjects();
-            foreach (var hotspot in catalog.Hotspots.Where(slot => slot.RoomKey == room.RoomKey))
+            foreach (var hotspot in catalog.Hotspots.Where(slot => slot.RoomKey == new ConstructionRoomKey(room.RoomKey)))
             {
                 var markers = roomObjects.Where(obj => hotspot.MatchesMarker(obj.Id)).ToArray();
                 if (hotspot.MarkerIds().Except(markers.Select(marker => marker.Id)).Any())
@@ -155,7 +157,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
                 if (room.Furnishings.FirstOrDefault(furnishing => furnishing.HotspotKey == hotspot.Key) is not { } furnishing)
                     continue;
 
-                var recipe = catalog.Furniture.Single(recipe => recipe.Key == furnishing.RecipeKey);
+                var recipe = catalog.Furniture.Single(recipe => recipe.Key == new ConstructionFurnitureKey(furnishing.RecipeKey));
                 slot.Place(recipe, slot.Prepare(recipe));
             }
         }

@@ -3554,6 +3554,13 @@ namespace Hagalaz.Data.Migrations
 
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition", b =>
                 {
+                    b.Property<string>("ContentJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("json")
+                        .HasDefaultValue("{}")
+                        .HasColumnName("content");
+
                     b.Property<string>("FurnitureKey")
                         .HasMaxLength(32)
                         .HasColumnType("varchar(32)")
@@ -3692,10 +3699,23 @@ namespace Hagalaz.Data.Migrations
 
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionRoomDefinition", b =>
                 {
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("display_name");
+
                     b.Property<string>("RoomKey")
                         .HasMaxLength(32)
                         .HasColumnType("varchar(32)")
                         .HasColumnName("room_key");
+
+                    b.Property<int?>("TemplateSourceX")
+                        .HasColumnType("int")
+                        .HasColumnName("template_source_x");
+
+                    b.Property<int?>("TemplateSourceY")
+                        .HasColumnType("int")
+                        .HasColumnName("template_source_y");
 
                     b.Property<int>("CoinCost")
                         .HasColumnType("int(11)")
@@ -3709,6 +3729,22 @@ namespace Hagalaz.Data.Migrations
                         .HasName("PRIMARY");
 
                     b.ToTable("skills_construction_rooms", (string)null);
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionProgressionDefinition", b =>
+                {
+                    b.Property<byte>("Id")
+                        .ValueGeneratedNever()
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("id");
+
+                    b.Property<int>("HousePrice").HasColumnType("int").HasColumnName("house_price");
+                    b.Property<byte>("InitialPlotWidth").HasColumnType("tinyint(3) unsigned").HasColumnName("initial_plot_width");
+                    b.Property<byte>("InitialRoomLimit").HasColumnType("tinyint(3) unsigned").HasColumnName("initial_room_limit");
+                    b.Property<string>("PlotWidthsJson").IsRequired().HasColumnType("json").HasColumnName("plot_widths");
+                    b.Property<string>("RoomLimitsJson").IsRequired().HasColumnType("json").HasColumnName("room_limits");
+                    b.HasKey("Id").HasName("PRIMARY");
+                    b.ToTable("skills_construction_progression", (string)null);
                 });
 
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsCookingFoodDefinition", b =>

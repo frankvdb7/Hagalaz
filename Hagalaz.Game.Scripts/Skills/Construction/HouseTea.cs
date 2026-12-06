@@ -54,7 +54,7 @@ public sealed class HouseTea(IPlayerOwnedHouseService houses, IItemBuilder items
     }
 
     private static bool CanBoil(ConstructionFurnitureDefinition? stove) =>
-        stove is { HotspotGroup: "KitchenStove", Key: not "Firepit" };
+        stove is { HotspotGroup: var group, Content.SupportsKettle: true } && group == ConstructionFurnitureGroup.KitchenStove;
 
     public bool TryPrepare(ICharacter character, IItem first, IItem second)
     {

@@ -7,20 +7,18 @@ using Microsoft.Extensions.Logging;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-public sealed class ConstructionSkillService(IItemBuilder items, ILogger<ConstructionSkillService> logger) : IConstructionSkillService
+public sealed class ConstructionSkillService(IItemBuilder items, ILogger<ConstructionSkillService> logger,
+    IConstructionCatalog catalog) : IConstructionSkillService
 {
-    private static readonly int[] PlotLevels = [1, 15, 30, 45, 60];
-    private static readonly int[] RoomLevels = [1, 38, 44, 50, 56, 62, 68, 74, 80, 86, 92, 96, 99];
-
-    public int HousePrice => 1000;
+    public int HousePrice => catalog.Progression.HousePrice;
 
     public bool CanAddRoom(ICharacter character, int x, int y, int roomCount)
     {
         var level = character.Statistics.LevelForExperience(StatisticsConstants.Construction);
-        var width = 2 + PlotLevels.Count(required => required <= level);
+        var width = catalog.Progression.PlotWidthAt(level);
         var start = (7 - width) / 2;
         return x >= start && x < start + width && y >= start && y < start + width &&
-            roomCount < 19 + RoomLevels.Count(required => required <= level);
+            roomCount < catalog.Progression.RoomLimitAt(level);
     }
 
     public bool TryBuyHouse(ICharacter character) => TrySpendCoins(character, 1, HousePrice);
