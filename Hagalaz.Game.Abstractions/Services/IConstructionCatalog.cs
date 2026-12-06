@@ -9,4 +9,6 @@ public interface IConstructionCatalog
     ImmutableArray<ConstructionHotspotDefinition> Hotspots { get; }
     ImmutableArray<ConstructionFurnitureDefinition> Furniture { get; }
     ConstructionProgression Progression { get; }
+    ConstructionKitchenContent KitchenContent { get; }
+    ImmutableArray<int> KitchenItemIds { get; }
 }

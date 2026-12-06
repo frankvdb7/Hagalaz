@@ -29,15 +29,17 @@ public sealed class KitchenSupplyTests
         barrel.Id.Returns(13573);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = Substitute.For<IConstructionCatalog>();
+        catalog.KitchenContent.Returns(ConstructionTestData.KitchenContent);
         catalog.Furniture.Returns([]);
         var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(),
-            new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>()),
-            new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
+            new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog),
+            new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(barrel);
 
         Assert.IsFalse(script.UseItemOnGameObject(glass, owner));
         inventory.DidNotReceive().ReplaceItem(Arg.Any<int>(), Arg.Any<IItem>());
-        houses.FindInstalledFurniture(owner, barrel).Returns(Recipe("ChefsDelightBarrel", 13573, "KitchenBarrel"));
+        houses.FindInstalledFurniture(owner, barrel).Returns(Recipe("ChefsDelightBarrel", 13573, "KitchenBarrel",
+            new ConstructionFurnitureContent([], BarrelDrinkId: 7754)));
 
         Assert.IsTrue(script.UseItemOnGameObject(glass, owner));
         inventory.Received(1).ReplaceItem(4, drink);
@@ -48,9 +50,10 @@ public sealed class KitchenSupplyTests
     {
         var (owner, inventory) = CreateInventory();
         var cheese = NewItem(1985);
-        var service = new KitchenSupplies(BuilderFor(cheese), Substitute.For<IItemService>());
-        var wooden = Recipe("WoodenLarder", 13565, "KitchenLarder");
-        var teak = Recipe("TeakLarder", 13567, "KitchenLarder");
+        var catalog = ConstructionTestData.CreateCatalog();
+        var service = new KitchenSupplies(BuilderFor(cheese), Substitute.For<IItemService>(), catalog);
+        var wooden = Recipe("WoodenLarder", 13565, "KitchenLarder", new ConstructionFurnitureContent([7738, 1927]));
+        var teak = Recipe("TeakLarder", 13567, "KitchenLarder", new ConstructionFurnitureContent([7738, 1927, 1944, 1933, 1942, 1550, 1957, 1985]));
 
         service.Take(owner, wooden, cheese.Id);
         inventory.DidNotReceive().AddItem(Arg.Any<IItem>());
@@ -72,8 +75,9 @@ public sealed class KitchenSupplyTests
         stats.LevelForExperience(StatisticsConstants.Cooking).Returns(80);
         owner.EventManager.SendEvent(Arg.Any<EatAllowEvent>()).Returns(true);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
+        var catalog = ConstructionTestData.CreateCatalog();
         var builder = BuilderFor(glass);
-        var script = new HouseKitchenItem(houses, builder, new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
+        var script = new HouseKitchenItem(houses, builder, new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog), catalog);
 
         script.ItemClickedInInventory(ComponentClickType.LeftClick, drink, owner);
         inventory.DidNotReceive().ReplaceItem(Arg.Any<int>(), Arg.Any<IItem>());
@@ -86,8 +90,8 @@ public sealed class KitchenSupplyTests
         Assert.IsFalse(script.CanTradeItem(drink, owner));
     }
 
-    private static ConstructionFurnitureDefinition Recipe(string key, int objectId, string group) =>
-        new(key, objectId, 8239, 7, [new(960, 3)], [], 0, 2347, 8794, 87, group);
+    private static ConstructionFurnitureDefinition Recipe(string key, int objectId, string group, ConstructionFurnitureContent? content = null) =>
+        new(key, objectId, 8239, 7, [new(960, 3)], [], 0, 2347, 8794, 87, group, Content: content);
 
     private static (ICharacter Owner, IInventoryContainer Inventory) CreateInventory()
     {

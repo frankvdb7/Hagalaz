@@ -25,10 +25,11 @@ public sealed class KitchenSinkTests
         catalog.Furniture.Returns([
             new ConstructionFurnitureDefinition("SmallOven", 13533, 8219, 24, [new(2353, 4)], [], 0, 2347, 8794, 80, "KitchenStove")
         ]);
+        catalog.KitchenContent.Returns(ConstructionTestData.KitchenContent);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var builder = Substitute.For<IItemBuilder>();
         var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(), new WaterContainerFiller(builder),
-            new KitchenSupplies(builder, Substitute.For<IItemService>()), new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
+            new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog), new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(target);
         var cooking = Substitute.For<ICookingService>();
         var used = Substitute.For<IItem>();
@@ -65,14 +66,15 @@ public sealed class KitchenSinkTests
         inventoryItems.GetInstanceSlot(empty).Returns(-1, 4);
 
         var catalog = Substitute.For<IConstructionCatalog>();
+        catalog.KitchenContent.Returns(ConstructionTestData.KitchenContent);
         var recipe = new ConstructionFurnitureDefinition("PumpAndDrain", 13559, 8230, 7, [new(2353, 5)], [], 0, 2347, 8794, 100, "KitchenSink");
         catalog.Furniture.Returns([recipe]);
         var sink = Substitute.For<IGameObject>();
         sink.Id.Returns(13559);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(),
-            new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>()),
-            new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
+            new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog),
+            new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(sink);
 
         Assert.IsFalse(script.UseItemOnGameObject(empty, character));

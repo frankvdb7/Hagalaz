@@ -448,7 +448,8 @@ namespace Hagalaz.Services.Characters.Consumers
 
         private static bool IsValidHousePlan(PlayerOwnedHousePlan plan)
         {
-            if (plan.Version != PlayerOwnedHousePlan.CurrentVersion || plan.Rooms.IsDefault || plan.Rooms.Length > 32)
+            if (plan.Version != PlayerOwnedHousePlan.CurrentVersion || plan.Rooms.IsDefault ||
+                plan.Rooms.Length > PlayerOwnedHousePlan.MaximumRoomCount)
                 return false;
             if (plan.Entrance is not { } entrance)
                 return plan.Rooms.IsEmpty;

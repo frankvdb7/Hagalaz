@@ -11,32 +11,15 @@ using Microsoft.Extensions.Logging;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-public sealed class HouseTea(IPlayerOwnedHouseService houses, IItemBuilder items, ILogger<HouseTea> logger)
+public sealed class HouseTea(IPlayerOwnedHouseService houses, IItemBuilder items, ILogger<HouseTea> logger, IConstructionCatalog catalog)
 {
-    public const int Kettle = 7688;
-    public const int FullKettle = 7690;
-    private const int HotKettle = 7691;
-    private const int Leaves = 7738;
-    private const int Milk = 1927;
-    private const int Bucket = 1925;
-    private const int CookingLevel = 20;
-    private const int BrewingExperience = 52;
-    private const int BoilTicks = 3;
+    private ConstructionTeaDefinition Definition => catalog.KitchenContent.Tea;
 
-    private sealed record Teapot(int Empty, int WithLeaves, int Full)
-    {
-        public bool ContainsTea(int itemId) => itemId >= Full && itemId <= Full + 6 && (itemId - Full) % 2 == 0;
-        public int AfterPour(int itemId) => itemId == Full + 6 ? Empty : itemId + 2;
-    }
-
-    private sealed record Cup(int Empty, int Plain, int Milky, int Boost);
-
-    private static readonly Teapot[] Teapots = [new(7702, 7700, 7692), new(7714, 7712, 7704), new(7726, 7724, 7716)];
-    private static readonly Cup[] Cups = [new(7728, 7730, 7731, 1), new(7732, 7733, 7734, 2), new(7735, 7736, 7737, 3)];
+    public int FullKettleItemId => Definition.FullKettleItemId;
 
     public bool TryBoil(ICharacter character, IGameObject stove, IItem kettle, ConstructionFurnitureDefinition? installed = null)
     {
-        if (kettle.Id != FullKettle || !CanBoil(installed ?? houses.FindInstalledFurniture(character, stove)))
+        if (kettle.Id != Definition.FullKettleItemId || !CanBoil(installed ?? houses.FindInstalledFurniture(character, stove)))
             return false;
 
         if (character.Inventory.Items.GetInstanceSlot(kettle) < 0)
@@ -45,11 +28,11 @@ public sealed class HouseTea(IPlayerOwnedHouseService houses, IItemBuilder items
         character.SendChatMessage("You put the kettle on to boil.");
         character.QueueTask(new RsTask(() =>
         {
-            if (!CanBoil(houses.FindInstalledFurniture(character, stove)) || !Replace(character, kettle, HotKettle))
+            if (!CanBoil(houses.FindInstalledFurniture(character, stove)) || !Replace(character, kettle, Definition.HotKettleItemId))
                 return;
 
             character.SendChatMessage("The kettle boils.");
-        }, BoilTicks));
+        }, Definition.BoilTicks));
         return true;
     }
 
@@ -66,44 +49,54 @@ public sealed class HouseTea(IPlayerOwnedHouseService houses, IItemBuilder items
 
     private bool TryCombine(ICharacter character, IItem ingredient, IItem vessel)
     {
-        if (ingredient.Id == Leaves && Teapots.FirstOrDefault(teapot => teapot.Empty == vessel.Id) is { } emptyPot)
-            return Transform(character, ingredient, 0, vessel, emptyPot.WithLeaves);
+        if (ingredient.Id == Definition.LeavesItemId && Definition.Teapots.FirstOrDefault(teapot => teapot.EmptyItemId == vessel.Id) is { } emptyPot)
+            return Transform(character, ingredient, 0, vessel, emptyPot.WithLeavesItemId);
 
-        if (ingredient.Id == HotKettle && Teapots.FirstOrDefault(teapot => teapot.WithLeaves == vessel.Id) is { } preparedPot)
+        if (ingredient.Id == Definition.HotKettleItemId && Definition.Teapots.FirstOrDefault(teapot => teapot.WithLeavesItemId == vessel.Id) is { } preparedPot)
         {
-            if (character.Statistics.GetSkillLevel(StatisticsConstants.Cooking) < CookingLevel)
+            if (character.Statistics.GetSkillLevel(StatisticsConstants.Cooking) < Definition.CookingLevel)
             {
-                character.SendChatMessage($"You need level {CookingLevel} Cooking to brew tea.");
+                character.SendChatMessage($"You need level {Definition.CookingLevel} Cooking to brew tea.");
                 return true;
             }
 
-            if (!Transform(character, ingredient, Kettle, vessel, preparedPot.Full))
+            if (!Transform(character, ingredient, Definition.KettleItemId, vessel, preparedPot.TeaItemIds[0]))
                 return false;
 
-            character.Statistics.AddExperience(StatisticsConstants.Cooking, BrewingExperience);
+            character.Statistics.AddExperience(StatisticsConstants.Cooking, Definition.BrewingExperience);
             return true;
         }
 
-        if (Teapots.FirstOrDefault(teapot => teapot.ContainsTea(ingredient.Id)) is { } brewedPot &&
-            Cups.FirstOrDefault(cup => cup.Empty == vessel.Id) is { } emptyCup)
-            return Transform(character, ingredient, brewedPot.AfterPour(ingredient.Id), vessel, emptyCup.Plain);
+        if (Definition.Teapots.FirstOrDefault(teapot => TeaAfterPour(teapot, ingredient.Id) is not null) is { } brewedPot &&
+            Definition.Cups.FirstOrDefault(cup => cup.EmptyItemId == vessel.Id) is { } emptyCup)
+            return Transform(character, ingredient, TeaAfterPour(brewedPot, ingredient.Id)!.Value, vessel, emptyCup.PlainItemId);
 
-        if (ingredient.Id == Milk && Cups.FirstOrDefault(cup => cup.Plain == vessel.Id) is { } plainCup)
-            return Transform(character, ingredient, Bucket, vessel, plainCup.Milky);
+        if (ingredient.Id == Definition.MilkItemId && Definition.Cups.FirstOrDefault(cup => cup.PlainItemId == vessel.Id) is { } plainCup)
+            return Transform(character, ingredient, Definition.BucketItemId, vessel, plainCup.MilkyItemId);
 
         return false;
     }
 
     public bool TryEmpty(ICharacter character, IItem item, bool isCup)
     {
-        var empty = isCup ? FindBrewedCup(item.Id)?.Empty : Teapots.FirstOrDefault(teapot => teapot.ContainsTea(item.Id))?.Empty;
+        var empty = isCup ? FindBrewedCup(item.Id)?.EmptyItemId : Definition.Teapots.FirstOrDefault(teapot => TeaAfterPour(teapot, item.Id) is not null)?.EmptyItemId;
         return empty is { } id && houses.IsInHouse(character) && Replace(character, item, id);
     }
 
     public (int EmptyCupId, int Boost) GetDrink(IItem item) =>
-        FindBrewedCup(item.Id) is { } cup ? (cup.Empty, cup.Boost) : default;
+        FindBrewedCup(item.Id) is { } cup ? (cup.EmptyItemId, cup.ConstructionBoost) : default;
 
-    private static Cup? FindBrewedCup(int itemId) => Cups.FirstOrDefault(cup => cup.Plain == itemId || cup.Milky == itemId);
+    private ConstructionTeaCupDefinition? FindBrewedCup(int itemId) =>
+        Definition.Cups.FirstOrDefault(cup => cup.PlainItemId == itemId || cup.MilkyItemId == itemId);
+
+    private static int? TeaAfterPour(ConstructionTeapotDefinition teapot, int itemId)
+    {
+        var index = teapot.TeaItemIds.IndexOf(itemId);
+        if (index < 0)
+            return null;
+
+        return index == teapot.TeaItemIds.Length - 1 ? teapot.EmptyItemId : teapot.TeaItemIds[index + 1];
+    }
 
     private bool Replace(ICharacter character, IItem original, int replacementId)
     {

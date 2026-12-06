@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hagalaz.Data;
 using Hagalaz.Database.Migrations.Seeding;
 using Microsoft.EntityFrameworkCore;
@@ -32,9 +33,19 @@ public sealed class ConstructionDefinitionSeederTests
         var seeder = new ConstructionDefinitionSeeder(context);
         await seeder.SeedAsync();
         await context.SkillsConstructionRooms.Where(room => room.RoomKey == "Parlour")
-            .ExecuteUpdateAsync(update => update.SetProperty(room => room.CoinCost, 1050));
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(room => room.DisplayName, "My Parlour")
+                .SetProperty(room => room.TemplateSourceX, 233)
+                .SetProperty(room => room.TemplateSourceY, 638)
+                .SetProperty(room => room.RequiredLevel, (byte)2)
+                .SetProperty(room => room.CoinCost, 1050));
+        await context.SkillsConstructionRooms.Where(room => room.RoomKey == "Oubliette")
+            .ExecuteUpdateAsync(update => update.SetProperty(room => room.RequiredLevel, (byte)66).SetProperty(room => room.CoinCost, 151000));
         await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == "CrudeWoodenChair")
-            .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.NailItemIds, "1539"));
+            .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.NailItemIds, "1539")
+                .SetProperty(recipe => recipe.ContentJson, "{\"supplyItemIds\":[7777],\"productCategory\":\"Custom\"}"));
+        await context.SkillsConstructionKitchenContent.Where(content => content.Id == 1)
+            .ExecuteUpdateAsync(update => update.SetProperty(content => content.ContentJson, "{\"BeerGlassItemId\":7700}"));
         await context.SkillsConstructionHotspots.Where(hotspot => hotspot.RoomKey == "Parlour" && hotspot.HotspotKey == "ChairEast")
             .ExecuteUpdateAsync(update => update.SetProperty(hotspot => hotspot.PrimaryMarkerId, 50000));
         context.ChangeTracker.Clear();
@@ -42,7 +53,9 @@ public sealed class ConstructionDefinitionSeederTests
 
         var rooms = await context.SkillsConstructionRooms.AsNoTracking().ToDictionaryAsync(room => room.RoomKey);
         Assert.HasCount(23, rooms);
-        Assert.AreEqual(1050, rooms["Parlour"].CoinCost);
+        Assert.AreEqual(("My Parlour", 233, 638, (byte)2, 1050),
+            (rooms["Parlour"].DisplayName, rooms["Parlour"].TemplateSourceX, rooms["Parlour"].TemplateSourceY,
+                rooms["Parlour"].RequiredLevel, rooms["Parlour"].CoinCost));
         foreach (var key in new[] { "DungeonCorridor", "DungeonJunction", "DungeonStairs" })
         {
             Assert.AreEqual((byte)70, rooms[key].RequiredLevel);
@@ -52,6 +65,9 @@ public sealed class ConstructionDefinitionSeederTests
         Assert.AreEqual(10000, rooms["DungeonPit"].CoinCost);
         Assert.AreEqual((byte)75, rooms["TreasureRoom"].RequiredLevel);
         Assert.AreEqual(250000, rooms["TreasureRoom"].CoinCost);
+        Assert.AreEqual(((byte)66, 151000, null, null, null),
+            (rooms["Oubliette"].RequiredLevel, rooms["Oubliette"].CoinCost, rooms["Oubliette"].DisplayName,
+                rooms["Oubliette"].TemplateSourceX, rooms["Oubliette"].TemplateSourceY));
         var hotspots = await context.SkillsConstructionHotspots.AsNoTracking().ToDictionaryAsync(hotspot => (hotspot.RoomKey, hotspot.HotspotKey));
         Assert.HasCount(22, hotspots);
         Assert.AreEqual(50000, hotspots[("Parlour", "ChairEast")].PrimaryMarkerId);
@@ -68,6 +84,14 @@ public sealed class ConstructionDefinitionSeederTests
         Assert.AreEqual((byte)2, chair.Ingredients.Single().Count);
         Assert.AreEqual((byte)2, chair.NailCount);
         Assert.AreEqual("1539", chair.NailItemIds);
+        using (var furnitureContent = JsonDocument.Parse(chair.ContentJson))
+        {
+            CollectionAssert.AreEqual(new[] { 7777 }, furnitureContent.RootElement.GetProperty("supplyItemIds").EnumerateArray()
+                .Select(item => item.GetInt32()).ToArray());
+            Assert.AreEqual("Custom", furnitureContent.RootElement.GetProperty("productCategory").GetString());
+        }
+        using (var kitchenContent = JsonDocument.Parse(await context.SkillsConstructionKitchenContent.Select(content => content.ContentJson).SingleAsync()))
+            Assert.AreEqual(7700, kitchenContent.RootElement.GetProperty("BeerGlassItemId").GetInt32());
         Assert.AreEqual(66m, chair.Experience);
         Assert.AreEqual((ushort)8496, chair.FlatpackItemId);
         var mahogany = chairs.Single(chair => chair.FurnitureKey == "MahoganyArmchair");

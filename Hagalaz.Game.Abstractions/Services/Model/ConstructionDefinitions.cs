@@ -24,6 +24,7 @@ public readonly record struct ConstructionFurnitureGroup(string Value)
     public static ConstructionFurnitureGroup KitchenBarrel => new("KitchenBarrel");
     public static ConstructionFurnitureGroup KitchenSink => new("KitchenSink");
     public static ConstructionFurnitureGroup KitchenStove => new("KitchenStove");
+    public static ConstructionFurnitureGroup Rug => new("Rug");
     public override string ToString() => Value;
 }
 
@@ -74,6 +75,20 @@ public sealed record ConstructionIngredient(int ItemId, int Count);
 
 public sealed record ConstructionFurnitureContent(ImmutableArray<int> SupplyItemIds, int BarrelDrinkId = 0,
     int LitObjectId = 0, int RugCornerObjectId = 0, string? ProductCategory = null, bool SupportsKettle = false);
+
+public sealed record ConstructionDrinkDefinition(int ItemId, int EmptyContainerItemId, int SkillId, int FlatBoost = 0,
+    int PercentBoost = 0, int AttackDrain = 0, int AttackDrainPercent = 0, int StrengthDrain = 0, int Healing = 0);
+
+public sealed record ConstructionTeapotDefinition(int EmptyItemId, int WithLeavesItemId, ImmutableArray<int> TeaItemIds);
+
+public sealed record ConstructionTeaCupDefinition(int EmptyItemId, int PlainItemId, int MilkyItemId, int ConstructionBoost);
+
+public sealed record ConstructionTeaDefinition(int KettleItemId, int FullKettleItemId, int HotKettleItemId,
+    int LeavesItemId, int MilkItemId, int BucketItemId, int CookingLevel, int BrewingExperience, int BoilTicks,
+    ImmutableArray<ConstructionTeapotDefinition> Teapots, ImmutableArray<ConstructionTeaCupDefinition> Cups);
+
+public sealed record ConstructionKitchenContent(int BeerGlassItemId, ImmutableArray<ConstructionDrinkDefinition> Drinks,
+    ConstructionTeaDefinition Tea);
 
 public sealed record ConstructionFurnitureDefinition(ConstructionFurnitureKey Key, int ObjectId, int PreviewItemId, int RequiredLevel,
     ImmutableArray<ConstructionIngredient> Ingredients, ImmutableArray<int> NailItemIds, int NailCount, int HammerItemId, int SawItemId,

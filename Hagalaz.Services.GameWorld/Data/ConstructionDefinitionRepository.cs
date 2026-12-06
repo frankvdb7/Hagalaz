@@ -20,4 +20,7 @@ public sealed class ConstructionDefinitionRepository(HagalazDbContext context)
 
     public Task<SkillsConstructionProgressionDefinition?> FindProgressionAsync(CancellationToken cancellationToken) =>
         context.SkillsConstructionProgression.AsNoTracking().SingleOrDefaultAsync(row => row.Id == 1, cancellationToken);
+
+    public Task<SkillsConstructionKitchenContentDefinition?> FindKitchenContentAsync(CancellationToken cancellationToken) =>
+        context.SkillsConstructionKitchenContent.AsNoTracking().SingleOrDefaultAsync(row => row.Id == 1, cancellationToken);
 }

@@ -29,7 +29,7 @@ public sealed class ConstructionProductMenuTests
         ]);
         catalog.Furniture.Returns([
             new ConstructionFurnitureDefinition("BrownRug", 13590, 8316, 2, [new(8790, 2)], [], 0, 2347, 8794,
-                30, "Rug", CompanionObjectId: 13589)
+                30, "Rug", CompanionObjectId: 13589, Content: new ConstructionFurnitureContent([], RugCornerObjectId: 13588))
         ]);
 
         var registrations = new List<(int ObjectId, Type ScriptType)>();
@@ -62,7 +62,7 @@ public sealed class ConstructionProductMenuTests
         houses.FindFurnitureProducts(owner, target, MakeFlatpack).Returns(productIds);
         var builder = Substitute.For<IItemBuilder>();
         var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(), new WaterContainerFiller(builder),
-            new KitchenSupplies(builder, itemService), new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
+            new KitchenSupplies(builder, itemService, catalog), new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(target);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option5Click);
@@ -93,11 +93,12 @@ public sealed class ConstructionProductMenuTests
         itemService.FindItemDefinitionById(1933).Name.Returns("Pot of flour");
         var catalog = Substitute.For<IConstructionCatalog>();
         var houses = Substitute.For<IPlayerOwnedHouseService>();
-        var larder = new ConstructionFurnitureDefinition("OakLarder", 13566, 8234, 33, [], [], 0, 2347, 8794, 480, "KitchenLarder");
+        var larder = new ConstructionFurnitureDefinition("OakLarder", 13566, 8234, 33, [], [], 0, 2347, 8794, 480, "KitchenLarder",
+            Content: new ConstructionFurnitureContent([7738, 1927, 1944, 1933]));
         houses.FindInstalledFurniture(owner, target).Returns(larder);
         var builder = Substitute.For<IItemBuilder>();
         var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(), new WaterContainerFiller(builder),
-            new KitchenSupplies(builder, itemService), new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
+            new KitchenSupplies(builder, itemService, catalog), new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(target);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
@@ -142,5 +143,6 @@ public sealed class ConstructionProductMenuTests
 
     private static IEnumerable<ConstructionFurnitureDefinition> Recipes(string group, int first, int count) =>
         Enumerable.Range(first, count).Select(id => new ConstructionFurnitureDefinition($"{group}{id}", id, id,
-            1, [new(960, 1)], [], 0, 2347, 8794, 30, group));
+            1, [new(960, 1)], [], 0, 2347, 8794, 30, group,
+            Content: new ConstructionFurnitureContent([], ProductCategory: group == "DiningBench" ? "Dining benches" : group)));
 }

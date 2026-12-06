@@ -108,9 +108,9 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
             case var group when group == ConstructionFurnitureGroup.Fireplace &&
                                 (used.Id == FireplaceLog || used.Id == FiremakingConstants.Tinderbox):
                 return TryLightFireplace(character, installed, used.Id == FireplaceLog ? used : null);
-            case var group when group == ConstructionFurnitureGroup.KitchenBarrel && used.Id == KitchenSupplies.BeerGlass:
+            case var group when group == ConstructionFurnitureGroup.KitchenBarrel && used.Id == kitchen.BeerGlassItemId:
                 return kitchen.TryFillGlass(character, installed, used);
-            case var group when group == ConstructionFurnitureGroup.KitchenStove && used.Id == HouseTea.FullKettle:
+            case var group when group == ConstructionFurnitureGroup.KitchenStove && used.Id == tea.FullKettleItemId:
                 return tea.TryBoil(character, Owner, used, installed);
             case var group when group == ConstructionFurnitureGroup.KitchenStove && used.ItemScript is RawFood food:
                 return food.TryCookFood(character, Owner, used);
@@ -131,7 +131,10 @@ public sealed class HouseObject(IPlayerOwnedHouseService houses, IConstructionCa
         if (furnishing.HotspotGroup != ConstructionFurnitureGroup.Fireplace)
             return false;
 
-        var unlitId = Owner.Id;
+        var unlitId = furnishing.ObjectId;
+        if (Owner.Id != unlitId)
+            return false;
+
         var litId = furnishing.Content?.LitObjectId ?? 0;
         if (litId == 0)
             return false;

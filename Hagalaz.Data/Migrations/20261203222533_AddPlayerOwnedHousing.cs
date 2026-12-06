@@ -92,6 +92,17 @@ namespace Hagalaz.Data.Migrations
                 .Annotation("Relational:Collation", "utf8mb4_0900_ai_ci");
 
             migrationBuilder.CreateTable(
+                name: "skills_construction_kitchen_content",
+                columns: table => new
+                {
+                    id = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
+                    content = table.Column<string>(type: "json", nullable: false)
+                },
+                constraints: table => table.PrimaryKey("PRIMARY", x => x.id))
+                .Annotation("MySQL:Charset", "utf8mb4")
+                .Annotation("Relational:Collation", "utf8mb4_0900_ai_ci");
+
+            migrationBuilder.CreateTable(
                 name: "skills_construction_hotspots",
                 columns: table => new
                 {
@@ -155,6 +166,9 @@ namespace Hagalaz.Data.Migrations
 
             migrationBuilder.DropTable(
                 name: "skills_construction_progression");
+
+            migrationBuilder.DropTable(
+                name: "skills_construction_kitchen_content");
 
             migrationBuilder.DropTable(
                 name: "skills_construction_furniture");

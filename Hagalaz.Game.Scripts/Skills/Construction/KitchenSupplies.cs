@@ -8,9 +8,9 @@ using Hagalaz.Game.Abstractions.Services.Model;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-public sealed class KitchenSupplies(IItemBuilder items, IItemService itemDefinitions)
+public sealed class KitchenSupplies(IItemBuilder items, IItemService itemDefinitions, IConstructionCatalog catalog)
 {
-    public const int BeerGlass = 7742;
+    public int BeerGlassItemId => catalog.KitchenContent.BeerGlassItemId;
 
     public IReadOnlyList<int> GetItems(ConstructionFurnitureDefinition furnishing) => furnishing.Content?.SupplyItemIds ?? [];
 
@@ -24,7 +24,7 @@ public sealed class KitchenSupplies(IItemBuilder items, IItemService itemDefinit
 
     public bool TryFillGlass(ICharacter character, ConstructionFurnitureDefinition barrel, IItem glass)
     {
-        if (glass.Id != BeerGlass)
+        if (glass.Id != BeerGlassItemId)
             return false;
 
         var slot = character.Inventory.Items.GetInstanceSlot(glass);

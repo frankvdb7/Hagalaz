@@ -32,7 +32,9 @@ public sealed class HouseFireplaceTests
             Assert.IsTrue(fixture.Script.UseItemOnGameObject(log, fixture.Character));
         else
             fixture.Light();
+        var firstBurnout = fixture.Burnout;
         fixture.Light();
+        Assert.AreSame(firstBurnout, fixture.Burnout);
 
         fixture.Character.Inventory.Received(1).TryRemoveItemExact(log);
         fixture.Character.Statistics.Received(1).AddExperience(StatisticsConstants.Firemaking, 80);
@@ -111,16 +113,17 @@ public sealed class HouseFireplaceTests
             provider.GetService(typeof(IRsTaskService)).Returns(scheduler);
             Character.ServiceProvider.Returns(provider);
             var builder = Substitute.For<IItemBuilder>();
-            Script = new HouseObject(_houses, Substitute.For<IConstructionCatalog>(), Substitute.For<IConstructionSkillService>(),
-                new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>()),
-                new HouseTea(_houses, builder, NullLogger<HouseTea>.Instance));
+            var catalog = ConstructionTestData.CreateCatalog();
+            Script = new HouseObject(_houses, catalog, Substitute.For<IConstructionSkillService>(),
+                new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog),
+                new HouseTea(_houses, builder, NullLogger<HouseTea>.Instance, catalog));
             Script.Initialize(Target);
         }
 
         public void Install()
         {
             var recipe = new ConstructionFurnitureDefinition("Fireplace", Target.Id, 8325, 3, [new(1761, 3)], [],
-                0, 2347, 8794, 30, "Fireplace");
+                0, 2347, 8794, 30, "Fireplace", Content: new ConstructionFurnitureContent([], LitObjectId: Target.Id + 1));
             _houses.FindInstalledFurniture(Character, Target).Returns(recipe);
         }
 

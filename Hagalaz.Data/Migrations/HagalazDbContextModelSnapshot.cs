@@ -3747,6 +3747,24 @@ namespace Hagalaz.Data.Migrations
                     b.ToTable("skills_construction_progression", (string)null);
                 });
 
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionKitchenContentDefinition", b =>
+                {
+                    b.Property<byte>("Id")
+                        .ValueGeneratedNever()
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContentJson")
+                        .IsRequired()
+                        .HasColumnType("json")
+                        .HasColumnName("content");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("skills_construction_kitchen_content", (string)null);
+                });
+
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsCookingFoodDefinition", b =>
                 {
                     b.Property<ushort>("ItemId")

@@ -111,9 +111,10 @@ public sealed class DiningBenchTests
         bench.Rotation.Returns(rotation);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var builder = Substitute.For<IItemBuilder>();
-        var script = new HouseObject(houses, Substitute.For<IConstructionCatalog>(), Substitute.For<IConstructionSkillService>(),
-            new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>()),
-            new HouseTea(houses, builder, NullLogger<HouseTea>.Instance));
+        var catalog = ConstructionTestData.CreateCatalog();
+        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(),
+            new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog),
+            new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(bench);
         return (script, character, bench, houses);
     }

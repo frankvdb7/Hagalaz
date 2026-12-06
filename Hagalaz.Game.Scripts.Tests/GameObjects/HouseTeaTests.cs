@@ -15,6 +15,19 @@ namespace Hagalaz.Game.Scripts.Tests.GameObjects;
 public sealed class HouseTeaTests
 {
     [TestMethod]
+    public async Task ItemScriptFactoryRegistersCatalogKitchenItems()
+    {
+        var catalog = ConstructionTestData.CreateCatalog();
+        catalog.KitchenItemIds.Returns([50001, 50002]);
+        var registrations = new List<(int ItemId, Type ScriptType)>();
+        await foreach (var registration in new HouseKitchenItemScriptFactory(catalog).GetScripts())
+            registrations.Add(registration);
+
+        CollectionAssert.AreEqual(new[] { 50001, 50002 }, registrations.Select(registration => registration.ItemId).ToArray());
+        Assert.IsTrue(registrations.All(registration => registration.ScriptType == typeof(HouseKitchenItem)));
+    }
+
+    [TestMethod]
     public void HeatingRequiresAnInstalledStoveAndRechecksItWhenTheTimerFinishes()
     {
         var fixture = new Fixture();
@@ -161,6 +174,7 @@ public sealed class HouseTeaTests
         public IPlayerOwnedHouseService Houses { get; } = Substitute.For<IPlayerOwnedHouseService>();
         public ComposedTestContainer Inventory { get; } = new(4);
         public TestItemBuilder Items { get; } = new(ComposedTestContainer.CreateTestItem);
+        public IConstructionCatalog Catalog { get; } = ConstructionTestData.CreateCatalog();
         public HouseTea Tea { get; }
         public HouseKitchenItem Script { get; }
 
@@ -169,8 +183,8 @@ public sealed class HouseTeaTests
             Character.Inventory.Returns(Inventory);
             Character.Statistics.Returns(Statistics);
             Houses.IsInHouse(Character).Returns(true);
-            Tea = new HouseTea(Houses, Items, NullLogger<HouseTea>.Instance);
-            Script = new HouseKitchenItem(Houses, Items, Tea);
+            Tea = new HouseTea(Houses, Items, NullLogger<HouseTea>.Instance, Catalog);
+            Script = new HouseKitchenItem(Houses, Items, Tea, Catalog);
         }
     }
 }

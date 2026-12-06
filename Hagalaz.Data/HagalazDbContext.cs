@@ -109,6 +109,7 @@ namespace Hagalaz.Data
         public virtual DbSet<SkillsThievingStallGameObject> SkillsThievingStallGameObjects { get; set; } = null!;
         public virtual DbSet<SkillsConstructionRoomDefinition> SkillsConstructionRooms { get; set; } = null!;
         public virtual DbSet<SkillsConstructionProgressionDefinition> SkillsConstructionProgression { get; set; } = null!;
+        public virtual DbSet<SkillsConstructionKitchenContentDefinition> SkillsConstructionKitchenContent { get; set; } = null!;
         public virtual DbSet<SkillsConstructionHotspotDefinition> SkillsConstructionHotspots { get; set; } = null!;
         public virtual DbSet<SkillsConstructionFurnitureDefinition> SkillsConstructionFurniture { get; set; } = null!;
         public virtual DbSet<SkillsMagicCombatDefinition> SkillsMagicCombatDefinitions { get; set; } = null!;
@@ -3026,6 +3027,14 @@ namespace Hagalaz.Data
                 entity.Property(e => e.InitialRoomLimit).HasColumnType("tinyint(3) unsigned").HasColumnName("initial_room_limit");
                 entity.Property(e => e.PlotWidthsJson).HasColumnType("json").HasColumnName("plot_widths");
                 entity.Property(e => e.RoomLimitsJson).HasColumnType("json").HasColumnName("room_limits");
+            });
+
+            modelBuilder.Entity<SkillsConstructionKitchenContentDefinition>(entity =>
+            {
+                entity.HasKey(e => e.Id).HasName("PRIMARY");
+                entity.ToTable("skills_construction_kitchen_content");
+                entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+                entity.Property(e => e.ContentJson).HasColumnType("json").HasColumnName("content");
             });
 
             modelBuilder.Entity<SkillsConstructionHotspotDefinition>(entity =>
