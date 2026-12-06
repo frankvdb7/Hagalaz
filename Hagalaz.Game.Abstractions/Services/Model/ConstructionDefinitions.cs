@@ -2,6 +2,8 @@ using System;
 using System.Collections.Immutable;
 using System.Collections.Generic;
 using System.Linq;
+using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Services;
 
 namespace Hagalaz.Game.Abstractions.Services.Model;
 
@@ -27,6 +29,20 @@ public readonly record struct ConstructionFurnitureGroup(string Value)
     public static ConstructionFurnitureGroup KitchenStove => new("KitchenStove");
     public static ConstructionFurnitureGroup Rug => new("Rug");
     public override string ToString() => Value;
+}
+
+public enum ConstructionPortalAction
+{
+    BuyHouse,
+    EnterHouse
+}
+
+public enum ConstructionFurnitureAction
+{
+    Build,
+    Upgrade,
+    MakeFlatpack,
+    InstallFlatpack
 }
 
 public sealed record ConstructionRoomTemplate(string DisplayName, int SourceX, int SourceY);
@@ -88,18 +104,69 @@ public sealed record ConstructionDrinkDefinition(int ItemId, int EmptyContainerI
 
 public sealed record ConstructionTeapotDefinition(int EmptyItemId, int WithLeavesItemId, ImmutableArray<int> TeaItemIds);
 
-public sealed record ConstructionTeaCupDefinition(int EmptyItemId, int PlainItemId, int MilkyItemId, int ConstructionBoost);
+public sealed record ConstructionTeaCupDefinition(int EmptyItemId, int PlainItemId, int MilkyItemId, int ConstructionBoost)
+{
+    public void Validate()
+    {
+        if (EmptyItemId <= 0 || PlainItemId <= 0 || MilkyItemId <= 0 || ConstructionBoost <= 0)
+            throw new InvalidOperationException($"The Construction tea cup definition '{EmptyItemId}' is invalid.");
+    }
+}
 
 public sealed record ConstructionTeaDefinition(int KettleItemId, int FullKettleItemId, int HotKettleItemId,
     int LeavesItemId, int MilkItemId, int BucketItemId, int CookingLevel, int BrewingExperience, int BoilTicks,
-    ImmutableArray<ConstructionTeapotDefinition> Teapots, ImmutableArray<ConstructionTeaCupDefinition> Cups);
+    ImmutableArray<ConstructionTeapotDefinition> Teapots, ImmutableArray<ConstructionTeaCupDefinition> Cups)
+{
+    public void Validate()
+    {
+        if (KettleItemId <= 0 || FullKettleItemId <= 0 || HotKettleItemId <= 0 || LeavesItemId <= 0 ||
+            MilkItemId <= 0 || BucketItemId <= 0 || CookingLevel is < 1 or > 99 || BrewingExperience <= 0 || BoilTicks <= 0 ||
+            Teapots.IsDefaultOrEmpty || Cups.IsDefaultOrEmpty)
+            throw new InvalidOperationException("The Construction tea definition is invalid.");
+
+        foreach (var pot in Teapots)
+            if (pot.EmptyItemId <= 0 || pot.WithLeavesItemId <= 0 || pot.TeaItemIds.IsDefaultOrEmpty || pot.TeaItemIds.Any(id => id <= 0))
+                throw new InvalidOperationException($"The Construction teapot definition '{pot.EmptyItemId}' is invalid.");
+
+        foreach (var cup in Cups)
+            cup.Validate();
+
+        var itemIds = new[] { KettleItemId, FullKettleItemId, HotKettleItemId, LeavesItemId }
+            .Concat(Teapots.SelectMany(pot => new[] { pot.EmptyItemId, pot.WithLeavesItemId }.Concat(pot.TeaItemIds)))
+            .Concat(Cups.SelectMany(cup => new[] { cup.EmptyItemId, cup.PlainItemId, cup.MilkyItemId })).ToArray();
+        if (itemIds.Any(id => id <= 0) || itemIds.Distinct().Count() != itemIds.Length ||
+            itemIds.Contains(MilkItemId) || itemIds.Contains(BucketItemId) || MilkItemId == BucketItemId)
+            throw new InvalidOperationException("The Construction tea content contains conflicting item identities.");
+    }
+}
 
 public sealed record ConstructionKitchenContent(int BeerGlassItemId, ImmutableArray<ConstructionDrinkDefinition> Drinks,
     ConstructionTeaDefinition Tea)
 {
-    public ImmutableArray<int> KitchenBehaviorItemIds => GetKitchenBehaviorItemIds().Order().ToImmutableArray();
+    public void Validate()
+    {
+        if (BeerGlassItemId <= 0 || Drinks.IsDefaultOrEmpty || Tea is null)
+            throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
 
-    private IEnumerable<int> GetKitchenBehaviorItemIds()
+        Tea.Validate();
+        foreach (var drink in Drinks)
+        {
+            if (drink.ItemId <= 0 || drink.EmptyContainerItemId != BeerGlassItemId ||
+                drink.SkillId < 0 || drink.SkillId >= StatisticsConstants.SkillsCount ||
+                drink.FlatBoost < 0 || drink.PercentBoost < 0 || drink.AttackDrain < 0 || drink.AttackDrainPercent < 0 ||
+                drink.StrengthDrain < 0 || drink.Healing < 0)
+                throw new InvalidOperationException($"The Construction drink definition '{drink.ItemId}' is invalid.");
+        }
+
+        var itemIds = KitchenItemScriptIds;
+        if (itemIds.Any(id => id <= 0) || itemIds.Distinct().Count() != itemIds.Length ||
+            itemIds.Contains(Tea.MilkItemId) || itemIds.Contains(Tea.BucketItemId))
+            throw new InvalidOperationException("The Construction kitchen content contains conflicting item identities.");
+    }
+
+    public ImmutableArray<int> KitchenItemScriptIds => GetKitchenItemScriptIds().Order().ToImmutableArray();
+
+    private IEnumerable<int> GetKitchenItemScriptIds()
     {
         yield return BeerGlassItemId;
         foreach (var drink in Drinks)

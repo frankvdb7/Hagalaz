@@ -89,12 +89,12 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
 
         var position = HouseRoomGeometry.PositionOf(target.Location);
         var destination = HouseRoomGeometry.Adjacent(position, target.Rotation);
-        if (destination.Floor != 0 || !construction.CanAddRoom(character, destination.X, destination.Y, plan.Rooms.Length))
+        if (destination.Floor != 0)
             return [];
 
         var source = plan.Rooms.Single(room => room.Position == position);
         var sourceTemplate = (FindRoom(source.RoomKey), (int)source.Rotation);
-        return catalog.Rooms.SelectMany(recipe => Enumerable.Range(0, 4)
+        return construction.FindAvailableRooms(character, destination.X, destination.Y, plan.Rooms.Length).SelectMany(recipe => Enumerable.Range(0, 4)
                 .Where(rotation => visit.Scene.Connects(sourceTemplate, (recipe, rotation), target.Rotation))
                 .Select(rotation => new HouseRoomOption(recipe.Key.Value, destination.X, destination.Y, rotation, visit.Generation)))
             .ToArray();

@@ -62,7 +62,7 @@ public sealed class HouseConstructionInteraction(IPlayerOwnedHouseService houses
 
     public bool TryInstallFlatpack(IItem used, ICharacter character, IGameObject target)
     {
-        if (!houses.FindFurnitureProducts(character, target, InstallFlatpack).Contains(used.Id))
+        if (!menu.CanInstallFlatpack(character, target, used.Id))
             return false;
 
         houses.QueueInstallFlatpack(character, target, used.Id);

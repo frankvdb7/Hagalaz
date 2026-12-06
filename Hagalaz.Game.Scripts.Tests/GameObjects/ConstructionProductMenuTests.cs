@@ -69,15 +69,15 @@ public sealed class ConstructionProductMenuTests
         ]);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         houses.CanPerformAction(owner, target, MakeFlatpack).Returns(true);
-        var productIds = catalog.Furniture.Select(recipe => recipe.PreviewItemId).ToArray();
-        houses.FindFurnitureProducts(owner, target, MakeFlatpack).Returns(productIds);
+        var choices = catalog.Furniture.Select(recipe => recipe.Key).ToArray();
+        houses.FindFurnitureChoices(owner, target, MakeFlatpack).Returns(choices);
         var builder = Substitute.For<IItemBuilder>();
         var kitchen = new KitchenSupplies(builder, itemService, catalog);
         var script = new HouseObject(new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen)));
         script.Initialize(target);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option5Click);
-        houses.DidNotReceive().FindFurnitureProducts(owner, target, MakeFlatpack);
+        houses.DidNotReceive().FindFurnitureChoices(owner, target, MakeFlatpack);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
         owner.Widgets.Received(1).OpenDialogue(dialogue, false, target);
@@ -87,8 +87,8 @@ public sealed class ConstructionProductMenuTests
         CollectionAssert.AreEqual(Enumerable.Range(8108, 7).ToArray(), products.ProductIds);
         products.PerformMakeProductCallback(8121, 1);
         products.PerformMakeProductCallback(8114, 1);
-        houses.DidNotReceive().QueueFurnitureAction(owner, target, MakeFlatpack, 8121);
-        houses.Received(1).QueueFurnitureAction(owner, target, MakeFlatpack, 8114);
+        houses.DidNotReceive().QueueFurnitureChoice(owner, target, MakeFlatpack, new ConstructionFurnitureKey("DiningBench8121"));
+        houses.Received(1).QueueFurnitureChoice(owner, target, MakeFlatpack, new ConstructionFurnitureKey("DiningBench8114"));
     }
 
     [TestMethod]

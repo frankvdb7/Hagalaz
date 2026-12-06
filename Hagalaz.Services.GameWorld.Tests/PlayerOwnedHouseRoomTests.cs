@@ -44,6 +44,7 @@ using Fixture = Hagalaz.Services.GameWorld.Tests.PlayerOwnedHouseTestData.Fixtur
 
 namespace Hagalaz.Services.GameWorld.Tests;
 
+[TestClass]
 public sealed class PlayerOwnedHouseRoomTests
 {
     [TestMethod]
@@ -81,6 +82,7 @@ public sealed class PlayerOwnedHouseRoomTests
         var plan = PlayerOwnedHousePlan.Starter;
         var workshop = new HouseRoomPlacement(new(3, 4, 0), "Workshop", 0, [new("Workbench", "SteelFramedWorkbench")]);
         var owner = fixture.AddPlayer(player, 1, 0, plan with { Rooms = plan.Rooms.Add(workshop) });
+        owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 62);
         fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
@@ -97,8 +99,8 @@ public sealed class PlayerOwnedHouseRoomTests
         fixture.MoveNear(owner, bench);
         Assert.AreSame(bench, fixture.Find(owner, 27, 36, 13706));
         Assert.IsFalse(fixture.Houses.CanPerformAction(owner, bench, UpgradeFurniture));
-        Assert.IsEmpty(fixture.Houses.FindFurnitureProducts(owner, bench, UpgradeFurniture));
-        fixture.Houses.QueueFurnitureAction(owner, bench, UpgradeFurniture, 8378);
+        Assert.IsEmpty(fixture.FindFurnitureProducts(owner, bench, UpgradeFurniture));
+        fixture.QueueFurnitureAction(owner, bench, UpgradeFurniture, 8378);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 1);
 
         fixture.MoveNear(owner, exit);
@@ -122,15 +124,11 @@ public sealed class PlayerOwnedHouseRoomTests
 
         var door = fixture.Find(owner, 27, 31, 15314);
         fixture.MoveNear(owner, door);
+        Assert.IsFalse(fixture.Houses.FindRoomOptions(owner, door, BuildRoom).Any(option => option.RoomKey == "Kitchen"));
+        owner.Statistics.AddExperience(StatisticsConstants.Construction, StatisticsHelpers.ExperienceForLevel(5));
         var offers = fixture.Houses.FindRoomOptions(owner, door, BuildRoom);
         CollectionAssert.AreEquivalent(new[] { 0, 3 }, offers.Where(offer => offer.RoomKey == "Kitchen").Select(offer => offer.Rotation).ToArray());
 
-        fixture.BuildRoom(owner, door, "Kitchen", 3);
-        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
-        Assert.AreEqual(7000, owner.Inventory.Items.GetCountById(995));
-        Assert.IsEmpty(fixture.Saves);
-
-        owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 5);
         fixture.BuildRoom(owner, door, "Kitchen", 3);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         Assert.AreSame(door, fixture.Find(owner, 27, 31, 15314));
@@ -296,7 +294,7 @@ public sealed class PlayerOwnedHouseRoomTests
         fixture.MoveNear(owner, hotspot);
         fixture.FailNextSpawnOf = 13581;
 
-        fixture.Houses.QueueFurnitureAction(owner, hotspot, BuildFurniture, 8309);
+        fixture.QueueFurnitureAction(owner, hotspot, BuildFurniture, 8309);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Hagalaz.Game.Abstractions.Builders.Item;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Microsoft.Extensions.Logging;
 
@@ -12,16 +13,58 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
 {
     public int HousePrice => catalog.Progression.HousePrice;
 
-    public bool CanAddRoom(ICharacter character, int x, int y, int roomCount)
+    public ConstructionPortalAction? FindPortalAction(IGameObject target, bool hasHouse)
     {
+        if (target.Id != 15478 || (target.Location.X, target.Location.Y, target.Location.Z, target.Location.Dimension) != (2951, 3222, 0, 0))
+            return null;
+
+        return hasHouse ? ConstructionPortalAction.EnterHouse : ConstructionPortalAction.BuyHouse;
+    }
+
+    public IReadOnlyList<ConstructionRoomDefinition> FindAvailableRooms(ICharacter character, int x, int y, int roomCount)
+    {
+        if (x is < 0 or >= 7 || y is < 0 or >= 7)
+            return [];
+
         var level = character.Statistics.LevelForExperience(StatisticsConstants.Construction);
         var width = catalog.Progression.PlotWidthAt(level);
         var start = (7 - width) / 2;
-        return x >= start && x < start + width && y >= start && y < start + width &&
-            roomCount < catalog.Progression.RoomLimitAt(level);
+        if (x < start || x >= start + width || y < start || y >= start + width || roomCount >= catalog.Progression.RoomLimitAt(level))
+            return [];
+
+        return catalog.Rooms.Where(room => room.RequiredLevel <= level).ToArray();
     }
 
-    public bool TryBuyHouse(ICharacter character) => TrySpendCoins(character, 1, HousePrice);
+    public IReadOnlyList<ConstructionFurnitureDefinition> FindFurnitureChoices(ICharacter character,
+        ConstructionHotspotDefinition hotspot, ConstructionFurnitureDefinition? installed, ConstructionFurnitureAction action)
+    {
+        var level = character.Statistics.GetSkillLevel(StatisticsConstants.Construction);
+        if (action == ConstructionFurnitureAction.MakeFlatpack)
+        {
+            if (installed is not { FlatpackLevelLimit: > 0 } workbench)
+                return [];
+
+            return catalog.Furniture.Where(recipe => recipe.FlatpackItemId != 0 && recipe.RequiredLevel <= workbench.FlatpackLevelLimit &&
+                recipe.RequiredLevel <= level).ToArray();
+        }
+
+        if ((action == ConstructionFurnitureAction.Upgrade && installed is null) ||
+            ((action is ConstructionFurnitureAction.Build or ConstructionFurnitureAction.InstallFlatpack) && installed is not null))
+            return [];
+
+        return catalog.Furniture.Where(recipe => recipe.HotspotGroup == hotspot.FurnitureGroup &&
+            recipe.PredecessorKey == installed?.Key && (action == ConstructionFurnitureAction.InstallFlatpack || recipe.RequiredLevel <= level) &&
+            (action != ConstructionFurnitureAction.InstallFlatpack || recipe.FlatpackItemId != 0)).ToArray();
+    }
+
+    public bool TryBuyHouse(ICharacter character)
+    {
+        if (TrySpendCoins(character, 1, HousePrice))
+            return true;
+
+        character.SendChatMessage("You don't meet the requirements for that construction.");
+        return false;
+    }
 
     public bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room) =>
         TrySpendCoins(character, room.RequiredLevel, room.CoinCost);

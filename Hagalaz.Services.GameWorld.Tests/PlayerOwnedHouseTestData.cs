@@ -76,6 +76,7 @@ internal static class PlayerOwnedHouseTestData
         public bool FailNextSave { get; set; }
         public MapRegionService Maps { get; }
         public PlayerOwnedHouseService Houses { get; }
+        public IConstructionCatalog Definitions { get; private set; } = null!;
         public IGameObject Portal { get; }
 
         public MapRegionBackgroundService Cleanup { get; }
@@ -102,6 +103,7 @@ internal static class PlayerOwnedHouseTestData
             objectService.FindGameObjectDefinitionsByIdsAsync(Arg.Any<IEnumerable<int>>(), Arg.Any<CancellationToken>())
                 .Returns(Task.FromResult(objects));
             var definitions = Substitute.For<IConstructionCatalog>();
+            Definitions = definitions;
             definitions.Progression.Returns(new ConstructionProgression(1000, 3, 20,
                 [new(15, 4), new(30, 5), new(45, 6), new(60, 7)],
                 [new(1, 20), new(38, 21), new(44, 22), new(50, 23), new(56, 24), new(62, 25), new(68, 26),
@@ -215,11 +217,11 @@ internal static class PlayerOwnedHouseTestData
             Cleanup = new(Maps, NullLogger<MapRegionBackgroundService>.Instance);
             var scopeFactory = _services.GetRequiredService<IServiceScopeFactory>();
             var snapshots = new CharacterSnapshotCommitter(_state, scopeFactory, NullLogger<CharacterSnapshotCommitter>.Instance);
-            var visits = new HouseVisitService(Maps, Cleanup, builder, definitions, _characters, Logouts, scopeFactory,
+            var visits = new HouseVisitService(Maps, Cleanup, builder, definitions, _services.GetRequiredService<IConstructionSkillService>(), _characters, Logouts, scopeFactory,
                 NullLogger<HouseVisitService>.Instance);
             Houses = new(_services.GetRequiredService<IConstructionSkillService>(), snapshots, Scheduler, visits,
                 new HouseRoomConstructionService(_services.GetRequiredService<IConstructionSkillService>(), definitions, snapshots, visits),
-                new HouseFurnitureConstructionService(_services.GetRequiredService<IConstructionSkillService>(), definitions, snapshots, visits));
+                new HouseFurnitureConstructionService(_services.GetRequiredService<IConstructionSkillService>(), snapshots, visits));
             var entrance = Location.Create(2951, 3222, 0);
             var region = Maps.GetOrCreateMapRegion(entrance.RegionId, 0);
             region.MarkReady();
@@ -267,6 +269,16 @@ internal static class PlayerOwnedHouseTestData
 
         public void Give(ICharacter character, int id, int count) =>
             Assert.IsTrue(character.Inventory.AddItem(_itemScenario.Builder.Create().WithId(id).WithCount(count).Build()));
+
+        public IReadOnlyList<int> FindFurnitureProducts(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
+            Houses.FindFurnitureChoices(character, target, action).Select(key => Definitions.Furniture.Single(recipe => recipe.Key == key))
+                .Select(recipe => action == InstallFlatpack ? recipe.FlatpackItemId : recipe.PreviewItemId).ToArray();
+
+        public void QueueFurnitureAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, int previewItemId)
+        {
+            var key = Definitions.Furniture.FirstOrDefault(recipe => recipe.PreviewItemId == previewItemId)?.Key ?? new ConstructionFurnitureKey("missing");
+            Houses.QueueFurnitureChoice(character, target, action, key);
+        }
 
         public void GiveHouseSupply(ICharacter character, int id)
         {

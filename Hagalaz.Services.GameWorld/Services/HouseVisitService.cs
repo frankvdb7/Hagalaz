@@ -22,10 +22,9 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 namespace Hagalaz.Services.GameWorld.Services;
 
 internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgroundService regionCleanup, IGameObjectBuilder objects,
-    IConstructionCatalog catalog, ICharacterStore characters, CharacterLogoutState logouts,
+    IConstructionCatalog catalog, IConstructionSkillService construction, ICharacterStore characters, CharacterLogoutState logouts,
     IServiceScopeFactory scopeFactory, ILogger<HouseVisitService> logger)
 {
-    internal const int EntrancePortalId = 15478;
     private static readonly ILocation ReturnTile = Location.Create(2953, 3224, 0);
     private readonly Dictionary<ICharacter, HouseVisit> _activeVisits = new(ReferenceEqualityComparer.Instance);
 
@@ -46,12 +45,12 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     internal bool CanPerformPortalAction(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
         PlayerOwnedHouseAction action, bool pending)
     {
-        if (pending || action is not (BuyHouse or Enter or EnterBuildingMode) || !IsCurrentTarget(character, target) ||
-            target.Id != EntrancePortalId || (target.Location.X, target.Location.Y, target.Location.Z, target.Location.Dimension) != (2951, 3222, 0, 0))
+        if (pending || action is not (BuyHouse or Enter or EnterBuildingMode) || !IsCurrentTarget(character, target))
             return false;
 
-        var availableAction = owner.HousePlan?.Entrance is null ? BuyHouse : Enter;
-        return (action == EnterBuildingMode ? Enter : action) == availableAction;
+        var hasHouse = owner.HousePlan?.Entrance is not null;
+        var requestedAction = action == BuyHouse ? ConstructionPortalAction.BuyHouse : ConstructionPortalAction.EnterHouse;
+        return construction.FindPortalAction(target, hasHouse) == requestedAction;
     }
 
     internal bool CanPerformLeaveAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
@@ -68,7 +67,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     public bool IsCurrentTarget(ICharacter character, IGameObject target) =>
         ReferenceEquals(characters.FindByMasterId(character.MasterId), character) && !logouts.IsPending(character) &&
         character.Location.Dimension == target.Location.Dimension && character.Location.Z == target.Location.Z &&
-        character.Location.WithinDistance(target.Location, target.Id == EntrancePortalId ? 6 : 3) &&
+        character.Location.WithinDistance(target.Location, construction.FindPortalAction(target, hasHouse: false) is not null ? 6 : 3) &&
         maps.FindMapRegion(target.Location.RegionId, target.Location.Dimension) is { State: MapRegionState.Ready } region &&
         region.FindGameObjects(target.Location.RegionLocalX, target.Location.RegionLocalY, target.Location.Z).Any(obj => ReferenceEquals(obj, target));
 

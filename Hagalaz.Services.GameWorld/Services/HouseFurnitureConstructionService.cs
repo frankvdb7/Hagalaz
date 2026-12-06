@@ -11,7 +11,7 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 
 namespace Hagalaz.Services.GameWorld.Services;
 
-internal sealed class HouseFurnitureConstructionService(IConstructionSkillService construction, IConstructionCatalog catalog,
+internal sealed class HouseFurnitureConstructionService(IConstructionSkillService construction,
     CharacterSnapshotCommitter snapshots, HouseVisitService visits)
 {
     internal bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, bool pending)
@@ -21,29 +21,34 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
 
         return action switch
         {
-            MakeFlatpack => current.Slot.Recipe is { FlatpackLevelLimit: > 0 } workbench && FlatpackProducts(workbench).Any(),
+            MakeFlatpack => ChoicesForAction(character, current.Slot, action).Count > 0,
             RemoveFurniture => current.Slot.Recipe is not null,
-            InstallFlatpack => PlacementChoices(current.Slot, action).Any(),
-            BuildFurniture or UpgradeFurniture => PlacementChoices(current.Slot, action).Any(),
+            InstallFlatpack or BuildFurniture or UpgradeFurniture => ChoicesForAction(character, current.Slot, action).Count > 0,
             _ => false
         };
     }
 
-    internal IReadOnlyList<int> FindProducts(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, bool pending)
+    internal IReadOnlyList<ConstructionFurnitureKey> FindChoices(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, bool pending)
     {
         if (FindActionTarget(character, target, action, pending) is not { } current)
             return [];
 
-        return ChoicesForAction(current.Slot, action)
-            .Select(recipe => action == InstallFlatpack ? recipe.FlatpackItemId : recipe.PreviewItemId).ToArray();
+        return ChoicesForAction(character, current.Slot, action).Select(recipe => recipe.Key).ToArray();
     }
 
-    internal Task ExecuteBuildAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, int previewItemId,
+    internal Task ExecuteBuildAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, ConstructionFurnitureKey recipeKey,
         CancellationToken token) =>
-        ExecutePlacementAsync(character, target, action, previewItemId, token);
+        ExecutePlacementAsync(character, target, action, recipeKey, token);
 
-    internal Task ExecuteInstallFlatpackAsync(ICharacter character, IGameObject target, int flatpackItemId, CancellationToken token) =>
-        ExecutePlacementAsync(character, target, InstallFlatpack, flatpackItemId, token);
+    internal Task ExecuteInstallFlatpackAsync(ICharacter character, IGameObject target, int flatpackItemId, CancellationToken token)
+    {
+        if (FindActionTarget(character, target, InstallFlatpack, pending: false) is not { } current)
+            return Task.CompletedTask;
+
+        var recipe = ChoicesForAction(character, current.Slot, InstallFlatpack)
+            .FirstOrDefault(candidate => candidate.FlatpackItemId == flatpackItemId);
+        return recipe is null ? Task.CompletedTask : ExecutePlacementAsync(character, target, InstallFlatpack, recipe.Key, token);
+    }
 
     internal async Task ExecuteRemoveAsync(ICharacter character, IGameObject target, CancellationToken token)
     {
@@ -76,13 +81,14 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         }
     }
 
-    internal async Task ExecuteMakeFlatpackAsync(ICharacter character, IGameObject target, int previewItemId, CancellationToken token)
+    internal async Task ExecuteMakeFlatpackAsync(ICharacter character, IGameObject target, ConstructionFurnitureKey recipeKey, CancellationToken token)
     {
         if (FindActionTarget(character, target, MakeFlatpack, pending: false) is not { } current ||
             current.Slot.Recipe is not { FlatpackLevelLimit: > 0 } workbench)
             return;
 
-        var product = FlatpackProducts(workbench).FirstOrDefault(recipe => recipe.PreviewItemId == previewItemId);
+        var product = construction.FindFurnitureChoices(character, current.Slot.Definition, workbench, ConstructionFurnitureAction.MakeFlatpack)
+            .FirstOrDefault(recipe => recipe.Key == recipeKey);
         if (product is null)
             return;
 
@@ -92,7 +98,7 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
             character.SendChatMessage("You don't meet the requirements to make that flatpack.");
     }
 
-    private async Task ExecutePlacementAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, int itemId,
+    private async Task ExecutePlacementAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, ConstructionFurnitureKey recipeKey,
         CancellationToken token)
     {
         if (character is not IPlayerOwnedHouseOwner { HousePlan: { } plan } owner ||
@@ -100,8 +106,7 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
             return;
 
         var (visit, slot) = current;
-        var furniture = PlacementChoices(slot, action).FirstOrDefault(recipe =>
-            action == InstallFlatpack ? recipe.FlatpackItemId == itemId : recipe.PreviewItemId == itemId);
+        var furniture = ChoicesForAction(character, slot, action).FirstOrDefault(recipe => recipe.Key == recipeKey);
         if (furniture is null)
             return;
 
@@ -149,38 +154,21 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         return (visit, slot);
     }
 
-    private IEnumerable<ConstructionFurnitureDefinition> ChoicesForAction(HouseScene.FurnitureSlot slot,
+    private IReadOnlyList<ConstructionFurnitureDefinition> ChoicesForAction(ICharacter character, HouseScene.FurnitureSlot slot,
         PlayerOwnedHouseAction action)
     {
-        if (action == MakeFlatpack)
-            return slot.Recipe is { FlatpackLevelLimit: > 0 } workbench
-                ? FlatpackProducts(workbench)
-                : Enumerable.Empty<ConstructionFurnitureDefinition>();
-
-        return PlacementChoices(slot, action);
-    }
-
-    private IEnumerable<ConstructionFurnitureDefinition> PlacementChoices(HouseScene.FurnitureSlot slot,
-        PlayerOwnedHouseAction action)
-    {
-        var eligible = action switch
+        var constructionAction = action switch
         {
-            BuildFurniture or InstallFlatpack => slot.Recipe is null,
-            UpgradeFurniture => slot.Recipe is not null,
-            _ => false
+            BuildFurniture => ConstructionFurnitureAction.Build,
+            UpgradeFurniture => ConstructionFurnitureAction.Upgrade,
+            MakeFlatpack => ConstructionFurnitureAction.MakeFlatpack,
+            InstallFlatpack => ConstructionFurnitureAction.InstallFlatpack,
+            _ => (ConstructionFurnitureAction?)null
         };
-        if (!eligible)
-            return Enumerable.Empty<ConstructionFurnitureDefinition>();
-
-        var choices = FurnitureChoices(slot);
-        return action == InstallFlatpack ? choices.Where(recipe => recipe.FlatpackItemId != 0) : choices;
+        return constructionAction is { } choiceAction
+            ? construction.FindFurnitureChoices(character, slot.Definition, slot.Recipe, choiceAction)
+            : [];
     }
-
-    private IEnumerable<ConstructionFurnitureDefinition> FlatpackProducts(ConstructionFurnitureDefinition workbench) =>
-        catalog.Furniture.Where(recipe => recipe.FlatpackItemId != 0 && recipe.RequiredLevel <= workbench.FlatpackLevelLimit);
-
-    private IEnumerable<ConstructionFurnitureDefinition> FurnitureChoices(HouseScene.FurnitureSlot slot) =>
-        catalog.Furniture.Where(recipe => recipe.HotspotGroup == slot.Definition.FurnitureGroup && recipe.PredecessorKey == slot.Recipe?.Key);
 
     private IGameObject?[]? PrepareFurniture(ICharacter character, HouseVisit visit, HouseScene.FurnitureSlot slot,
         ConstructionFurnitureDefinition furniture, CancellationToken token)

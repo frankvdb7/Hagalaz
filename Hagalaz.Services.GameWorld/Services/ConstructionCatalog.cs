@@ -210,64 +210,8 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
     {
         var content = JsonSerializer.Deserialize<ConstructionKitchenContent>(json)
             ?? throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
-        var tea = content.Tea ?? throw new InvalidOperationException("The Construction tea definition is missing.");
-        if (content.BeerGlassItemId <= 0)
-            throw new InvalidOperationException("The Construction beer glass item ID is invalid.");
-        ValidateDrinks(content);
-        ValidateTea(tea);
-
-        var itemIds = content.KitchenBehaviorItemIds;
-        if (HasDuplicateIds(itemIds) || itemIds.Contains(tea.MilkItemId) || itemIds.Contains(tea.BucketItemId) ||
-            tea.MilkItemId == tea.BucketItemId)
-            throw new InvalidOperationException("The Construction kitchen content contains conflicting item identities.");
-
+        content.Validate();
         return content;
-    }
-
-    private static void ValidateDrinks(ConstructionKitchenContent content)
-    {
-        if (content.Drinks.IsDefaultOrEmpty)
-            throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
-
-        foreach (var drink in content.Drinks)
-        {
-            if (drink.ItemId <= 0 || drink.EmptyContainerItemId <= 0)
-                throw new InvalidOperationException($"The Construction drink definition '{drink.ItemId}' has an invalid item ID.");
-            if (drink.SkillId < 0 || drink.SkillId >= StatisticsConstants.SkillsCount)
-                throw new InvalidOperationException($"The Construction drink '{drink.ItemId}' has an invalid skill ID.");
-            if (drink.FlatBoost < 0 || drink.PercentBoost < 0 || drink.AttackDrain < 0 || drink.AttackDrainPercent < 0 ||
-                drink.StrengthDrain < 0 || drink.Healing < 0)
-                throw new InvalidOperationException($"The Construction drink effects for item '{drink.ItemId}' are invalid.");
-            if (drink.EmptyContainerItemId != content.BeerGlassItemId)
-                throw new InvalidOperationException($"The Construction drink '{drink.ItemId}' has an unexpected empty container.");
-        }
-    }
-
-    private static void ValidateTea(ConstructionTeaDefinition tea)
-    {
-        if (tea.KettleItemId <= 0 || tea.FullKettleItemId <= 0 || tea.HotKettleItemId <= 0 || tea.LeavesItemId <= 0 ||
-            tea.MilkItemId <= 0 || tea.BucketItemId <= 0)
-            throw new InvalidOperationException("The Construction tea item IDs are invalid.");
-        if (tea.CookingLevel is < 1 or > 99 || tea.BrewingExperience <= 0 || tea.BoilTicks <= 0)
-            throw new InvalidOperationException("The Construction tea requirements are invalid.");
-        if (tea.Teapots.IsDefaultOrEmpty || tea.Cups.IsDefaultOrEmpty)
-            throw new InvalidOperationException("The Construction tea pot and cup definitions are required.");
-        foreach (var pot in tea.Teapots)
-            ValidateTeapot(pot);
-        foreach (var cup in tea.Cups)
-            ValidateTeaCup(cup);
-    }
-
-    private static void ValidateTeapot(ConstructionTeapotDefinition pot)
-    {
-        if (pot.EmptyItemId <= 0 || pot.WithLeavesItemId <= 0 || pot.TeaItemIds.IsDefaultOrEmpty || pot.TeaItemIds.Any(id => id <= 0))
-            throw new InvalidOperationException($"The Construction teapot definition '{pot.EmptyItemId}' is invalid.");
-    }
-
-    private static void ValidateTeaCup(ConstructionTeaCupDefinition cup)
-    {
-        if (cup.EmptyItemId <= 0 || cup.PlainItemId <= 0 || cup.MilkyItemId <= 0 || cup.ConstructionBoost <= 0)
-            throw new InvalidOperationException($"The Construction tea cup definition '{cup.EmptyItemId}' is invalid.");
     }
 
 }

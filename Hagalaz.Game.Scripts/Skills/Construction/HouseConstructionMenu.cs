@@ -52,14 +52,15 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
 
     public void OfferFurniture(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action)
     {
-        var products = houses.FindFurnitureProducts(clicker, target, action);
-        if (products.Count <= InteractiveDialogueScript.MaximumProducts)
+        var choices = FindFurnitureDefinitions(clicker, target, action);
+        var products = choices.Select(recipe => recipe.PreviewItemId).ToArray();
+        if (products.Length <= InteractiveDialogueScript.MaximumProducts)
         {
             ShowProducts(clicker, target, action, products);
             return;
         }
 
-        var choices = catalog.Furniture.Where(recipe => products.Contains(recipe.PreviewItemId))
+        var categories = choices
             .GroupBy(recipe => recipe.HotspotGroup)
             .SelectMany(group =>
             {
@@ -68,7 +69,7 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
                     pages.Length == 1 ? ProductCategory(group.Key) : $"{ProductCategory(group.Key)} ({index + 1}/{pages.Length})",
                     (Action)(() => ShowProducts(clicker, target, action, page))));
             }).ToArray();
-        OfferProductGroups(clicker, target, action, choices);
+        OfferProductGroups(clicker, target, action, categories);
     }
 
     private string ProductCategory(ConstructionFurnitureGroup group) =>
@@ -77,7 +78,7 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
     private void OfferProductGroups(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action,
         IReadOnlyList<(string Text, Action Run)> choices, int offset = 0)
     {
-        if (houses.FindFurnitureProducts(clicker, target, action).Count == 0)
+        if (houses.FindFurnitureChoices(clicker, target, action).Count == 0)
             return;
 
         OfferPage(clicker, target, choices, choices.Count, offset, next => OfferProductGroups(clicker, target, action, choices, next));
@@ -99,8 +100,8 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
 
     private void ShowProducts(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action, IReadOnlyList<int> products)
     {
-        var available = houses.FindFurnitureProducts(clicker, target, action);
-        var visible = products.Where(available.Contains).ToArray();
+        var available = FindFurnitureDefinitions(clicker, target, action);
+        var visible = products.Where(productId => available.Any(recipe => recipe.PreviewItemId == productId)).ToArray();
         if (visible.Length == 0)
             return;
 
@@ -116,16 +117,26 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
         var accepted = false;
         dialogue.PerformMakeProductCallback = (productId, count) =>
         {
-            if (!accepted && count == 1 && visible.Contains(productId))
+            var selectedRecipe = available.FirstOrDefault(recipe => recipe.PreviewItemId == productId);
+            if (!accepted && count == 1 && visible.Contains(productId) && selectedRecipe is not null)
             {
                 accepted = true;
-                houses.QueueFurnitureAction(clicker, target, action, productId);
+                houses.QueueFurnitureChoice(clicker, target, action, selectedRecipe.Key);
             }
             return true;
         };
         dialogue.SetMaxCount(1, false);
         dialogue.SetCurrentCount(1, false);
         InteractiveDialogueScript.OpenInteractiveDialogue(clicker, dialogue);
+    }
+
+    public bool CanInstallFlatpack(ICharacter character, IGameObject target, int flatpackItemId) =>
+        FindFurnitureDefinitions(character, target, InstallFlatpack).Any(recipe => recipe.FlatpackItemId == flatpackItemId);
+
+    private ConstructionFurnitureDefinition[] FindFurnitureDefinitions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
+    {
+        var keys = houses.FindFurnitureChoices(character, target, action).ToHashSet();
+        return catalog.Furniture.Where(recipe => keys.Contains(recipe.Key)).ToArray();
     }
 
     public void Offer(ICharacter clicker, IGameObject target, params (string Text, PlayerOwnedHouseAction Action)[] options) =>

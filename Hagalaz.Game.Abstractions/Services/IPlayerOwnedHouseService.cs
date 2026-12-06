@@ -28,9 +28,9 @@ public interface IPlayerOwnedHouseService
     ConstructionFurnitureDefinition? FindInstalledFurniture(ICharacter character, IGameObject target);
     bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action);
     IReadOnlyList<HouseRoomOption> FindRoomOptions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action);
-    IReadOnlyList<int> FindFurnitureProducts(ICharacter character, IGameObject target, PlayerOwnedHouseAction action);
+    IReadOnlyList<ConstructionFurnitureKey> FindFurnitureChoices(ICharacter character, IGameObject target, PlayerOwnedHouseAction action);
     void QueueRoomAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, HouseRoomOption option);
     void QueueAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action);
-    void QueueFurnitureAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, int previewItemId);
+    void QueueFurnitureChoice(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, ConstructionFurnitureKey recipeKey);
     void QueueInstallFlatpack(ICharacter character, IGameObject target, int flatpackItemId);
 }

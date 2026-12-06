@@ -24,7 +24,7 @@ The first housing migration creates the table with one required JSON plan per ho
 
 ### Validate, commit, and project through the existing services
 
-GameWorld supplies action eligibility and room choices. It rechecks eligibility when the queued action runs and validates the room choice against the active layout. `Hagalaz.Game.Scripts` maps object clicks to eligible actions and owns Construction's menus and skill rules, including plot size and room-count limits, purchase price, recipe requirements, costs, and XP. The GameWorld host loads that skill service through the same plugin registration as other scripted skills. Use `MapRegionService` for template and collision changes. A hotspot ID used outside the active house scene retains its normal behavior.
+GameWorld owns host-side action eligibility, target identity, layout topology, and queued-action revalidation. It combines topology-valid room positions and rotations with the progression-eligible room definitions returned by Construction. `Hagalaz.Game.Scripts` maps object clicks to actions, owns Construction menus and skill rules (including plot size, room-count limits, purchase price, recipe requirements, costs, and XP), and returns stable recipe keys for host revalidation. The GameWorld host loads that skill service through the same plugin registration as other scripted skills. Use `MapRegionService` for template and collision changes. A hotspot ID used outside the active house scene retains its normal behavior.
 
 The house scene owns the published rooms, exit, and furniture slots. Each installed slot keeps its recipe with its placed objects so an in-place object ID change preserves furniture identity.
 

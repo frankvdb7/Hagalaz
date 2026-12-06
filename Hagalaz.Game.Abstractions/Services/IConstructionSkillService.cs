@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Services.Model;
 
 namespace Hagalaz.Game.Abstractions.Services;
@@ -6,7 +8,10 @@ namespace Hagalaz.Game.Abstractions.Services;
 public interface IConstructionSkillService
 {
     int HousePrice { get; }
-    bool CanAddRoom(ICharacter character, int x, int y, int roomCount);
+    ConstructionPortalAction? FindPortalAction(IGameObject target, bool hasHouse);
+    IReadOnlyList<ConstructionRoomDefinition> FindAvailableRooms(ICharacter character, int x, int y, int roomCount);
+    IReadOnlyList<ConstructionFurnitureDefinition> FindFurnitureChoices(ICharacter character, ConstructionHotspotDefinition hotspot,
+        ConstructionFurnitureDefinition? installed, ConstructionFurnitureAction action);
 
     bool TryBuyHouse(ICharacter character);
     bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room);

@@ -22,7 +22,7 @@ public sealed class HouseTeaTests
         await foreach (var registration in new HouseKitchenItemScriptFactory(catalog).GetScripts())
             registrations.Add(registration);
 
-        CollectionAssert.AreEqual(catalog.KitchenContent.KitchenBehaviorItemIds.ToArray(), registrations.Select(registration => registration.ItemId).ToArray());
+        CollectionAssert.AreEqual(catalog.KitchenContent.KitchenItemScriptIds.ToArray(), registrations.Select(registration => registration.ItemId).ToArray());
         Assert.IsTrue(registrations.All(registration => registration.ScriptType == typeof(HouseKitchenItem)));
     }
 
@@ -132,19 +132,20 @@ public sealed class HouseTeaTests
     {
         var fixture = new Fixture();
         var catalog = Substitute.For<IConstructionCatalog>();
+        catalog.Rooms.Returns([new ConstructionRoomDefinition("Garden", "Garden", 1, 0, 0, 0)]);
         catalog.Progression.Returns(new ConstructionProgression(1000, 3, 20, [new(15, 4), new(30, 5), new(45, 6), new(60, 7)],
             [new(1, 20), new(38, 21), new(44, 22), new(50, 23), new(56, 24), new(62, 25), new(68, 26),
                 new(74, 27), new(80, 28), new(86, 29), new(92, 30), new(96, 31), new(99, 32)]));
         var construction = new ConstructionSkillService(fixture.Items, NullLogger<ConstructionSkillService>.Instance, catalog);
         fixture.Statistics.GetSkillLevel(StatisticsConstants.Construction).Returns(16);
         fixture.Statistics.LevelForExperience(StatisticsConstants.Construction).Returns(14);
-        Assert.IsFalse(construction.CanAddRoom(fixture.Character, 1, 2, 2));
-        Assert.IsTrue(construction.CanAddRoom(fixture.Character, 2, 2, 2));
+        Assert.AreEqual(0, construction.FindAvailableRooms(fixture.Character, 1, 2, 2).Count);
+        Assert.AreEqual(1, construction.FindAvailableRooms(fixture.Character, 2, 2, 2).Count);
 
         fixture.Statistics.GetSkillLevel(StatisticsConstants.Construction).Returns(39);
         fixture.Statistics.LevelForExperience(StatisticsConstants.Construction).Returns(37);
-        Assert.IsFalse(construction.CanAddRoom(fixture.Character, 2, 2, 20));
-        Assert.IsTrue(construction.CanAddRoom(fixture.Character, 2, 2, 19));
+        Assert.AreEqual(0, construction.FindAvailableRooms(fixture.Character, 2, 2, 20).Count);
+        Assert.AreEqual(1, construction.FindAvailableRooms(fixture.Character, 2, 2, 19).Count);
     }
 
     [TestMethod]

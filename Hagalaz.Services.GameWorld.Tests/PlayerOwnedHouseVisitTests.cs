@@ -44,6 +44,7 @@ using Fixture = Hagalaz.Services.GameWorld.Tests.PlayerOwnedHouseTestData.Fixtur
 
 namespace Hagalaz.Services.GameWorld.Tests;
 
+[TestClass]
 public sealed class PlayerOwnedHouseVisitTests
 {
     [TestMethod]
