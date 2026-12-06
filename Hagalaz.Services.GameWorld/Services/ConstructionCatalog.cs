@@ -19,7 +19,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
 {
     public ConstructionProgression Progression { get; private set; } = null!;
     public ConstructionKitchenContent KitchenContent { get; private set; } = null!;
-    public ImmutableArray<int> HouseSupplyItemIds { get; private set; } = [];
+    public ImmutableArray<int> HouseKitchenItemScriptIds { get; private set; } = [];
     public ImmutableArray<ConstructionRoomDefinition> Rooms { get; private set; } = [];
     public ImmutableArray<ConstructionHotspotDefinition> Hotspots { get; private set; } = [];
     public ImmutableArray<ConstructionFurnitureDefinition> Furniture { get; private set; } = [];
@@ -35,47 +35,10 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             ?? throw new InvalidOperationException("The Construction progression definition is missing.");
         var kitchenContentRow = await repository.FindKitchenContentAsync(cancellationToken)
             ?? throw new InvalidOperationException("The Construction kitchen content definition is missing.");
-        var progression = new ConstructionProgression(progressionRow.HousePrice, progressionRow.InitialPlotWidth,
-            progressionRow.InitialRoomLimit,
-            JsonSerializer.Deserialize<ConstructionLevelLimit[]>(progressionRow.PlotWidthsJson)?.ToImmutableArray() ?? [],
-            JsonSerializer.Deserialize<ConstructionLevelLimit[]>(progressionRow.RoomLimitsJson)?.ToImmutableArray() ?? []);
-        if (progression.HousePrice <= 0 || progression.InitialPlotWidth is < 1 or > 7 ||
-            progression.InitialRoomLimit is < 1 or > PlayerOwnedHousePlan.MaximumRoomCount ||
-            !IsValidProgression(progression.PlotWidths, progression.InitialPlotWidth, 7) ||
-            !IsValidProgression(progression.RoomLimits, progression.InitialRoomLimit, PlayerOwnedHousePlan.MaximumRoomCount))
-            throw new InvalidOperationException("The Construction progression definition is invalid.");
-
-        var kitchenContent = JsonSerializer.Deserialize<ConstructionKitchenContent>(kitchenContentRow.ContentJson)
-            ?? throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
-        var houseSupplyItemIds = HouseSupplyItemIdsOf(kitchenContent).ToArray();
-        ValidateKitchenContent(kitchenContent, houseSupplyItemIds);
-
-        foreach (var row in roomRows)
-        {
-            if (row.RequiredLevel is < 1 or > 99 || row.CoinCost <= 0)
-                throw new InvalidOperationException($"The Construction room definition '{row.RoomKey}' is invalid.");
-
-            var hasAllTemplateFields = row.DisplayName is not null && row.TemplateSourceX is not null && row.TemplateSourceY is not null;
-            var hasNoTemplateFields = row.DisplayName is null && row.TemplateSourceX is null && row.TemplateSourceY is null;
-            if (!hasAllTemplateFields && !hasNoTemplateFields)
-                throw new InvalidOperationException($"The Construction room template definition '{row.RoomKey}' is incomplete.");
-        }
-
-        var supportedRooms = roomRows.Where(row => row.DisplayName is not null).Select(row =>
-        {
-            if (string.IsNullOrWhiteSpace(row.DisplayName) || row.TemplateSourceX is < 232 or > 239 ||
-                row.TemplateSourceY is < 633 or > 639)
-                throw new InvalidOperationException($"The Construction room template definition '{row.RoomKey}' is invalid.");
-            return new ConstructionRoomDefinition(new ConstructionRoomKey(row.RoomKey),
-                new ConstructionRoomTemplate(row.DisplayName, row.TemplateSourceX!.Value, row.TemplateSourceY!.Value),
-                row.RequiredLevel, row.CoinCost);
-        }).ToImmutableArray();
-        if (supportedRooms.IsEmpty || !supportedRooms.Any(room => room.Key == ConstructionRoomKey.Garden) ||
-            supportedRooms.Select(room => (room.SourceX, room.SourceY)).Distinct().Count() != supportedRooms.Length)
-            throw new InvalidOperationException("The Construction room template definitions are invalid.");
-        var rooms = supportedRooms;
-
-        var furniture = furnitureRows.Select(CreateFurniture).ToImmutableArray();
+        var progression = ParseProgression(progressionRow);
+        var (kitchenContent, kitchenItemScriptIds) = ParseKitchenContent(kitchenContentRow.ContentJson);
+        var rooms = ParseRooms(roomRows);
+        var furniture = ParseFurniture(furnitureRows);
         ValidateFurnitureContents(furniture);
         var objectService = scope.ServiceProvider.GetRequiredService<IGameObjectService>();
         var alternateObjectIds = furniture.SelectMany(recipe => new[]
@@ -89,10 +52,11 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
                 throw new InvalidOperationException("A Construction furniture definition references an unknown game object.");
         }
 
-        var placedObjectIds = furniture.SelectMany(recipe => recipe.PlacedObjectIds()).ToHashSet();
+        var placedObjectIds = furniture.SelectMany(recipe => recipe.PlacedObjectIds()).ToArray();
+        var placedObjectIdSet = placedObjectIds.ToHashSet();
         var litObjectIds = furniture.Where(recipe => recipe.HotspotGroup == ConstructionFurnitureGroup.Fireplace)
             .Select(recipe => recipe.Content!.LitObjectId).ToArray();
-        if (HasDuplicateIds(litObjectIds) || litObjectIds.Any(placedObjectIds.Contains))
+        if (HasDuplicateIds(litObjectIds) || litObjectIds.Any(placedObjectIdSet.Contains))
             throw new InvalidOperationException("A Construction fireplace references a conflicting lit object ID.");
         if (furniture.Where(recipe => recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel)
             .Any(recipe => !kitchenContent.Drinks.Any(drink => drink.ItemId == recipe.Content!.BarrelDrinkId)))
@@ -100,7 +64,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         var productItems = furniture.Select(recipe => recipe.PreviewItemId)
             .Concat(furniture.Select(recipe => recipe.FlatpackItemId).Where(id => id != 0));
         if (!furniture.Any(recipe => recipe.Key == ConstructionFurnitureKey.CrudeWoodenChair) || HasDuplicateIds(productItems) ||
-            HasDuplicateIds(furniture.SelectMany(recipe => recipe.PlacedObjectIds())))
+            HasDuplicateIds(placedObjectIds))
             throw new InvalidOperationException("The Construction furniture catalog is missing the starter chair or has duplicate product IDs.");
 
         foreach (var recipe in furniture.Where(recipe => recipe.PredecessorKey is not null))
@@ -118,7 +82,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         Furniture = furniture;
         Progression = progression;
         KitchenContent = kitchenContent;
-        HouseSupplyItemIds = houseSupplyItemIds.Order().ToImmutableArray();
+        HouseKitchenItemScriptIds = kitchenItemScriptIds;
     }
 
     private static void ValidateHotspots(ImmutableArray<ConstructionHotspotDefinition> hotspots,
@@ -202,6 +166,52 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         return true;
     }
 
+    private static ConstructionProgression ParseProgression(Hagalaz.Data.Entities.SkillsConstructionProgressionDefinition row)
+    {
+        var progression = new ConstructionProgression(row.HousePrice, row.InitialPlotWidth, row.InitialRoomLimit,
+            JsonSerializer.Deserialize<ConstructionLevelLimit[]>(row.PlotWidthsJson)?.ToImmutableArray() ?? [],
+            JsonSerializer.Deserialize<ConstructionLevelLimit[]>(row.RoomLimitsJson)?.ToImmutableArray() ?? []);
+        if (progression.HousePrice <= 0 || progression.InitialPlotWidth is < 1 or > 7 ||
+            progression.InitialRoomLimit is < 1 or > PlayerOwnedHousePlan.MaximumRoomCount ||
+            !IsValidProgression(progression.PlotWidths, progression.InitialPlotWidth, 7) ||
+            !IsValidProgression(progression.RoomLimits, progression.InitialRoomLimit, PlayerOwnedHousePlan.MaximumRoomCount))
+            throw new InvalidOperationException("The Construction progression definition is invalid.");
+
+        return progression;
+    }
+
+    private static ImmutableArray<ConstructionRoomDefinition> ParseRooms(IEnumerable<Hagalaz.Data.Entities.SkillsConstructionRoomDefinition> rows)
+    {
+        foreach (var row in rows)
+        {
+            if (row.RequiredLevel is < 1 or > 99 || row.CoinCost <= 0)
+                throw new InvalidOperationException($"The Construction room definition '{row.RoomKey}' is invalid.");
+
+            var hasAllTemplateFields = row.DisplayName is not null && row.TemplateSourceX is not null && row.TemplateSourceY is not null;
+            var hasNoTemplateFields = row.DisplayName is null && row.TemplateSourceX is null && row.TemplateSourceY is null;
+            if (!hasAllTemplateFields && !hasNoTemplateFields)
+                throw new InvalidOperationException($"The Construction room template definition '{row.RoomKey}' is incomplete.");
+        }
+
+        var rooms = rows.Where(row => row.DisplayName is not null).Select(row =>
+        {
+            if (string.IsNullOrWhiteSpace(row.DisplayName) || row.TemplateSourceX is < 232 or > 239 ||
+                row.TemplateSourceY is < 633 or > 639)
+                throw new InvalidOperationException($"The Construction room template definition '{row.RoomKey}' is invalid.");
+            return new ConstructionRoomDefinition(new ConstructionRoomKey(row.RoomKey),
+                new ConstructionRoomTemplate(row.DisplayName, row.TemplateSourceX!.Value, row.TemplateSourceY!.Value),
+                row.RequiredLevel, row.CoinCost);
+        }).ToImmutableArray();
+        if (rooms.IsEmpty || !rooms.Any(room => room.Key == ConstructionRoomKey.Garden) ||
+            rooms.Select(room => (room.SourceX, room.SourceY)).Distinct().Count() != rooms.Length)
+            throw new InvalidOperationException("The Construction room template definitions are invalid.");
+
+        return rooms;
+    }
+
+    private static ImmutableArray<ConstructionFurnitureDefinition> ParseFurniture(
+        IEnumerable<Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition> rows) => rows.Select(CreateFurniture).ToImmutableArray();
+
     private static void ValidateFurnitureContents(ImmutableArray<ConstructionFurnitureDefinition> furniture)
     {
         foreach (var recipe in furniture)
@@ -224,8 +234,10 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
                 throw new InvalidOperationException($"Construction furniture group '{group.Key}' has inconsistent product categories.");
     }
 
-    private static void ValidateKitchenContent(ConstructionKitchenContent content, int[] houseSupplyItemIds)
+    private static (ConstructionKitchenContent Content, ImmutableArray<int> ItemIds) ParseKitchenContent(string json)
     {
+        var content = JsonSerializer.Deserialize<ConstructionKitchenContent>(json)
+            ?? throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
         var tea = content.Tea;
         if (content.BeerGlassItemId <= 0 || content.Drinks.IsDefaultOrEmpty ||
             content.Drinks.Any(drink => drink.ItemId <= 0 || drink.EmptyContainerItemId <= 0 ||
@@ -239,12 +251,15 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             tea.Cups.Any(cup => cup.EmptyItemId <= 0 || cup.PlainItemId <= 0 || cup.MilkyItemId <= 0 || cup.ConstructionBoost <= 0))
             throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
 
-        if (HasDuplicateIds(houseSupplyItemIds) || houseSupplyItemIds.Contains(tea.MilkItemId) ||
-            houseSupplyItemIds.Contains(tea.BucketItemId) || tea.MilkItemId == tea.BucketItemId)
+        var itemIds = GetHouseKitchenItemScriptIds(content).ToImmutableArray();
+        if (HasDuplicateIds(itemIds) || itemIds.Contains(tea.MilkItemId) || itemIds.Contains(tea.BucketItemId) ||
+            tea.MilkItemId == tea.BucketItemId)
             throw new InvalidOperationException("The Construction kitchen content contains conflicting item identities.");
+
+        return (content, itemIds.Order().ToImmutableArray());
     }
 
-    private static IEnumerable<int> HouseSupplyItemIdsOf(ConstructionKitchenContent content)
+    private static IEnumerable<int> GetHouseKitchenItemScriptIds(ConstructionKitchenContent content)
     {
         yield return content.BeerGlassItemId;
         foreach (var drink in content.Drinks)

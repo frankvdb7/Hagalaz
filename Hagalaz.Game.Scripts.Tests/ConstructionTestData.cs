@@ -24,7 +24,7 @@ internal static class ConstructionTestData
     {
         var catalog = Substitute.For<IConstructionCatalog>();
         catalog.KitchenContent.Returns(KitchenContent);
-        catalog.HouseSupplyItemIds.Returns(ImmutableArray<int>.Empty);
+        catalog.HouseKitchenItemScriptIds.Returns(ImmutableArray<int>.Empty);
         return catalog;
     }
 }

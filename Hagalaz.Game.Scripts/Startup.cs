@@ -88,6 +88,8 @@ namespace Hagalaz.Game.Scripts
             services.AddTransient<WaterContainerFiller>();
             services.AddTransient<KitchenSupplies>();
             services.AddTransient<HouseTea>();
+            services.AddTransient<HouseConstructionInteraction>();
+            services.AddTransient<HouseConstructionMenu>();
             services.AddTransient<SmeltTask>();
             services.AddTransient<CutGemTask>();
             services.AddTransient<SilverTask>();

@@ -29,8 +29,10 @@ public sealed class KitchenSinkTests
         catalog.KitchenContent.Returns(ConstructionTestData.KitchenContent);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var builder = Substitute.For<IItemBuilder>();
-        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(), new WaterContainerFiller(builder),
-            new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog), new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
+        var kitchen = new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog);
+        var interaction = new HouseConstructionInteraction(houses, catalog, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var script = new HouseKitchenObject(interaction, new WaterContainerFiller(builder), kitchen,
+            new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(target);
         var cooking = Substitute.For<ICookingService>();
         var used = Substitute.For<IItem>();
@@ -73,8 +75,9 @@ public sealed class KitchenSinkTests
         var sink = Substitute.For<IGameObject>();
         sink.Id.Returns(13559);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
-        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(),
-            new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog),
+        var kitchen = new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog);
+        var interaction = new HouseConstructionInteraction(houses, catalog, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var script = new HouseKitchenObject(interaction, new WaterContainerFiller(builder), kitchen,
             new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(sink);
 
@@ -124,8 +127,9 @@ public sealed class KitchenSinkTests
 
         var items = new TestItemBuilder(ComposedTestContainer.CreateTestItem);
         var tea = new HouseTea(houses, items, NullLogger<HouseTea>.Instance, catalog);
-        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(), new WaterContainerFiller(items),
-            new KitchenSupplies(items, Substitute.For<IItemService>(), catalog), tea);
+        var kitchen = new KitchenSupplies(items, Substitute.For<IItemService>(), catalog);
+        var interaction = new HouseConstructionInteraction(houses, catalog, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var script = new HouseKitchenObject(interaction, new WaterContainerFiller(items), kitchen, tea);
         script.Initialize(sink);
 
         Assert.IsTrue(script.UseItemOnGameObject(kettle, character));

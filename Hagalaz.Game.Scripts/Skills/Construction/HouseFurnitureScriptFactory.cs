@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Collections.Generic;
+using Hagalaz.Game.Abstractions.Services.Model;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
@@ -9,9 +11,26 @@ public sealed class HouseFurnitureScriptFactory(IConstructionCatalog catalog) : 
     public async IAsyncEnumerable<(int objectId, Type scriptType)> GetScripts()
     {
         await Task.CompletedTask;
-        var markerIds = catalog.Hotspots.SelectMany(hotspot => hotspot.MarkerIds());
-        var furnitureIds = catalog.Furniture.SelectMany(recipe => recipe.PlacedObjectIds());
-        foreach (var id in markerIds.Concat(furnitureIds).Distinct())
-            yield return (id, typeof(HouseObject));
+        var scripts = new Dictionary<int, Type>();
+        foreach (var id in catalog.Hotspots.SelectMany(hotspot => hotspot.MarkerIds()).Distinct())
+            scripts.TryAdd(id, typeof(HouseObject));
+
+        foreach (var recipe in catalog.Furniture)
+        {
+            var script = recipe.HotspotGroup switch
+            {
+                var group when group == ConstructionFurnitureGroup.Fireplace => typeof(HouseFireplaceObject),
+                var group when group == ConstructionFurnitureGroup.DiningBench => typeof(HouseDiningBenchObject),
+                var group when group.Value.StartsWith("Kitchen", StringComparison.Ordinal) => typeof(HouseKitchenObject),
+                _ => typeof(HouseObject)
+            };
+            foreach (var id in recipe.PlacedObjectIds())
+                scripts[id] = script;
+            if (recipe.Content is { LitObjectId: > 0 } content)
+                scripts[content.LitObjectId] = typeof(HouseFireplaceObject);
+        }
+
+        foreach (var (id, script) in scripts)
+            yield return (id, script);
     }
 }

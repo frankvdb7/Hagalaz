@@ -100,7 +100,7 @@ public sealed class DiningBenchTests
         character.DidNotReceive().AddState(Arg.Any<IState>());
     }
 
-    private static (HouseObject Script, ICharacter Character, IGameObject Bench, IPlayerOwnedHouseService Houses) CreateBench(int rotation)
+    private static (HouseDiningBenchObject Script, ICharacter Character, IGameObject Bench, IPlayerOwnedHouseService Houses) CreateBench(int rotation)
     {
         var character = Substitute.For<ICharacter>();
         character.Appearance.RenderId = 1426;
@@ -112,9 +112,9 @@ public sealed class DiningBenchTests
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var builder = Substitute.For<IItemBuilder>();
         var catalog = ConstructionTestData.CreateCatalog();
-        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(),
-            new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog),
-            new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
+        var kitchen = new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog);
+        var interaction = new HouseConstructionInteraction(houses, catalog, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var script = new HouseDiningBenchObject(interaction);
         script.Initialize(bench);
         return (script, character, bench, houses);
     }

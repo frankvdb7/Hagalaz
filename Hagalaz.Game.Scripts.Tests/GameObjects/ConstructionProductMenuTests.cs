@@ -25,20 +25,31 @@ public sealed class ConstructionProductMenuTests
         var catalog = Substitute.For<IConstructionCatalog>();
         catalog.Hotspots.Returns([
             new ConstructionHotspotDefinition("Parlour", "Rug", "Rug", 20001, 20002, 20003),
-            new ConstructionHotspotDefinition("Bedroom", "Rug", "Rug", 20001, 20002, 20003)
+            new ConstructionHotspotDefinition("Bedroom", "Rug", "Rug", 20001, 20002, 20003),
+            new ConstructionHotspotDefinition("Parlour", "Fireplace", "Fireplace", 20004),
+            new ConstructionHotspotDefinition("Kitchen", "Stove", "KitchenStove", 20005),
+            new ConstructionHotspotDefinition("DiningRoom", "Bench", "DiningBench", 20006)
         ]);
         catalog.Furniture.Returns([
             new ConstructionFurnitureDefinition("BrownRug", 13590, 8316, 2, [new(8790, 2)], [], 0, 2347, 8794,
-                30, "Rug", CompanionObjectId: 13589, Content: new ConstructionFurnitureContent([], RugCornerObjectId: 13588))
+                30, "Rug", CompanionObjectId: 13589, Content: new ConstructionFurnitureContent([], RugCornerObjectId: 13588)),
+            new ConstructionFurnitureDefinition("Fireplace", 13609, 8325, 3, [new(1761, 3)], [], 0, 2347, 8794,
+                30, "Fireplace", Content: new ConstructionFurnitureContent([], LitObjectId: 13610)),
+            new ConstructionFurnitureDefinition("Stove", 13560, 8237, 5, [new(960, 5)], [], 0, 2347, 8794, 30, "KitchenStove"),
+            new ConstructionFurnitureDefinition("Bench", 13300, 8108, 5, [new(960, 5)], [], 0, 2347, 8794, 30, "DiningBench")
         ]);
 
         var registrations = new List<(int ObjectId, Type ScriptType)>();
         await foreach (var script in new HouseFurnitureScriptFactory(catalog).GetScripts())
             registrations.Add(script);
 
-        CollectionAssert.AreEquivalent(new[] { 20001, 20002, 20003, 13588, 13589, 13590 },
+        CollectionAssert.AreEquivalent(new[] { 20001, 20002, 20003, 20004, 20005, 20006, 13588, 13589, 13590, 13609, 13610, 13560, 13300 },
             registrations.Select(script => script.ObjectId).ToArray());
-        Assert.IsTrue(registrations.All(script => script.ScriptType == typeof(HouseObject)));
+        Assert.AreEqual(typeof(HouseObject), registrations.Single(script => script.ObjectId == 20001).ScriptType);
+        Assert.AreEqual(typeof(HouseFireplaceObject), registrations.Single(script => script.ObjectId == 13609).ScriptType);
+        Assert.AreEqual(typeof(HouseFireplaceObject), registrations.Single(script => script.ObjectId == 13610).ScriptType);
+        Assert.AreEqual(typeof(HouseKitchenObject), registrations.Single(script => script.ObjectId == 13560).ScriptType);
+        Assert.AreEqual(typeof(HouseDiningBenchObject), registrations.Single(script => script.ObjectId == 13300).ScriptType);
     }
 
     [TestMethod]
@@ -61,8 +72,8 @@ public sealed class ConstructionProductMenuTests
         var productIds = catalog.Furniture.Select(recipe => recipe.PreviewItemId).ToArray();
         houses.FindFurnitureProducts(owner, target, MakeFlatpack).Returns(productIds);
         var builder = Substitute.For<IItemBuilder>();
-        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(), new WaterContainerFiller(builder),
-            new KitchenSupplies(builder, itemService, catalog), new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
+        var kitchen = new KitchenSupplies(builder, itemService, catalog);
+        var script = new HouseObject(new HouseConstructionInteraction(houses, catalog, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen)));
         script.Initialize(target);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option5Click);
@@ -97,8 +108,10 @@ public sealed class ConstructionProductMenuTests
             Content: new ConstructionFurnitureContent([7738, 1927, 1944, 1933]));
         houses.FindInstalledFurniture(owner, target).Returns(larder);
         var builder = Substitute.For<IItemBuilder>();
-        var script = new HouseObject(houses, catalog, Substitute.For<IConstructionSkillService>(), new WaterContainerFiller(builder),
-            new KitchenSupplies(builder, itemService, catalog), new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
+        var kitchen = new KitchenSupplies(builder, itemService, catalog);
+        var interaction = new HouseConstructionInteraction(houses, catalog, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var script = new HouseKitchenObject(interaction, new WaterContainerFiller(builder), kitchen,
+            new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(target);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);

@@ -1,3 +1,4 @@
+using System.Linq;
 using Hagalaz.Game.Abstractions.Builders.Item;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -45,8 +46,11 @@ public sealed class HouseFireplaceTests
         Assert.AreEqual(litId, fixture.Target.Id);
         timer.Tick();
         Assert.AreEqual(unlitId, fixture.Target.Id);
-        fixture.Objects.Received(2).UpdateGameObject(Arg.Is<GameObjectUpdate>(update =>
-            ReferenceEquals(update.Instance, fixture.Target) && update.Rotation == 2));
+        var updates = fixture.Objects.ReceivedCalls().SelectMany(call => call.GetArguments().OfType<GameObjectUpdate>())
+            .Where(update => update.Rotation == 2).ToArray();
+        Assert.AreEqual(2, updates.Length);
+        Assert.AreSame(fixture.Target, updates[0].Instance);
+        Assert.AreSame(fixture.Target, updates[1].Instance);
     }
 
     [TestMethod]
@@ -114,7 +118,7 @@ public sealed class HouseFireplaceTests
         public ICharacter Character { get; } = Substitute.For<ICharacter>();
         public IGameObject Target { get; } = Substitute.For<IGameObject>();
         public IGameObjectService Objects { get; } = Substitute.For<IGameObjectService>();
-        public HouseObject Script { get; }
+        public HouseFireplaceObject Script { get; }
         public ITaskItem? Burnout { get; private set; }
 
         public Fixture(int unlitId)
@@ -134,9 +138,9 @@ public sealed class HouseFireplaceTests
             Character.ServiceProvider.Returns(provider);
             var builder = Substitute.For<IItemBuilder>();
             var catalog = ConstructionTestData.CreateCatalog();
-            Script = new HouseObject(_houses, catalog, Substitute.For<IConstructionSkillService>(),
-                new WaterContainerFiller(builder), new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog),
-                new HouseTea(_houses, builder, NullLogger<HouseTea>.Instance, catalog));
+            var kitchen = new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog);
+            var interaction = new HouseConstructionInteraction(_houses, catalog, new HouseConstructionMenu(_houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+            Script = new HouseFireplaceObject(interaction);
             Script.Initialize(Target);
         }
 
