@@ -158,15 +158,15 @@ public sealed record ConstructionKitchenContent(int BeerGlassItemId, ImmutableAr
                 throw new InvalidOperationException($"The Construction drink definition '{drink.ItemId}' is invalid.");
         }
 
-        var itemIds = KitchenItemScriptIds;
+        var itemIds = KitchenScriptItemIds;
         if (itemIds.Any(id => id <= 0) || itemIds.Distinct().Count() != itemIds.Length ||
             itemIds.Contains(Tea.MilkItemId) || itemIds.Contains(Tea.BucketItemId))
             throw new InvalidOperationException("The Construction kitchen content contains conflicting item identities.");
     }
 
-    public ImmutableArray<int> KitchenItemScriptIds => GetKitchenItemScriptIds().Order().ToImmutableArray();
+    public ImmutableArray<int> KitchenScriptItemIds => GetKitchenScriptItemIds().Order().ToImmutableArray();
 
-    private IEnumerable<int> GetKitchenItemScriptIds()
+    private IEnumerable<int> GetKitchenScriptItemIds()
     {
         yield return BeerGlassItemId;
         foreach (var drink in Drinks)
