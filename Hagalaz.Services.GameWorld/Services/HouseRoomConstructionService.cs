@@ -48,8 +48,11 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
         else
             next = currentPlan with { Rooms = currentPlan.Rooms.Remove(currentPlan.Rooms.Single(placed => placed.Position == position)) };
 
-        if (!ValidatePlanChange(character, visit, next, token))
+        if (visit.Scene.ValidatePlanChange(next, token) is { } validationError)
+        {
+            visits.ReportUnbuildablePlan(character, validationError);
             return;
+        }
 
         if (room is not null && !construction.TryBuildRoom(character, room))
         {
@@ -99,20 +102,6 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
 
     private ConstructionRoomDefinition FindRoom(string key) =>
         catalog.Rooms.Single(room => room.Key == new ConstructionRoomKey(key));
-
-    private bool ValidatePlanChange(ICharacter character, HouseVisit visit, PlayerOwnedHousePlan plan, CancellationToken token)
-    {
-        try
-        {
-            visit.Scene.ValidatePlan(plan);
-            return true;
-        }
-        catch (Exception exception) when (!token.IsCancellationRequested)
-        {
-            visits.ReportUnbuildablePlan(character, exception);
-            return false;
-        }
-    }
 
     private HouseVisit? FindActionVisit(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, bool pending)
     {

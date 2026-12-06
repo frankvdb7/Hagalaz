@@ -53,8 +53,11 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
 
         var (visit, slot) = current;
         var next = ChangeFurniture(plan, slot, null);
-        if (!ValidatePlanChange(character, visit, next, token))
+        if (visit.Scene.ValidatePlanChange(next, token) is { } validationError)
+        {
+            visits.ReportUnbuildablePlan(character, validationError);
             return;
+        }
 
         owner.HousePlan = next;
         await snapshots.CaptureAndWaitForCommitAsync(character, token);
@@ -102,7 +105,13 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
             return;
 
         var next = ChangeFurniture(plan, slot, furniture);
-        var prepared = PrepareFurniture(character, visit, slot, furniture, next, token);
+        if (visit.Scene.ValidatePlanChange(next, token) is { } validationError)
+        {
+            visits.ReportUnbuildablePlan(character, validationError);
+            return;
+        }
+
+        var prepared = PrepareFurniture(character, visit, slot, furniture, token);
         if (prepared is null)
             return;
 
@@ -173,11 +182,8 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         catalog.Furniture.Where(recipe => recipe.HotspotGroup == slot.Definition.FurnitureGroup && recipe.PredecessorKey == slot.Recipe?.Key);
 
     private IGameObject?[]? PrepareFurniture(ICharacter character, HouseVisit visit, HouseScene.FurnitureSlot slot,
-        ConstructionFurnitureDefinition furniture, PlayerOwnedHousePlan next, CancellationToken token)
+        ConstructionFurnitureDefinition furniture, CancellationToken token)
     {
-        if (!ValidatePlanChange(character, visit, next, token))
-            return null;
-
         try
         {
             return slot.Prepare(furniture);
@@ -186,20 +192,6 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         {
             visits.ReportUnbuildablePlan(character, exception);
             return null;
-        }
-    }
-
-    private bool ValidatePlanChange(ICharacter character, HouseVisit visit, PlayerOwnedHousePlan plan, CancellationToken token)
-    {
-        try
-        {
-            visit.Scene.ValidatePlan(plan);
-            return true;
-        }
-        catch (Exception exception) when (!token.IsCancellationRequested)
-        {
-            visits.ReportUnbuildablePlan(character, exception);
-            return false;
         }
     }
 

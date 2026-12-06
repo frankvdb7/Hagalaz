@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Threading;
 using Hagalaz.Characters.Messages.Model;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Model;
@@ -65,6 +66,19 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
     }
 
     internal void ValidatePlan(PlayerOwnedHousePlan plan) => ValidatePlan(plan, catalog, templates, _definitions);
+
+    internal Exception? ValidatePlanChange(PlayerOwnedHousePlan plan, CancellationToken token)
+    {
+        try
+        {
+            ValidatePlan(plan);
+            return null;
+        }
+        catch (Exception exception) when (!token.IsCancellationRequested)
+        {
+            return exception;
+        }
+    }
 
     internal void Load(PlayerOwnedHousePlan plan)
     {
