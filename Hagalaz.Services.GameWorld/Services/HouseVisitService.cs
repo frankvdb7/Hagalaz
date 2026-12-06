@@ -58,6 +58,11 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     internal bool CanPerformLeaveAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
         action == Leave && FindActiveVisitForTarget(character, target)?.Scene.IsExit(target) == true;
 
+    internal PlayerOwnedHousePlan? FindPurchasePlan(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner) =>
+        owner.HousePlan is { Entrance: null } plan && CanPerformPortalAction(character, target, owner, BuyHouse, pending: false)
+            ? plan
+            : null;
+
     public bool IsInHouse(ICharacter character) =>
         _activeVisits.TryGetValue(character, out var visit) && !visit.Leaving && !logouts.IsPending(character) &&
         character.Location.Dimension == visit.Scene.Region.BaseLocation.Dimension && character.Location.RegionId == visit.Scene.Region.Id;
@@ -106,8 +111,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     internal async Task<bool> CanPurchaseHouseAsync(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
         PlayerOwnedHousePlan proposedPlan, CancellationToken token)
     {
-        if (owner.HousePlan is not { Entrance: null } currentPlan ||
-            !CanPerformPortalAction(character, target, owner, BuyHouse, pending: false))
+        if (FindPurchasePlan(character, target, owner) is not { } currentPlan)
             return false;
 
         try

@@ -28,7 +28,9 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
 
         return action switch
         {
-            BuyHouse or Enter or EnterBuildingMode when character is IPlayerOwnedHouseOwner owner =>
+            BuyHouse when character is IPlayerOwnedHouseOwner owner =>
+                visits.FindPurchasePlan(character, target, owner) is not null,
+            Enter or EnterBuildingMode when character is IPlayerOwnedHouseOwner owner =>
                 visits.CanPerformPortalAction(character, target, owner, action, pending: false),
             BuildRoom or RemoveRoom => rooms.CanPerformAction(character, target, action, pending: false),
             BuildFurniture or UpgradeFurniture or RemoveFurniture or InstallFlatpack or MakeFlatpack =>
