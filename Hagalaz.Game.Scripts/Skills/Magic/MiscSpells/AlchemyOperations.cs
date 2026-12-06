@@ -22,7 +22,7 @@ internal static class AlchemyOperations
         int graphicId,
         double experience)
     {
-        if (item.ItemScript.IsHouseSupply || caster.HasState<AlchingState>()) return false;
+        if (item.ItemScript is IHouseSupplyItemScript || caster.HasState<AlchingState>()) return false;
         if (!caster.Magic.CheckMagicLevel(definition.RequiredLevel)) return false;
 
         var requiredRunes = definition.RequiredRunes.ToArray();

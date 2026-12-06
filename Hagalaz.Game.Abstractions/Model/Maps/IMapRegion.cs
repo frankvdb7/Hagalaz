@@ -51,8 +51,9 @@ namespace Hagalaz.Game.Abstractions.Model.Maps
         /// <summary>
         /// Checks if this region can be destroyed (e.g., when it is empty).
         /// </summary>
+        /// <param name="skipIdleDelay">Whether to skip the idle delay for an explicitly vacated private dimension. Content checks still apply.</param>
         /// <returns><c>true</c> if the region can be destroyed; otherwise, <c>false</c>.</returns>
-        bool CanDestroy();
+        bool CanDestroy(bool skipIdleDelay = false);
 
         /// <summary>
         /// Checks if this region can be suspended (made idle) to save resources.

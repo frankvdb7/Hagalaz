@@ -13,10 +13,8 @@ namespace Hagalaz.Game.Scripts.Skills.Construction;
 [ItemScriptMetaData([7688, 7690, 7691, 7692, 7694, 7696, 7698, 7700, 7702, 7704, 7706, 7708, 7710, 7712, 7714,
     7716, 7718, 7720, 7722, 7724, 7726, 7728, 7730, 7731, 7732, 7733, 7734, 7735, 7736, 7737, 7738,
     7740, 7742, 7744, 7746, 7748, 7752, 7754])]
-public sealed class HouseKitchenItem(IPlayerOwnedHouseService houses, IItemBuilder items, HouseTea tea) : ItemScript
+public sealed class HouseKitchenItem(IPlayerOwnedHouseService houses, IItemBuilder items, HouseTea tea) : ItemScript, IHouseSupplyItemScript
 {
-    public override bool IsHouseSupply => true;
-
     public override bool CanTradeItem(IItem item, ICharacter character) => false;
 
     public override bool CanDropItem(IItem item, ICharacter character) => false;

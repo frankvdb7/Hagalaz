@@ -18,8 +18,6 @@ namespace Hagalaz.Game.Scripts.Model.Items
     /// </summary>
     public abstract class ItemScript : IItemScript
     {
-        public virtual bool IsHouseSupply => false;
-
         /// <summary>
         /// Get's if specific item can be deposited to bank.
         /// </summary>

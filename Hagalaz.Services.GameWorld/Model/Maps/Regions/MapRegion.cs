@@ -250,23 +250,24 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
             return true;
         }
 
-        public bool CanDestroy()
+        public bool CanDestroy(bool skipIdleDelay = false)
         {
             if (IsDynamic && BaseLocation.Dimension == 0)
             {
                 return false;
             }
 
-            if (_idleSince is not { } idleSince || _timeProvider.GetElapsedTime(idleSince) <= TimeSpan.FromMinutes(5))
+            if (_idleSince is not { } idleSince)
             {
                 return false;
             }
 
-            return CanDestroyContents();
-        }
+            var vacatedPrivateRegion = skipIdleDelay && BaseLocation.Dimension != 0;
+            if (!vacatedPrivateRegion && _timeProvider.GetElapsedTime(idleSince) <= TimeSpan.FromMinutes(5))
+            {
+                return false;
+            }
 
-        internal bool CanDestroyContents()
-        {
             if (AnyCreature(c => !c.CanDestroy()))
             {
                 return false;

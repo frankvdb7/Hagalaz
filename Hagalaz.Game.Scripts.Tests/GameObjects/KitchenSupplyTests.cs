@@ -82,7 +82,7 @@ public sealed class KitchenSupplyTests
 
         inventory.Received(1).ReplaceItem(3, glass);
         stats.Received(1).HealSkill(StatisticsConstants.Cooking, 85, 5);
-        Assert.IsTrue(script.IsHouseSupply);
+        Assert.IsInstanceOfType<IHouseSupplyItemScript>(script);
         Assert.IsFalse(script.CanTradeItem(drink, owner));
     }
 

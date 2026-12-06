@@ -6,6 +6,7 @@ using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Builders.HitSplat;
 using Hagalaz.Game.Abstractions.Builders.Item;
 using Hagalaz.Game.Abstractions.Collections;
+using Hagalaz.Game.Abstractions.Logic.Dehydrations;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -25,6 +26,8 @@ using Hagalaz.Services.GameWorld.Builders;
 using Hagalaz.Services.GameWorld.Data;
 using Hagalaz.Services.GameWorld.Data.Model;
 using Hagalaz.Services.GameWorld.Logic.Characters;
+using Hagalaz.Services.GameWorld.Logic.Characters.Model;
+using Hagalaz.Services.GameWorld.Logic.Dehydrators;
 using Hagalaz.Services.GameWorld.Model.Creatures;
 using Hagalaz.Services.GameWorld.Model.Creatures.Characters;
 using Hagalaz.Services.GameWorld.Plugins;
@@ -80,14 +83,39 @@ public sealed class PlayerOwnedHouseServiceTests
     [TestMethod]
     public void HouseLayout_RoundTripsThroughTheTypedSnapshot()
     {
+        using var fixture = new Fixture();
         using var player = CreatePlayer();
         using var restored = CreatePlayer();
-        var binding = new PlayerOwnedHouseSnapshot();
+        var binding = new PlayerOwnedHouseSnapshot(fixture.Houses);
         var plan = ParlourPlan with { Rooms = ParlourPlan.Rooms.SetItem(1, ParlourPlan.Rooms[1] with { Furnishings = [new("ChairEast", "CrudeWoodenChair")] }) };
         var model = new CharacterModel { HousePlan = plan };
         binding.Hydrate(player.Owner, model);
         binding.Hydrate(restored.Owner, binding.Dehydrate(player.Owner, new CharacterModel()));
         Assert.AreEqual(plan, ((IPlayerOwnedHouseOwner)restored.Owner).HousePlan);
+    }
+
+    [TestMethod]
+    public async Task HouseSnapshot_SavesReturnCoordinatesOnlyDuringAHouseVisit()
+    {
+        using var fixture = new Fixture();
+        using var player = new Scenario(Substitute.For<ICharacter, IPlayerOwnedHouseOwner, IDehydratable<HydratedDetailsDto>>());
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
+        ((IDehydratable<HydratedDetailsDto>)owner).Dehydrate().Returns(_ =>
+            new HydratedDetailsDto { CoordX = owner.Location.X, CoordY = owner.Location.Y, CoordZ = owner.Location.Z });
+        var details = new DetailsDehydrator();
+        var snapshots = new CharacterDehydrationService([details, new PlayerOwnedHouseSnapshot(fixture.Houses)]);
+        fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
+        await fixture.TickUntil(() => fixture.Houses.IsInHouse(owner));
+
+        var privateDetails = details.Dehydrate(owner, new CharacterModel()).Details;
+        Assert.AreEqual((owner.Location.X, owner.Location.Y, owner.Location.Z), (privateDetails.CoordX, privateDetails.CoordY, privateDetails.CoordZ));
+        var saved = snapshots.Dehydrate(owner).Details;
+        Assert.AreEqual((2953, 3224, 0), (saved.CoordX, saved.CoordY, saved.CoordZ));
+
+        owner.Movement.Teleport(Teleport.Create(Location.Create(3200, 3200, 0)));
+        await fixture.TickUntil(() => owner.Location.Dimension == 0);
+        saved = snapshots.Dehydrate(owner).Details;
+        Assert.AreEqual((3200, 3200, 0), (saved.CoordX, saved.CoordY, saved.CoordZ));
     }
 
     [TestMethod]
@@ -194,7 +222,7 @@ public sealed class PlayerOwnedHouseServiceTests
 
         CharacterModel? captured = null;
         (double Experience, int Planks, int IronNails, int SteelNails) progressAtSnapshot = default;
-        var houseSnapshot = new PlayerOwnedHouseSnapshot();
+        var houseSnapshot = new PlayerOwnedHouseSnapshot(fixture.Houses);
         fixture.Dehydration.Dehydrate(character).Returns(_ =>
         {
             progressAtSnapshot = (character.Statistics.GetSkillExperience(StatisticsConstants.Construction), character.Inventory.Items.GetCountById(960),
@@ -269,7 +297,7 @@ public sealed class PlayerOwnedHouseServiceTests
         });
         owner.EventManager.Returns(events);
         CharacterModel? captured = null;
-        var binding = new PlayerOwnedHouseSnapshot();
+        var binding = new PlayerOwnedHouseSnapshot(fixture.Houses);
         fixture.Dehydration.Dehydrate(owner).Returns(_ => captured = binding.Dehydrate(owner, new CharacterModel()));
 
         fixture.Houses.QueueFurnitureAction(owner, hotspot, BuildFurniture, 8309);
@@ -1305,8 +1333,10 @@ public sealed class PlayerOwnedHouseServiceTests
                 NullLogger<MapRegionService>.Instance, Substitute.For<IMapper>(), _services.GetRequiredService<IMapRegionLoadScheduler>(),
                 Scheduler, _services.GetRequiredService<IEntityStore>(), Clock);
             Cleanup = new(Maps, NullLogger<MapRegionBackgroundService>.Instance);
+            var scopeFactory = _services.GetRequiredService<IServiceScopeFactory>();
+            var snapshots = new CharacterSnapshotCommitter(_state, scopeFactory, NullLogger<CharacterSnapshotCommitter>.Instance);
             Houses = new(Maps, Cleanup, builder, _services.GetRequiredService<IConstructionSkillService>(), definitions, _characters, Logouts,
-                _state, _services.GetRequiredService<IServiceScopeFactory>(), Scheduler, NullLogger<PlayerOwnedHouseService>.Instance);
+                snapshots, scopeFactory, Scheduler, NullLogger<PlayerOwnedHouseService>.Instance);
             var entrance = Location.Create(2951, 3222, 0);
             var region = Maps.GetOrCreateMapRegion(entrance.RegionId, 0);
             region.MarkReady();
@@ -1357,9 +1387,7 @@ public sealed class PlayerOwnedHouseServiceTests
 
         public void GiveHouseSupply(ICharacter character, int id)
         {
-            var script = Substitute.For<IItemScript>();
-            script.IsHouseSupply.Returns(true);
-            _itemScenario.DefineItemScript(id, script);
+            _itemScenario.DefineItemScript(id, Substitute.For<IItemScript, IHouseSupplyItemScript>());
             Give(character, id, 1);
         }
 

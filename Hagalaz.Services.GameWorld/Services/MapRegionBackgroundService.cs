@@ -5,7 +5,6 @@ using System.Threading.Channels;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Maps;
 using Hagalaz.Game.Abstractions.Services;
-using Hagalaz.Services.GameWorld.Model.Maps.Regions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -82,8 +81,7 @@ namespace Hagalaz.Services.GameWorld.Services
                     _regionService.TrySuspendMapRegion(region);
 
                 var idle = _regionService.FindIdleRegionsByDimension(dimension.Id);
-                if (idle.Any(region => region is not MapRegion worldRegion || !worldRegion.CanDestroyContents()) ||
-                    !_regionService.TryRemoveIdleDimension(dimension, idle))
+                if (!_regionService.TryRemoveIdleDimension(dimension, idle, skipIdleDelay: true))
                     continue;
 
                 _vacatedDimensions.Remove(dimension);
@@ -120,7 +118,7 @@ namespace Hagalaz.Services.GameWorld.Services
 
                 var idle = _regionService.FindIdleRegionsByDimension(dimension.Id);
                 if (dimension.Id != 0 && !occupiedDimensions.Contains(dimension.Id) && idle.Any(region => region.IsDynamic) &&
-                    idle.All(region => !visibleRegions.Contains(region) && region.CanDestroy()) &&
+                    idle.All(region => !visibleRegions.Contains(region)) &&
                     _regionService.TryRemoveIdleDimension(dimension, idle))
                 {
                     foreach (var region in idle)

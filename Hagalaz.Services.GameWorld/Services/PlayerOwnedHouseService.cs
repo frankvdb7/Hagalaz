@@ -7,6 +7,7 @@ using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Events;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
+using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Game.Abstractions.Model.Maps;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
@@ -29,7 +30,7 @@ internal sealed class PlayerOwnedHouseService(
     IConstructionCatalog catalog,
     ICharacterStore characters,
     CharacterLogoutState logouts,
-    CharacterPersistenceState snapshots,
+    CharacterSnapshotCommitter snapshots,
     IServiceScopeFactory scopeFactory,
     IRsTaskService scheduler,
     ILogger<PlayerOwnedHouseService> logger) : IPlayerOwnedHouseService
@@ -171,7 +172,7 @@ internal sealed class PlayerOwnedHouseService(
 
         regionCleanup.ReclaimWhenVacant(visit.Dimension);
 
-        var supplies = character.Inventory.Items.Where(item => item?.ItemScript.IsHouseSupply == true).ToArray();
+        var supplies = character.Inventory.Items.Where(item => item?.ItemScript is IHouseSupplyItemScript).ToArray();
         foreach (var item in supplies)
             character.Inventory.TryRemoveItemExact(item!, character.Inventory.Items.GetInstanceSlot(item!));
 
@@ -232,7 +233,7 @@ internal sealed class PlayerOwnedHouseService(
                 if (product is null)
                     return;
                 if (construction.TryMakeFlatpack(character, product))
-                    await SaveChangeAsync(character, token);
+                    await snapshots.CaptureAndWaitForCommitAsync(character, token);
                 else
                     character.SendChatMessage("You don't meet the requirements to make that flatpack.");
                 return;
@@ -281,7 +282,7 @@ internal sealed class PlayerOwnedHouseService(
             if (action is BuildFurniture or UpgradeFurniture)
                 construction.AwardFurnitureExperience(character, furniture!);
 
-            await SaveChangeAsync(character, token);
+            await snapshots.CaptureAndWaitForCommitAsync(character, token);
             if (active.Leaving || !_visits.TryGetValue(character, out var current) || !ReferenceEquals(active, current) ||
                 !maps.IsCurrentMapRegion(active.Scene.Region.Id, active.Scene.Region.BaseLocation.Dimension, active.Scene.Region))
                 return;
@@ -332,7 +333,7 @@ internal sealed class PlayerOwnedHouseService(
         }
 
         owner.HousePlan = plan;
-        await SaveChangeAsync(character, token);
+        await snapshots.CaptureAndWaitForCommitAsync(character, token);
         if (ReferenceEquals(characters.FindByMasterId(character.MasterId), character) && !logouts.IsPending(character))
             character.SendChatMessage("You bought a house. Use the portal to enter.");
     }
@@ -380,29 +381,6 @@ internal sealed class PlayerOwnedHouseService(
             RemoveRoom or RemoveFurniture => true,
             _ => throw new ArgumentOutOfRangeException(nameof(action), action, "Unknown construction mutation.")
         };
-
-    private async Task SaveChangeAsync(ICharacter character, CancellationToken token)
-    {
-        var committed = snapshots.WaitForNextCommitAsync(character.MasterId, character.Session.SessionGeneration);
-        try
-        {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var snapshot = scope.ServiceProvider.GetRequiredService<ICharacterDehydrationService>().Dehydrate(character) with
-            {
-                SnapshotRevision = snapshots.NextRevision(character.MasterId)
-            };
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            await scope.ServiceProvider.GetRequiredService<ICharacterPersistenceService>()
-                .PersistAsync(character.MasterId, snapshot, force: true, timeout.Token);
-        }
-        catch (Exception exception) when (!token.IsCancellationRequested)
-        {
-            logger.LogWarning(exception, "Immediate housing snapshot handoff failed for {MasterId}; the normal snapshot path will retry", character.MasterId);
-        }
-
-        await committed.WaitAsync(token);
-    }
 
     private async Task EnterAsync(ICharacter character, IGameObject target, bool buildingMode, CancellationToken token)
     {

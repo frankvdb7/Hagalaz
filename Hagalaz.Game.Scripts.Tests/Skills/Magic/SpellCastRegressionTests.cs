@@ -141,6 +141,24 @@ public sealed class SpellCastRegressionTests
     }
 
     [TestMethod]
+    public void Alchemy_HouseSupplyLeavesItemAndRunesUntouched()
+    {
+        var inventory = new ComposedTestContainer(3);
+        var supply = Substitute.For<IItem>();
+        supply.Id.Returns(7740);
+        supply.Count.Returns(1);
+        supply.ItemDefinition.HighAlchemyValue.Returns(500);
+        supply.ItemScript.Returns(Substitute.For<IItemScript, IHouseSupplyItemScript>());
+        inventory.SetItem(0, supply);
+        var character = CreateAlchemyCharacter(inventory, out _);
+        var spell = new HighLevelAlchemy(CreateItemBuilder(), CreateAccessor(character), CreateCatalog());
+
+        Assert.IsFalse(spell.Cast(supply));
+        Assert.AreSame(supply, inventory.Items[0]);
+        character.Magic.DidNotReceive().RemoveRunes(Arg.Any<RuneType[]>(), Arg.Any<int[]>());
+    }
+
+    [TestMethod]
     [DataRow(false, 12345, 712, 112, 31)]
     [DataRow(true, 54321, 713, 113, 65)]
     public void Alchemy_CastUsesSpellSpecificValueEffectsAndState(bool high, int value, int animation, int graphic, int xp)

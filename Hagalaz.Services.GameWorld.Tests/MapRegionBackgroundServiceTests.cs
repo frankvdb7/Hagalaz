@@ -44,7 +44,9 @@ public sealed class MapRegionBackgroundServiceTests
     }
 
     [TestMethod]
-    public async Task HostedWorker_InvokesDestroyForExactDetachedRegion()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task HostedWorker_InvokesDestroyForExactDetachedRegion(bool vacated)
     {
         var region = Substitute.For<IMapRegion>();
         const int regionId = 1;
@@ -54,18 +56,27 @@ public sealed class MapRegionBackgroundServiceTests
         region.When(value => value.Destroy()).Do(_ => destructionStarted.TrySetResult());
         var dimension = Substitute.For<IDimension>();
         dimension.Id.Returns(1);
+        var detached = false;
         var regionService = Substitute.For<IMapRegionService>();
-        regionService.FindAllDimensions().Returns(new[] { dimension });
+        regionService.FindAllDimensions().Returns(_ => detached ? [] : new[] { dimension });
         regionService.FindRegionsByDimension(1).Returns([]);
         regionService.FindIdleRegionsByDimension(1).Returns(new[] { region });
         regionService.TryRemoveIdleMapRegion(regionId, dimension.Id, region).Returns(true);
+        regionService.TryRemoveIdleDimension(dimension, Arg.Is<IReadOnlyList<IMapRegion>>(idle => idle != null && idle.Count == 1 && ReferenceEquals(idle[0], region)),
+            skipIdleDelay: true).Returns(_ =>
+        {
+            detached = true;
+            return true;
+        });
         var service = CreateService(regionService);
 
         await service.StartAsync(CancellationToken.None);
         try
         {
-            await service.ProcessRegionsOnceAsync(new Dictionary<int, ICharacter>());
-            await destructionStarted.Task;
+            if (vacated)
+                service.ReclaimWhenVacant(dimension);
+            await service.ProcessRegionsIfDueAsync(new Dictionary<int, ICharacter>());
+            await destructionStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
             region.Received(1).Destroy();
             region.DidNotReceive().FindAllNpcs();
@@ -143,7 +154,9 @@ public sealed class MapRegionBackgroundServiceTests
     }
 
     [TestMethod]
-    public async Task IdleCleanup_RetainsOccupiedDimensionsAndRetiresVacantDynamicRegions()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task IdleCleanup_RetainsOccupiedDimensionsAndRetiresVacantDynamicRegions(bool promptly)
     {
         var clock = Substitute.For<TimeProvider>();
         clock.TimestampFrequency.Returns(TimeSpan.TicksPerSecond);
@@ -183,12 +196,27 @@ public sealed class MapRegionBackgroundServiceTests
         var occupants = new Dictionary<int, ICharacter> { [1] = character };
         using var cleanup = CreateService(regions);
         await cleanup.ProcessRegionsOnceAsync(occupants);
-        timestamp = TimeSpan.FromMinutes(6).Ticks;
+        if (!promptly)
+            timestamp = TimeSpan.FromMinutes(6).Ticks;
         await cleanup.ProcessRegionsOnceAsync(occupants);
-        Assert.AreSame(dynamicRegion, regions.FindIdleRegionsByDimension(temporary.Id).Single());
+        Assert.AreSame(dynamicRegion, regions.FindIdleRegionsByDimension(temporary.Id).Single(region => region.Id == dynamicRegion.Id));
         Assert.AreSame(overworld, regions.FindIdleRegionsByDimension(0).Single());
 
-        await cleanup.ProcessRegionsOnceAsync(new Dictionary<int, ICharacter>());
+        var vacant = new Dictionary<int, ICharacter>();
+        if (promptly)
+        {
+            Assert.IsFalse(regions.TryRemoveIdleDimension(temporary, regions.FindIdleRegionsByDimension(temporary.Id)));
+            script.CanDestroy().Returns(false);
+            cleanup.ReclaimWhenVacant(temporary);
+            await cleanup.ProcessRegionsIfDueAsync(vacant);
+            Assert.IsTrue(regions.FindAllDimensions().Contains(temporary));
+            script.CanDestroy().Returns(true);
+            await cleanup.ProcessRegionsIfDueAsync(vacant);
+        }
+        else
+        {
+            await cleanup.ProcessRegionsOnceAsync(vacant);
+        }
         Assert.IsFalse(regions.FindAllDimensions().Contains(temporary));
         Assert.IsNotNull(regions.FindMapRegion(location.RegionId, 0));
         Assert.IsTrue(regions.TryCreateDimension(out var replacement));

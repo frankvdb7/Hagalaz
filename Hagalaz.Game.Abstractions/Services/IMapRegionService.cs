@@ -193,6 +193,9 @@ namespace Hagalaz.Game.Abstractions.Services
         /// <summary>
         /// Detaches a private dimension when its exact set of idle regions is eligible for destruction.
         /// </summary>
-        bool TryRemoveIdleDimension(IDimension expectedDimension, IReadOnlyList<IMapRegion> expectedRegions);
+        /// <param name="expectedDimension">The exact dimension to detach.</param>
+        /// <param name="expectedRegions">The exact set of idle regions in the dimension.</param>
+        /// <param name="skipIdleDelay">Whether the private dimension was explicitly vacated. Its contents must still be eligible for destruction.</param>
+        bool TryRemoveIdleDimension(IDimension expectedDimension, IReadOnlyList<IMapRegion> expectedRegions, bool skipIdleDelay = false);
     }
 }

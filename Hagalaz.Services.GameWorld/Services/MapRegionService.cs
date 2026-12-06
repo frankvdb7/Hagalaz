@@ -887,7 +887,7 @@ namespace Hagalaz.Services.GameWorld.Services
         public bool TryRemoveEmptyDimension(IDimension expectedDimension)
             => TryRemoveIdleDimension(expectedDimension, []);
 
-        public bool TryRemoveIdleDimension(IDimension expectedDimension, IReadOnlyList<IMapRegion> expectedRegions)
+        public bool TryRemoveIdleDimension(IDimension expectedDimension, IReadOnlyList<IMapRegion> expectedRegions, bool skipIdleDelay = false)
         {
             ArgumentNullException.ThrowIfNull(expectedDimension);
 
@@ -897,6 +897,12 @@ namespace Hagalaz.Services.GameWorld.Services
             }
 
             if (dimension.Id == 0 || dimension.Id < 0 || dimension.Id >= _dimensions.Length)
+            {
+                return false;
+            }
+
+            // Region eligibility may invoke entity scripts. Check residency under the lock below.
+            if (expectedRegions.Any(region => !region.CanDestroy(skipIdleDelay)))
             {
                 return false;
             }
