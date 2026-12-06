@@ -49,11 +49,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
     internal static bool CanDisplay(PlayerOwnedHousePlan plan, IConstructionCatalog catalog) =>
         plan.Version == PlayerOwnedHousePlan.CurrentVersion && plan.Entrance is { Floor: 0 } entrance &&
         plan.Rooms.Any(room => room.Position == entrance && new ConstructionRoomKey(room.RoomKey) == ConstructionRoomKey.Garden && room.Rotation == 0) &&
-        plan.Rooms.All(room => room.Position.Floor == 0 && catalog.Rooms.Any(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey)) &&
-            room.Furnishings.All(furnishing => furnishing.Portal is null &&
-                catalog.Hotspots.Any(slot => slot.RoomKey == new ConstructionRoomKey(room.RoomKey) && slot.Key == furnishing.HotspotKey &&
-                    catalog.Furniture.Any(recipe => recipe.HotspotGroup == slot.FurnitureGroup &&
-                        recipe.Key == new ConstructionFurnitureKey(furnishing.RecipeKey)))));
+        plan.Rooms.All(room => room.Position.Floor == 0 && TryResolveRoom(room, catalog, out _));
 
     internal static void ValidatePlan(PlayerOwnedHousePlan plan, IConstructionCatalog catalog,
         IReadOnlyDictionary<int, MapRegionTemplate> templates, IReadOnlyDictionary<int, IGameObjectDefinition> definitions)
@@ -80,14 +76,6 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
     internal void Load(PlayerOwnedHousePlan plan)
     {
         Project(plan);
-    }
-
-    internal void ApplyRoomChange(PlayerOwnedHousePlan plan, HouseRoomPlacement? addedRoom, HouseRoomPosition? removedRoom)
-    {
-        if (removedRoom is { } position)
-            RemoveRoom(position);
-        if (addedRoom is { } room)
-            AddRoom(plan, room);
     }
 
     private static void ValidateRoomPlacement(HouseRoomPlacement room, bool isEntrance, IConstructionCatalog catalog,
@@ -148,23 +136,21 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
             for (var side = 1; side <= 2; side++)
             {
                 var destination = HouseRoomGeometry.Adjacent(room.Position, side);
-                if (!projections.TryGetValue(destination, out var neighbor) ||
-                !Connects((projections[room.Position].Definition, room.Rotation),
-                        (neighbor.Definition, neighbor.Rotation), side))
+                if (!projections.TryGetValue(destination, out var neighbor))
                     continue;
 
-                ClearDoorway(room.Position, side);
-                ClearDoorway(destination, HouseRoomGeometry.OppositeSide(side));
+                ClearConnectedDoorway(room, projections[room.Position],
+                    plan.Rooms.Single(candidate => candidate.Position == destination), neighbor, side);
             }
         }
     }
 
-    private void AddRoom(PlayerOwnedHousePlan plan, HouseRoomPlacement room)
+    internal void AddRoom(PlayerOwnedHousePlan plan, HouseRoomPlacement room)
     {
-        var definition = catalog.Rooms.Single(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey));
-        Region.WriteBlocksByIndex([HouseRoomGeometry.Mapping(room, definition)], templates);
+        var projection = ResolveRoom(room, catalog);
+        Region.WriteBlocksByIndex([HouseRoomGeometry.Mapping(room, projection.Definition)], templates);
         _rooms.Add(room.Position);
-        CreateSlots(room, ResolveRoom(room, definition, catalog));
+        CreateSlots(room, projection);
 
         for (var side = 0; side < 4; side++)
         {
@@ -173,16 +159,11 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
             if (neighbor is null)
                 continue;
 
-            var neighborDefinition = catalog.Rooms.Single(candidate => candidate.Key == new ConstructionRoomKey(neighbor.RoomKey));
-            if (!Connects((definition, room.Rotation), (neighborDefinition, neighbor.Rotation), side))
-                continue;
-
-            ClearDoorway(room.Position, side);
-            ClearDoorway(neighborPosition, HouseRoomGeometry.OppositeSide(side));
+            ClearConnectedDoorway(room, projection, neighbor, ResolveRoom(neighbor, catalog), side);
         }
     }
 
-    private void RemoveRoom(HouseRoomPosition position)
+    internal void RemoveRoom(HouseRoomPosition position)
     {
         foreach (var slot in _slots.Where(slot => slot.Position == position).ToArray())
         {
@@ -219,19 +200,53 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
 
     private static RoomProjection ResolveRoom(HouseRoomPlacement room, IConstructionCatalog catalog)
     {
-        var definition = catalog.Rooms.Single(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey));
-        return ResolveRoom(room, definition, catalog);
+        if (TryResolveRoom(room, catalog, out var projection))
+            return projection;
+
+        throw new InvalidOperationException($"Room '{room.RoomKey}' contains an invalid furniture placement.");
     }
 
-    private static RoomProjection ResolveRoom(HouseRoomPlacement room, ConstructionRoomDefinition definition, IConstructionCatalog catalog)
+    private static bool TryResolveRoom(HouseRoomPlacement room, IConstructionCatalog catalog, out RoomProjection projection)
     {
-        var hotspots = catalog.Hotspots.Where(hotspot => hotspot.RoomKey == definition.Key).Select(hotspot =>
+        var definition = catalog.Rooms.SingleOrDefault(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey));
+        if (definition is null)
         {
-            var furnishing = room.Furnishings.FirstOrDefault(placed => placed.HotspotKey == hotspot.Key);
-            var recipe = furnishing is null ? null : catalog.Furniture.Single(candidate => candidate.Key == new ConstructionFurnitureKey(furnishing.RecipeKey));
-            return new HotspotProjection(hotspot, recipe);
-        }).ToArray();
-        return new RoomProjection(definition, room.Rotation, hotspots);
+            projection = null!;
+            return false;
+        }
+
+        var hotspots = new List<HotspotProjection>();
+        foreach (var hotspot in catalog.Hotspots.Where(candidate => candidate.RoomKey == definition.Key))
+        {
+            var furnishing = room.Furnishings.SingleOrDefault(placed => placed.HotspotKey == hotspot.Key);
+            var recipe = furnishing is null ? null : catalog.Furniture.SingleOrDefault(candidate =>
+                candidate.Key == new ConstructionFurnitureKey(furnishing.RecipeKey));
+            if (furnishing is not null && (furnishing.Portal is not null || recipe?.HotspotGroup != hotspot.FurnitureGroup))
+            {
+                projection = null!;
+                return false;
+            }
+            hotspots.Add(new HotspotProjection(hotspot, recipe));
+        }
+
+        if (room.Furnishings.Any(furnishing => hotspots.All(placement => placement.Hotspot.Key != furnishing.HotspotKey)))
+        {
+            projection = null!;
+            return false;
+        }
+
+        projection = new RoomProjection(definition, hotspots);
+        return true;
+    }
+
+    private void ClearConnectedDoorway(HouseRoomPlacement room, RoomProjection projection,
+        HouseRoomPlacement neighbor, RoomProjection neighborProjection, int side)
+    {
+        if (!Connects((projection.Definition, room.Rotation), (neighborProjection.Definition, neighbor.Rotation), side))
+            return;
+
+        ClearDoorway(room.Position, side);
+        ClearDoorway(neighbor.Position, HouseRoomGeometry.OppositeSide(side));
     }
 
     private static int ReplacementId(ConstructionFurnitureDefinition recipe, ConstructionHotspotDefinition hotspot, int marker) =>
@@ -270,7 +285,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
             Region.Add(door);
     }
 
-    private sealed record RoomProjection(ConstructionRoomDefinition Definition, int Rotation, IReadOnlyList<HotspotProjection> Hotspots);
+    private sealed record RoomProjection(ConstructionRoomDefinition Definition, IReadOnlyList<HotspotProjection> Hotspots);
 
     private sealed record HotspotProjection(ConstructionHotspotDefinition Hotspot, ConstructionFurnitureDefinition? Recipe);
 

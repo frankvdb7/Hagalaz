@@ -50,13 +50,13 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
             $"{room.Name}, {option.Rotation * 90}° (level {room.RequiredLevel}, {room.CoinCost} coins)";
     }
 
-    public void OfferFurniture(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action)
+    public void OfferFurniture(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action,
+        IReadOnlyList<ConstructionFurnitureDefinition> choices)
     {
-        var choices = houses.FindFurnitureChoices(clicker, target, action);
         var products = choices.Select(recipe => recipe.PreviewItemId).ToArray();
         if (products.Length <= InteractiveDialogueScript.MaximumProducts)
         {
-            ShowProducts(clicker, target, action, products);
+            ShowProducts(clicker, target, action, products, choices);
             return;
         }
 
@@ -69,7 +69,8 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
                     pages.Length == 1 ? ProductCategory(group.Key) : $"{ProductCategory(group.Key)} ({index + 1}/{pages.Length})",
                     (Action)(() => ShowProducts(clicker, target, action, page))));
             }).ToArray();
-        OfferProductGroups(clicker, target, action, categories);
+        OfferPage(clicker, target, categories, categories.Length, 0,
+            next => OfferProductGroups(clicker, target, action, categories, next));
     }
 
     private static string ProductCategory(ConstructionFurnitureGroup group) => group switch
@@ -107,9 +108,10 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
         OfferChoices(clicker, target, page);
     }
 
-    private void ShowProducts(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action, IReadOnlyList<int> products)
+    private void ShowProducts(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action, IReadOnlyList<int> products,
+        IReadOnlyList<ConstructionFurnitureDefinition>? currentChoices = null)
     {
-        var available = houses.FindFurnitureChoices(clicker, target, action);
+        var available = currentChoices ?? houses.FindFurnitureChoices(clicker, target, action);
         var visible = products.Where(productId => available.Any(recipe => recipe.PreviewItemId == productId)).ToArray();
         if (visible.Length == 0)
             return;

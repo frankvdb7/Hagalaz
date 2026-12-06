@@ -60,6 +60,9 @@ namespace Hagalaz.Services.GameWorld.Services
 
         private Task ProcessRegionsAsync(IReadOnlyDictionary<int, ICharacter> characters, bool runIdleSweep)
         {
+            if (!runIdleSweep && _vacatedDimensions.Count == 0)
+                return Task.CompletedTask;
+
             var visibleRegions = new HashSet<IMapRegion>(ReferenceEqualityComparer.Instance);
             var occupiedDimensions = new HashSet<int>();
             var viewedDimensions = new HashSet<int>();

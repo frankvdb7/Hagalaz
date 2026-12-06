@@ -90,6 +90,7 @@ public sealed class ConstructionProductMenuTests
         houses.DidNotReceive().FindFurnitureChoices(owner, target, MakeFlatpack);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
+        houses.Received(1).FindFurnitureChoices(owner, target, MakeFlatpack);
         owner.Widgets.Received(1).OpenDialogue(dialogue, false, target);
         dialogue.PerformDialogueOptionClick("Next page");
         dialogue.PerformDialogueOptionClick("Dining benches");

@@ -14,18 +14,18 @@ namespace Hagalaz.Services.GameWorld.Services;
 internal sealed class HouseFurnitureConstructionService(IConstructionSkillService construction,
     CharacterSnapshotCommitter snapshots, HouseVisitService visits)
 {
-    internal bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, bool pending)
+    internal bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
     {
-        if (FindActionTarget(character, target, action, pending) is not { } current)
+        if (FindActionTarget(character, target, action) is not { } current)
             return false;
 
         return action == RemoveFurniture ? current.Slot.Recipe is not null :
             construction.FindFurnitureChoices(character, current.Slot.Definition, current.Slot.Recipe, action).Count > 0;
     }
 
-    internal IReadOnlyList<ConstructionFurnitureDefinition> FindChoices(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, bool pending)
+    internal IReadOnlyList<ConstructionFurnitureDefinition> FindChoices(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
     {
-        if (FindActionTarget(character, target, action, pending) is not { } current)
+        if (FindActionTarget(character, target, action) is not { } current)
             return [];
 
         return construction.FindFurnitureChoices(character, current.Slot.Definition, current.Slot.Recipe, action);
@@ -39,7 +39,7 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
     internal async Task ExecuteRemoveAsync(ICharacter character, IGameObject target, CancellationToken token)
     {
         if (character is not IPlayerOwnedHouseOwner { HousePlan: { } plan } ||
-            FindActionTarget(character, target, RemoveFurniture, pending: false) is not { } current ||
+            FindActionTarget(character, target, RemoveFurniture) is not { } current ||
             current.Slot.Recipe is null)
             return;
 
@@ -50,8 +50,7 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
 
     internal async Task ExecuteMakeFlatpackAsync(ICharacter character, IGameObject target, ConstructionFurnitureKey recipeKey, CancellationToken token)
     {
-        if (FindActionTarget(character, target, MakeFlatpack, pending: false) is not { } current ||
-            current.Slot.Recipe is null)
+        if (FindActionTarget(character, target, MakeFlatpack) is not { } current)
             return;
 
         var product = construction.FindFurnitureChoice(character, current.Slot.Definition, current.Slot.Recipe, MakeFlatpack, recipeKey);
@@ -66,7 +65,7 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         CancellationToken token)
     {
         if (character is not IPlayerOwnedHouseOwner { HousePlan: { } plan } ||
-            FindActionTarget(character, target, action, pending: false) is not { } current)
+            FindActionTarget(character, target, action) is not { } current)
             return;
 
         var (visit, slot) = current;
@@ -88,9 +87,9 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
     }
 
     private (HouseVisit Visit, HouseScene.FurnitureSlot Slot)? FindActionTarget(ICharacter character, IGameObject target,
-        PlayerOwnedHouseAction action, bool pending)
+        PlayerOwnedHouseAction action)
     {
-        if (pending || action is not (BuildFurniture or UpgradeFurniture or RemoveFurniture or InstallFlatpack or MakeFlatpack))
+        if (action is not (BuildFurniture or UpgradeFurniture or RemoveFurniture or InstallFlatpack or MakeFlatpack))
             return null;
 
         var visit = action == MakeFlatpack

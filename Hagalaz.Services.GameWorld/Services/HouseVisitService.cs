@@ -45,21 +45,20 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         FindActiveVisitForTarget(character, target) is { BuildingMode: true } visit ? visit : null;
 
     internal bool CanPerformPortalAction(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
-        PlayerOwnedHouseAction action, bool pending)
+        PlayerOwnedHouseAction action)
     {
-        if (pending || action is not (BuyHouse or Enter or EnterBuildingMode) || !construction.IsHousePortal(target) ||
+        if (action is not (BuyHouse or Enter or EnterBuildingMode) || !construction.IsHousePortal(target) ||
             !IsCurrentTarget(character, target, 6))
             return false;
 
-        var hasHouse = owner.HousePlan?.Entrance is not null;
-        return construction.CanPerformPortalAction(hasHouse, action);
+        return action == BuyHouse ? owner.HousePlan is { Entrance: null } : owner.HousePlan is { Entrance: not null };
     }
 
     internal bool CanPerformLeaveAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
         action == Leave && FindActiveVisitForTarget(character, target)?.Scene.IsExit(target) == true;
 
     internal PlayerOwnedHousePlan? FindPurchasePlan(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner) =>
-        owner.HousePlan is { Entrance: null } plan && CanPerformPortalAction(character, target, owner, BuyHouse, pending: false)
+        owner.HousePlan is { Entrance: null } plan && construction.IsHousePortal(target) && IsCurrentTarget(character, target, 6)
             ? plan
             : null;
 
@@ -132,6 +131,12 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         visit.Owner.Movement.Teleport(Teleport.Create(ReturnTile));
     }
 
+    internal void MoveToEntrance(ICharacter character, HouseVisit visit)
+    {
+        var exit = visit.Scene.ExitLocation;
+        character.Movement.Teleport(Teleport.Create(Location.Create(exit.X - 1, exit.Y, exit.Z, exit.Dimension)));
+    }
+
     internal void CloseAfterProjectionFailure(HouseVisit visit, Exception exception)
     {
         logger.LogError(exception, "House projection failed after saving construction for {MasterId}", visit.Owner.MasterId);
@@ -180,22 +185,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
             return;
 
         var action = buildingMode ? EnterBuildingMode : Enter;
-        if (!CanPerformPortalAction(character, target, owner, action, pending: false))
-            return;
-
-        var objectIds = new[] { catalog.HouseContent.ExitPortalObjectId }.Concat(catalog.Furniture.SelectMany(recipe => recipe.PlacedObjectIds())).ToArray();
-        SceneAssets? assets;
-        try
-        {
-            assets = await PrepareEntranceAsync(character, target, owner, plan, plan, action, objectIds, token);
-        }
-        catch (Exception exception) when (!token.IsCancellationRequested)
-        {
-            logger.LogError(exception, "Could not prepare the house for {MasterId}", character.MasterId);
-            character.SendChatMessage("This world can't open that house layout right now.");
-            return;
-        }
-
+        var assets = await PrepareEntryAssetsAsync(character, target, owner, plan, action, token);
         if (assets is null)
             return;
         if (!maps.TryCreateDimension(out var dimension))
@@ -204,13 +194,38 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
             return;
         }
 
+        EnterPreparedHouse(character, target, owner, plan, action, buildingMode, assets, dimension, token);
+    }
+
+    private async Task<SceneAssets?> PrepareEntryAssetsAsync(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
+        PlayerOwnedHousePlan plan, PlayerOwnedHouseAction action, CancellationToken token)
+    {
+        if (!CanPerformPortalAction(character, target, owner, action))
+            return null;
+
+        var objectIds = new[] { catalog.HouseContent.ExitPortalObjectId }.Concat(catalog.Furniture.SelectMany(recipe => recipe.PlacedObjectIds())).ToArray();
+        try
+        {
+            return await PrepareEntranceAsync(character, target, owner, plan, plan, action, objectIds, token);
+        }
+        catch (Exception exception) when (!token.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Could not prepare the house for {MasterId}", character.MasterId);
+            character.SendChatMessage("This world can't open that house layout right now.");
+            return null;
+        }
+    }
+
+    private void EnterPreparedHouse(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner, PlayerOwnedHousePlan plan,
+        PlayerOwnedHouseAction action, bool buildingMode, SceneAssets assets, IDimension dimension, CancellationToken token)
+    {
         var destination = Location.Create(15360, 15360, 0, dimension.Id);
         IMapRegion? region = null;
         try
         {
             region = maps.CreateMappedRegion(dimension, destination, assets.Mappings, assets.Templates, token);
             var scene = new HouseScene(region, assets.Templates, assets.Definitions, catalog, objects);
-            if (!CanPerformPortalAction(character, target, owner, action, pending: false) || owner.HousePlan != plan)
+            if (!CanPerformPortalAction(character, target, owner, action) || owner.HousePlan != plan)
                 return;
 
             scene.Load(plan);
@@ -219,8 +234,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
             visit.RegisterHandlers(
                 () => _activeVisits.TryGetValue(character, out var current) && ReferenceEquals(current, visit),
                 () => Release(visit));
-            var exit = visit.Scene.ExitLocation;
-            character.Movement.Teleport(Teleport.Create(Location.Create(exit.X - 1, exit.Y, exit.Z, exit.Dimension)));
+            MoveToEntrance(character, visit);
             region = null;
         }
         catch (Exception exception) when (!token.IsCancellationRequested)
@@ -259,7 +273,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         IReadOnlyList<int> objectIds, CancellationToken token)
     {
         var assets = await PrepareSceneAsync(scenePlan, objectIds, token);
-        return !token.IsCancellationRequested && CanPerformPortalAction(character, target, owner, action, pending: false) &&
+        return !token.IsCancellationRequested && CanPerformPortalAction(character, target, owner, action) &&
             owner.HousePlan == expectedPlan ? assets : null;
     }
 

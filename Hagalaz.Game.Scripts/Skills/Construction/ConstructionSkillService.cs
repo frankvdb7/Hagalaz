@@ -15,19 +15,10 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
     public int HousePrice => catalog.Progression.HousePrice;
 
     public bool IsHousePortal(IGameObject target) =>
-        target.Id == catalog.HouseContent.EntranceObjectId && target.Location.X == catalog.HouseContent.Entrance.X &&
-        target.Location.Y == catalog.HouseContent.Entrance.Y && target.Location.Z == catalog.HouseContent.Entrance.Z &&
-        target.Location.Dimension == catalog.HouseContent.Entrance.Dimension;
-
-    public bool CanPerformPortalAction(bool hasHouse, PlayerOwnedHouseAction action)
-    {
-        return action switch
-        {
-            PlayerOwnedHouseAction.BuyHouse => !hasHouse,
-            PlayerOwnedHouseAction.Enter or PlayerOwnedHouseAction.EnterBuildingMode => hasHouse,
-            _ => false
-        };
-    }
+        target.Id == catalog.HouseContent.EntranceObjectId &&
+        (target.Location.X, target.Location.Y, target.Location.Z, target.Location.Dimension) ==
+        (catalog.HouseContent.Entrance.X, catalog.HouseContent.Entrance.Y, catalog.HouseContent.Entrance.Z,
+            catalog.HouseContent.Entrance.Dimension);
 
     public IReadOnlyList<ConstructionRoomDefinition> FindAvailableRooms(ICharacter character, int x, int y, int roomCount)
     {
@@ -63,6 +54,9 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
     public IReadOnlyList<ConstructionFurnitureDefinition> FindFurnitureChoices(ICharacter character,
         ConstructionHotspotDefinition hotspot, ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action)
     {
+        if (!CanSelectFurniture(installed, action))
+            return [];
+
         var level = character.Statistics.GetSkillLevel(StatisticsConstants.Construction);
         return catalog.Furniture.Where(recipe => IsFurnitureAvailable(recipe, hotspot, installed, action, level)).ToArray();
     }
@@ -70,29 +64,31 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
     public ConstructionFurnitureDefinition? FindFurnitureChoice(ICharacter character, ConstructionHotspotDefinition hotspot,
         ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action, ConstructionFurnitureKey key)
     {
+        if (!CanSelectFurniture(installed, action))
+            return null;
+
         var level = character.Statistics.GetSkillLevel(StatisticsConstants.Construction);
         return catalog.Furniture.FirstOrDefault(recipe => recipe.Key == key && IsFurnitureAvailable(recipe, hotspot, installed, action, level));
     }
+
+    private static bool CanSelectFurniture(ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action) => action switch
+    {
+        PlayerOwnedHouseAction.MakeFlatpack => installed is { FlatpackLevelLimit: > 0 },
+        PlayerOwnedHouseAction.UpgradeFurniture => installed is not null,
+        PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.InstallFlatpack => installed is null,
+        _ => false
+    };
 
     private static bool IsFurnitureAvailable(ConstructionFurnitureDefinition recipe, ConstructionHotspotDefinition hotspot,
         ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action, int level)
     {
         if (action == PlayerOwnedHouseAction.MakeFlatpack)
-            return installed is { FlatpackLevelLimit: > 0 } workbench && recipe.FlatpackItemId != 0 &&
-                   recipe.RequiredLevel <= workbench.FlatpackLevelLimit && recipe.RequiredLevel <= level;
+            return recipe.FlatpackItemId != 0 && recipe.RequiredLevel <= installed!.FlatpackLevelLimit && recipe.RequiredLevel <= level;
 
-        if (action is not (PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.UpgradeFurniture or PlayerOwnedHouseAction.InstallFlatpack))
-            return false;
-        if (action == PlayerOwnedHouseAction.UpgradeFurniture && installed is null)
-            return false;
-        if (action is PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.InstallFlatpack && installed is not null)
-            return false;
         if (recipe.HotspotGroup != hotspot.FurnitureGroup || recipe.PredecessorKey != installed?.Key)
             return false;
-        if (action != PlayerOwnedHouseAction.InstallFlatpack && recipe.RequiredLevel > level)
-            return false;
 
-        return action != PlayerOwnedHouseAction.InstallFlatpack || recipe.FlatpackItemId != 0;
+        return action == PlayerOwnedHouseAction.InstallFlatpack ? recipe.FlatpackItemId != 0 : recipe.RequiredLevel <= level;
     }
 
     public bool TryBuyHouse(ICharacter character) => TryPurchaseWithCoins(character, 1, HousePrice);

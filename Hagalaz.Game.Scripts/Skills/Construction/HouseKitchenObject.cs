@@ -13,7 +13,7 @@ public sealed class HouseKitchenObject(HouseConstructionInteraction construction
 {
     protected override bool TryHandleFurnitureClick(ICharacter clicker, GameObjectClickType clickType)
     {
-        if (clickType == GameObjectClickType.Option1Click && Construction.FindInstalledKitchenFurniture(clicker, Owner) is { } furnishing &&
+        if (clickType == GameObjectClickType.Option1Click && Construction.FindInstalledFurniture(clicker, Owner) is { } furnishing &&
             kitchen.GetItems(furnishing).Count > 0)
         {
             Construction.OfferSupplies(clicker, Owner, furnishing);
@@ -25,7 +25,7 @@ public sealed class HouseKitchenObject(HouseConstructionInteraction construction
 
     public override bool UseItemOnGameObject(IItem used, ICharacter character)
     {
-        var installed = Construction.FindInstalledKitchenFurniture(character, Owner);
+        var installed = Construction.FindInstalledFurniture(character, Owner);
         if (installed is null)
             return base.UseItemOnGameObject(used, character);
 

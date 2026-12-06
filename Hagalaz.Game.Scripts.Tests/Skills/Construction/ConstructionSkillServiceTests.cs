@@ -129,6 +129,32 @@ public sealed class ConstructionSkillServiceTests
     }
 
     [TestMethod]
+    public void KitchenFurniture_RequiresCookingLevelAndEveryIngredientBeforeCommitting()
+    {
+        var (service, character, inventory, _, _, builder) = CreateMaterialBuild();
+        var recipe = ConstructionTestDefinitions.Furniture("FirepitWithHook", 13529, 8217, 11,
+            [new(5755, 8), new(2353, 2)], [], 0, 2347, 8794, 60, "KitchenStove", RequiredCookingLevel: 54);
+        Give(inventory, builder, 2347, 1);
+        Give(inventory, builder, 8794, 1);
+        Give(inventory, builder, 5755, 8);
+        character.Statistics.GetSkillLevel(StatisticsConstants.Construction).Returns(11);
+        character.Statistics.GetSkillLevel(StatisticsConstants.Cooking).Returns(53);
+
+        Assert.IsFalse(service.TryPayForFurniturePlacement(character, recipe, BuildFurniture));
+        Assert.AreEqual(8, inventory.Items.GetCountById(5755));
+
+        character.Statistics.GetSkillLevel(StatisticsConstants.Cooking).Returns(54);
+        Assert.IsFalse(service.TryPayForFurniturePlacement(character, recipe, BuildFurniture));
+        Assert.AreEqual(8, inventory.Items.GetCountById(5755));
+        Assert.AreEqual(0, inventory.Items.GetCountById(2353));
+
+        Give(inventory, builder, 2353, 2);
+        Assert.IsTrue(service.TryPayForFurniturePlacement(character, recipe, BuildFurniture));
+        Assert.AreEqual(0, inventory.Items.GetCountById(5755));
+        Assert.AreEqual(0, inventory.Items.GetCountById(2353));
+    }
+
+    [TestMethod]
     public void TryMakeFlatpack_ConsumesMaterialsAndCreatesTheConfiguredOutput()
     {
         var (service, character, inventory, statistics, recipe, builder) = CreateMaterialBuild(flatpackItemId: 3001);

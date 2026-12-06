@@ -22,6 +22,21 @@ namespace Hagalaz.Services.GameWorld.Tests;
 public sealed class MapRegionBackgroundServiceTests
 {
     [TestMethod]
+    public async Task ProcessRegionsIfDueAsync_WhenIdleSweepIsNotDueAndNoDimensionsWereVacated_DoesNotEnumerateWorldState()
+    {
+        var regionService = Substitute.For<IMapRegionService>();
+        regionService.FindAllDimensions().Returns([]);
+        var service = CreateService(regionService);
+        await service.ProcessRegionsIfDueAsync(new Dictionary<int, ICharacter>());
+
+        var character = Substitute.For<ICharacter>();
+        await service.ProcessRegionsIfDueAsync(new Dictionary<int, ICharacter> { [42] = character });
+
+        regionService.Received(1).FindAllDimensions();
+        _ = character.DidNotReceive().Viewport;
+    }
+
+    [TestMethod]
     public async Task ProcessRegionsOnceAsync_DoesNotDestroyRegionWhenExactIdleClaimFails()
     {
         var region = Substitute.For<IMapRegion>();

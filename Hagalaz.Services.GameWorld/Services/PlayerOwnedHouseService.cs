@@ -31,16 +31,16 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
             BuyHouse when character is IPlayerOwnedHouseOwner owner =>
                 visits.FindPurchasePlan(character, target, owner) is not null,
             Enter or EnterBuildingMode when character is IPlayerOwnedHouseOwner owner =>
-                visits.CanPerformPortalAction(character, target, owner, action, pending: false),
-            BuildRoom or RemoveRoom => rooms.CanPerformAction(character, target, action, pending: false),
+                visits.CanPerformPortalAction(character, target, owner, action),
+            BuildRoom or RemoveRoom => rooms.CanPerformAction(character, target, action),
             BuildFurniture or UpgradeFurniture or RemoveFurniture or InstallFlatpack or MakeFlatpack =>
-                furniture.CanPerformAction(character, target, action, pending: false),
+                furniture.CanPerformAction(character, target, action),
             _ => false
         };
     }
 
     public IReadOnlyList<ConstructionFurnitureDefinition> FindFurnitureChoices(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
-        _pending.Contains(character) ? [] : furniture.FindChoices(character, target, action, pending: false);
+        _pending.Contains(character) ? [] : furniture.FindChoices(character, target, action);
 
     public void QueueAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
     {
@@ -73,7 +73,7 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
     }
 
     public IReadOnlyList<HouseRoomOption> FindRoomOptions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
-        _pending.Contains(character) ? [] : rooms.FindOptions(character, target, action, pending: false);
+        _pending.Contains(character) ? [] : rooms.FindOptions(character, target, action);
 
     public bool IsInHouse(ICharacter character) => visits.IsInHouse(character);
 
@@ -85,9 +85,9 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
     private async Task ExecutePortalActionAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action,
         CancellationToken token)
     {
-        if (action == BuyHouse)
+        if (action == BuyHouse && character is IPlayerOwnedHouseOwner owner)
         {
-            await PurchaseAsync(character, target, token);
+            await PurchaseAsync(character, target, owner, token);
             return;
         }
 
@@ -95,11 +95,8 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
             await visits.EnterAsync(character, target, action == EnterBuildingMode, token);
     }
 
-    private async Task PurchaseAsync(ICharacter character, IGameObject target, CancellationToken token)
+    private async Task PurchaseAsync(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner, CancellationToken token)
     {
-        if (character is not IPlayerOwnedHouseOwner owner)
-            return;
-
         var starterPosition = catalog.HouseContent.StarterRoomPosition;
         var starterRoom = new HouseRoomPlacement(new HouseRoomPosition(starterPosition.X, starterPosition.Y, starterPosition.Floor),
             catalog.HouseContent.StarterRoomKey.Value, 0, []);

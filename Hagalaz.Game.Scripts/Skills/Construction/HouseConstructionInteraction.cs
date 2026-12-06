@@ -13,7 +13,27 @@ public sealed class HouseConstructionInteraction(IPlayerOwnedHouseService houses
 {
     public bool TryHandleClick(ICharacter clicker, IGameObject target, GameObjectClickType clickType)
     {
-        var action = FindAction(clicker, target, clickType);
+        foreach (var action in FindActions(clickType))
+        {
+            if (action is BuildFurniture or UpgradeFurniture or MakeFlatpack)
+            {
+                var choices = houses.FindFurnitureChoices(clicker, target, action);
+                if (choices.Count == 0)
+                    continue;
+
+                menu.OfferFurniture(clicker, target, action, choices);
+                return true;
+            }
+
+            if (houses.CanPerformAction(clicker, target, action))
+                return OfferAction(clicker, target, action);
+        }
+
+        return false;
+    }
+
+    private bool OfferAction(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action)
+    {
         switch (action)
         {
             case BuyHouse:
@@ -24,11 +44,6 @@ public sealed class HouseConstructionInteraction(IPlayerOwnedHouseService houses
                 return true;
             case BuildRoom:
                 menu.OfferRooms(clicker, target, BuildRoom, houses.FindRoomOptions(clicker, target, BuildRoom));
-                return true;
-            case BuildFurniture:
-            case UpgradeFurniture:
-            case MakeFlatpack:
-                menu.OfferFurniture(clicker, target, action.Value);
                 return true;
             case RemoveFurniture:
                 menu.Offer(clicker, target, ("Remove this furniture", RemoveFurniture));
@@ -56,13 +71,6 @@ public sealed class HouseConstructionInteraction(IPlayerOwnedHouseService houses
         FindInstalledFurniture(character, target) is { HotspotGroup: var group } recipe && group == ConstructionFurnitureGroup.Fireplace
             ? recipe : null;
 
-    public ConstructionFurnitureDefinition? FindInstalledKitchenFurniture(ICharacter character, IGameObject target) =>
-        FindInstalledFurniture(character, target) is { } recipe &&
-        (recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel || recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenSink ||
-         recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenStove || recipe.Content?.SupplyItemIds.Length > 0)
-            ? recipe
-            : null;
-
     public bool TryInstallFlatpack(IItem used, ICharacter character, IGameObject target)
     {
         var recipe = houses.FindFurnitureChoices(character, target, InstallFlatpack)
@@ -74,19 +82,14 @@ public sealed class HouseConstructionInteraction(IPlayerOwnedHouseService houses
         return true;
     }
 
-    private PlayerOwnedHouseAction? FindAction(ICharacter character, IGameObject target, GameObjectClickType click)
+    private static ReadOnlySpan<PlayerOwnedHouseAction> FindActions(GameObjectClickType click)
     {
-        ReadOnlySpan<PlayerOwnedHouseAction> candidates = click switch
+        return click switch
         {
             GameObjectClickType.Option1Click => [BuyHouse, Enter, Leave, MakeFlatpack],
             GameObjectClickType.Option4Click => [UpgradeFurniture],
             GameObjectClickType.Option5Click => [BuildRoom, RemoveFurniture, BuildFurniture],
             _ => []
         };
-        foreach (var action in candidates)
-            if (houses.CanPerformAction(character, target, action))
-                return action;
-
-        return null;
     }
 }

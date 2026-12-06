@@ -9,7 +9,6 @@ public interface IConstructionSkillService
 {
     int HousePrice { get; }
     bool IsHousePortal(IGameObject target);
-    bool CanPerformPortalAction(bool hasHouse, PlayerOwnedHouseAction action);
     IReadOnlyList<ConstructionRoomDefinition> FindAvailableRooms(ICharacter character, int x, int y, int roomCount);
     ConstructionRoomDefinition? FindAvailableRoom(ICharacter character, int x, int y, int roomCount, ConstructionRoomKey roomKey);
     IReadOnlyList<ConstructionFurnitureDefinition> FindFurnitureChoices(ICharacter character, ConstructionHotspotDefinition hotspot,

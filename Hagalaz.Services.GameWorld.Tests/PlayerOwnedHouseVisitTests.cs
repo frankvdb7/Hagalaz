@@ -6,6 +6,7 @@ using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Builders.HitSplat;
 using Hagalaz.Game.Abstractions.Builders.Item;
 using Hagalaz.Game.Abstractions.Collections;
+using Hagalaz.Game.Abstractions.Data;
 using Hagalaz.Game.Abstractions.Logic.Dehydrations;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures;
@@ -64,9 +65,11 @@ public sealed class PlayerOwnedHouseVisitTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task HouseSupplies_CannotTransferOrPersistAndExpireWhenLeaving(bool teleport)
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public async Task HouseSupplies_CannotTransferOrPersistAndExpireWhenLeaving(bool teleport, bool throwOnInventoryNotification)
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
@@ -74,6 +77,7 @@ public sealed class PlayerOwnedHouseVisitTests
         fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
         await fixture.TickUntil(() => fixture.Houses.IsInHouse(owner));
         fixture.GiveHouseSupply(owner, 7740);
+        fixture.GiveHouseSupply(owner, 7754);
         fixture.Give(owner, 1917, 1);
         fixture.Give(owner, 1927, 1);
         fixture.Give(owner, 1925, 1);
@@ -84,6 +88,14 @@ public sealed class PlayerOwnedHouseVisitTests
         Assert.IsFalse(inventory.TryTransferItemTo(Substitute.For<IItemContainer>(), draft, 1));
         Assert.IsFalse(inventory.DropItem(draft));
         CollectionAssert.AreEqual(new[] { 1917, 1927, 1925, 1923 }, inventory.Dehydrate().Select(item => item.ItemId).ToArray());
+
+        if (throwOnInventoryNotification)
+        {
+            var eventManager = Substitute.For<IEventManager>();
+            owner.EventManager.Returns(eventManager);
+            eventManager.When(manager => manager.SendEvent(Arg.Any<InventoryChangedEvent>()))
+                .Do(_ => throw new InvalidOperationException("Injected inventory notification failure."));
+        }
 
         if (teleport)
             owner.Movement.Teleport(Teleport.Create(Location.Create(3200, 3200, 0)));
@@ -96,6 +108,7 @@ public sealed class PlayerOwnedHouseVisitTests
         await fixture.TickUntil(() => owner.Location.Dimension == 0);
         Assert.IsFalse(fixture.Houses.IsInHouse(owner));
         Assert.AreEqual(0, inventory.Items.GetCountById(7740));
+        Assert.AreEqual(0, inventory.Items.GetCountById(7754));
         Assert.AreEqual(1, inventory.Items.GetCountById(1917));
         Assert.AreEqual(1, inventory.Items.GetCountById(1927));
         Assert.AreEqual(1, inventory.Items.GetCountById(1925));

@@ -242,6 +242,31 @@ public sealed class ConstructionCatalogIntegrationTests
     }
 
     [TestMethod]
+    [DataRow(999999, true)]
+    [DataRow(15478, false)]
+    [DataRow(15410, false)]
+    public async Task LoadAsync_RejectsUnknownPrimaryObjectsAndConflictingObjectRoles(int objectId, bool unknownObject)
+    {
+        await using var context = GameWorldTestDatabase.CreateContext(_database!);
+        const string furnitureKey = "ClayFireplace";
+        var originalObjectId = await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == furnitureKey)
+            .Select(recipe => recipe.PlacedObjectId).SingleAsync();
+        await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == furnitureKey)
+            .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.PlacedObjectId, objectId));
+
+        try
+        {
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+                () => LoadCatalogAsync(unknownObject ? [objectId] : []));
+        }
+        finally
+        {
+            await context.SkillsConstructionFurniture.Where(recipe => recipe.FurnitureKey == furnitureKey)
+                .ExecuteUpdateAsync(update => update.SetProperty(recipe => recipe.PlacedObjectId, originalObjectId));
+        }
+    }
+
+    [TestMethod]
     [DataRow("kettle")]
     [DataRow("cup")]
     [DataRow("milk")]
