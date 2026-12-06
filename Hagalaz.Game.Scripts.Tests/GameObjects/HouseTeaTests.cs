@@ -132,7 +132,7 @@ public sealed class HouseTeaTests
     {
         var fixture = new Fixture();
         var catalog = Substitute.For<IConstructionCatalog>();
-        catalog.Rooms.Returns([new ConstructionRoomDefinition("Garden", "Garden", 1, 0, 0, 0)]);
+        catalog.Rooms.Returns([ConstructionTestDefinitions.Room("Garden", "Garden", 1, 0, 0, 0)]);
         catalog.Progression.Returns(new ConstructionProgression(1000, 3, 20, [new(15, 4), new(30, 5), new(45, 6), new(60, 7)],
             [new(1, 20), new(38, 21), new(44, 22), new(50, 23), new(56, 24), new(62, 25), new(68, 26),
                 new(74, 27), new(80, 28), new(86, 29), new(92, 30), new(96, 31), new(99, 32)]));
@@ -164,7 +164,7 @@ public sealed class HouseTeaTests
     }
 
     private static ConstructionFurnitureDefinition Stove(bool supportsKettle) =>
-        new("Stove", 13533, 8219, 24, [new(2353, 4)], [], 0, 2347, 8794, 80, "KitchenStove",
+        ConstructionTestDefinitions.Furniture("Stove", 13533, 8219, 24, [new(2353, 4)], [], 0, 2347, 8794, 80, "KitchenStove",
             Content: new ConstructionFurnitureContent([], SupportsKettle: supportsKettle));
 
     private sealed class Fixture

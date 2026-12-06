@@ -13,7 +13,7 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 
 namespace Hagalaz.Services.GameWorld.Services;
 
-internal sealed class PlayerOwnedHouseService(IConstructionSkillService construction, CharacterSnapshotCommitter snapshots,
+internal sealed class PlayerOwnedHouseService(IConstructionSkillService construction, IConstructionCatalog catalog, CharacterSnapshotCommitter snapshots,
     IRsTaskService scheduler, HouseVisitService visits, HouseRoomConstructionService rooms,
     HouseFurnitureConstructionService furniture) : IPlayerOwnedHouseService
 {
@@ -21,14 +21,24 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
 
     public bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
     {
-        var pending = _pending.Contains(character);
-        return (character is IPlayerOwnedHouseOwner owner && visits.CanPerformPortalAction(character, target, owner, action, pending)) ||
-            visits.CanPerformLeaveAction(character, target, action) || rooms.CanPerformAction(character, target, action, pending) ||
-            furniture.CanPerformAction(character, target, action, pending);
+        if (action == Leave)
+            return visits.CanPerformLeaveAction(character, target, action);
+        if (_pending.Contains(character))
+            return false;
+
+        return action switch
+        {
+            BuyHouse or Enter or EnterBuildingMode when character is IPlayerOwnedHouseOwner owner =>
+                visits.CanPerformPortalAction(character, target, owner, action, pending: false),
+            BuildRoom or RemoveRoom => rooms.CanPerformAction(character, target, action, pending: false),
+            BuildFurniture or UpgradeFurniture or RemoveFurniture or InstallFlatpack or MakeFlatpack =>
+                furniture.CanPerformAction(character, target, action, pending: false),
+            _ => false
+        };
     }
 
     public IReadOnlyList<ConstructionFurnitureDefinition> FindFurnitureChoices(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
-        furniture.FindChoices(character, target, action, _pending.Contains(character));
+        _pending.Contains(character) ? [] : furniture.FindChoices(character, target, action, pending: false);
 
     public void QueueAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
     {
@@ -61,19 +71,14 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
     }
 
     public IReadOnlyList<HouseRoomOption> FindRoomOptions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
-        rooms.FindOptions(character, target, action, _pending.Contains(character));
+        _pending.Contains(character) ? [] : rooms.FindOptions(character, target, action, pending: false);
 
     public bool IsInHouse(ICharacter character) => visits.IsInHouse(character);
 
     public ConstructionFurnitureDefinition? FindInstalledFurniture(ICharacter character, IGameObject target)
     {
-        if (!IsInHouse(character))
-            return null;
-
         return visits.FindActiveVisitForTarget(character, target)?.Scene.FindFurnitureTarget(target)?.Recipe;
     }
-
-    internal ILocation? SnapshotReturnTile(ICharacter character) => visits.SnapshotReturnTile(character);
 
     private async Task ExecutePortalActionAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action,
         CancellationToken token)
@@ -93,13 +98,17 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
         if (character is not IPlayerOwnedHouseOwner owner)
             return;
 
-        if (!await visits.CanPurchaseHouseAsync(character, target, owner, token))
+        var starterPosition = catalog.HouseContent.StarterRoomPosition;
+        var starterRoom = new HouseRoomPlacement(new HouseRoomPosition(starterPosition.X, starterPosition.Y, starterPosition.Floor),
+            catalog.HouseContent.StarterRoomKey.Value, 0, []);
+        var proposedPlan = new PlayerOwnedHousePlan(PlayerOwnedHousePlan.CurrentVersion, starterRoom.Position, [starterRoom]);
+        if (!await visits.CanPurchaseHouseAsync(character, target, owner, proposedPlan, token))
             return;
 
         if (!construction.TryBuyHouse(character))
             return;
 
-        owner.HousePlan = PlayerOwnedHousePlan.Starter;
+        owner.HousePlan = proposedPlan;
         await snapshots.CaptureAndWaitForCommitAsync(character, token);
         if (visits.IsCurrentCharacter(character))
             character.SendChatMessage("You bought a house. Use the portal to enter.");

@@ -14,8 +14,11 @@ public interface IConstructionSkillService
     ConstructionRoomDefinition? FindAvailableRoom(ICharacter character, int x, int y, int roomCount, ConstructionRoomKey roomKey);
     IReadOnlyList<ConstructionFurnitureDefinition> FindFurnitureChoices(ICharacter character, ConstructionHotspotDefinition hotspot,
         ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action);
+    ConstructionFurnitureDefinition? FindFurnitureChoice(ICharacter character, ConstructionHotspotDefinition hotspot,
+        ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action, ConstructionFurnitureKey key);
 
     bool TryBuyHouse(ICharacter character);
+    void RemoveHouseSupplies(ICharacter character);
     bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room);
     bool TryMakeFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe);
     bool TryPayForFurniturePlacement(ICharacter character, ConstructionFurnitureDefinition recipe, PlayerOwnedHouseAction action);

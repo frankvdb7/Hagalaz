@@ -21,7 +21,9 @@ public sealed class HouseFurnitureScriptFactory(IConstructionCatalog catalog) : 
             {
                 var group when group == ConstructionFurnitureGroup.Fireplace => typeof(HouseFireplaceObject),
                 var group when group == ConstructionFurnitureGroup.DiningBench => typeof(HouseDiningBenchObject),
-                var group when group.Value.StartsWith("Kitchen", StringComparison.Ordinal) => typeof(HouseKitchenObject),
+                var group when group == ConstructionFurnitureGroup.KitchenBarrel || group == ConstructionFurnitureGroup.KitchenSink ||
+                    group == ConstructionFurnitureGroup.KitchenStove => typeof(HouseKitchenObject),
+                _ when recipe.Content?.SupplyItemIds.Length > 0 => typeof(HouseKitchenObject),
                 _ => typeof(HouseObject)
             };
             foreach (var id in recipe.PlacedObjectIds())
@@ -32,6 +34,8 @@ public sealed class HouseFurnitureScriptFactory(IConstructionCatalog catalog) : 
 
         scripts[catalog.HouseContent.EntranceObjectId] = typeof(HouseObject);
         scripts[catalog.HouseContent.ExitPortalObjectId] = typeof(HouseObject);
+        foreach (var doorwayId in catalog.HouseContent.DoorwayObjectIds)
+            scripts[doorwayId] = typeof(HouseObject);
 
         foreach (var (id, script) in scripts)
             yield return (id, script);

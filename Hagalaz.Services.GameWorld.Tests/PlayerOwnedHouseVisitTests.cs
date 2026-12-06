@@ -70,7 +70,7 @@ public sealed class PlayerOwnedHouseVisitTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseTestData.StarterPlan);
         fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
         await fixture.TickUntil(() => fixture.Houses.IsInHouse(owner));
         fixture.GiveHouseSupply(owner, 7740);
@@ -108,7 +108,7 @@ public sealed class PlayerOwnedHouseVisitTests
         using var fixture = new Fixture();
         using var player = CreatePlayer();
         using var restored = CreatePlayer();
-        var binding = new PlayerOwnedHouseSnapshot(fixture.Houses);
+        var binding = new PlayerOwnedHouseSnapshot(fixture.Visits);
         var plan = ParlourPlan with { Rooms = ParlourPlan.Rooms.SetItem(1, ParlourPlan.Rooms[1] with { Furnishings = [new("ChairEast", "CrudeWoodenChair")] }) };
         var model = new CharacterModel { HousePlan = plan };
         binding.Hydrate(player.Owner, model);
@@ -121,11 +121,11 @@ public sealed class PlayerOwnedHouseVisitTests
     {
         using var fixture = new Fixture();
         using var player = new Scenario(Substitute.For<ICharacter, IPlayerOwnedHouseOwner, IDehydratable<HydratedDetailsDto>>());
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseTestData.StarterPlan);
         ((IDehydratable<HydratedDetailsDto>)owner).Dehydrate().Returns(_ =>
             new HydratedDetailsDto { CoordX = owner.Location.X, CoordY = owner.Location.Y, CoordZ = owner.Location.Z });
         var details = new DetailsDehydrator();
-        var snapshots = new CharacterDehydrationService([details, new PlayerOwnedHouseSnapshot(fixture.Houses)]);
+        var snapshots = new CharacterDehydrationService([details, new PlayerOwnedHouseSnapshot(fixture.Visits)]);
         fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
         await fixture.TickUntil(() => fixture.Houses.IsInHouse(owner));
 
@@ -147,7 +147,7 @@ public sealed class PlayerOwnedHouseVisitTests
         using var first = CreatePlayer();
         using var second = CreatePlayer();
         var owner = fixture.AddPlayer(first, 1, 2000);
-        var other = fixture.AddPlayer(second, 2, 0, PlayerOwnedHousePlan.Starter);
+        var other = fixture.AddPlayer(second, 2, 0, PlayerOwnedHouseTestData.StarterPlan);
         Assert.IsTrue(fixture.Houses.CanPerformAction(owner, fixture.Portal, BuyHouse));
 
         fixture.Houses.QueueAction(owner, fixture.Portal, BuyHouse);
@@ -169,7 +169,7 @@ public sealed class PlayerOwnedHouseVisitTests
         var otherDoor = fixture.Find(other, 31, 27, 15313);
         fixture.MoveNear(other, otherDoor);
         Assert.IsFalse(fixture.Houses.CanPerformAction(other, otherDoor, BuildRoom));
-        Assert.AreEqual((2953, 3224, 0), (fixture.Houses.SnapshotReturnTile(owner)!.X, fixture.Houses.SnapshotReturnTile(owner)!.Y, fixture.Houses.SnapshotReturnTile(owner)!.Dimension));
+        Assert.AreEqual((2953, 3224, 0), (fixture.Visits.SnapshotReturnTile(owner)!.X, fixture.Visits.SnapshotReturnTile(owner)!.Y, fixture.Visits.SnapshotReturnTile(owner)!.Dimension));
     }
 
     [TestMethod]
@@ -195,7 +195,7 @@ public sealed class PlayerOwnedHouseVisitTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var character = fixture.AddPlayer(player, 1, 1000, action == Enter ? PlayerOwnedHousePlan.Starter : PlayerOwnedHousePlan.Unowned);
+        var character = fixture.AddPlayer(player, 1, 1000, action == Enter ? PlayerOwnedHouseTestData.StarterPlan : PlayerOwnedHousePlan.Unowned);
         var release = new TaskCompletionSource<MapRegionTemplate>(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.Loader.LoadAsync(7503, Arg.Any<int[]>(), Arg.Any<CancellationToken>()).Returns(release.Task);
         fixture.Houses.QueueAction(character, fixture.Portal, action);

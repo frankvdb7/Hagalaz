@@ -16,13 +16,13 @@ public sealed class ConstructionSkillServiceTests
     public void FurnitureChoices_ApplyLevelPredecessorAndWorkbenchRulesForQueryAndExecution()
     {
         var catalog = Substitute.For<IConstructionCatalog>();
-        var basicChair = new ConstructionFurnitureDefinition("BasicChair", 1001, 2001, 1, [new(1, 1)], [], 0, 1, 1, 10,
+        var basicChair = ConstructionTestDefinitions.Furniture("BasicChair", 1001, 2001, 1, [new(1, 1)], [], 0, 1, 1, 10,
             "Chair", FlatpackItemId: 3001);
-        var oakChair = new ConstructionFurnitureDefinition("OakChair", 1002, 2002, 5, [new(1, 1)], [], 0, 1, 1, 20,
+        var oakChair = ConstructionTestDefinitions.Furniture("OakChair", 1002, 2002, 5, [new(1, 1)], [], 0, 1, 1, 20,
             "Chair", PredecessorKey: "BasicChair");
-        var workbench = new ConstructionFurnitureDefinition("Workbench", 1003, 2003, 1, [new(1, 1)], [], 0, 1, 1, 10,
+        var workbench = ConstructionTestDefinitions.Furniture("Workbench", 1003, 2003, 1, [new(1, 1)], [], 0, 1, 1, 10,
             "Workbench", FlatpackLevelLimit: 5);
-        var mahoganyChair = new ConstructionFurnitureDefinition("MahoganyChair", 1004, 2004, 5, [new(1, 1)], [], 0, 1, 1, 30,
+        var mahoganyChair = ConstructionTestDefinitions.Furniture("MahoganyChair", 1004, 2004, 5, [new(1, 1)], [], 0, 1, 1, 30,
             "Chair", FlatpackItemId: 3003);
         catalog.Furniture.Returns([basicChair, oakChair, workbench, mahoganyChair]);
 
@@ -31,10 +31,12 @@ public sealed class ConstructionSkillServiceTests
         character.Statistics.Returns(statistics);
         statistics.GetSkillLevel(StatisticsConstants.Construction).Returns(1);
         var service = new ConstructionSkillService(Substitute.For<IItemBuilder>(), NullLogger<ConstructionSkillService>.Instance, catalog);
-        var chairHotspot = new ConstructionHotspotDefinition("Parlour", "Chair", "Chair", 1);
-        var workbenchHotspot = new ConstructionHotspotDefinition("Workshop", "Workbench", "Workbench", 2);
+        var chairHotspot = ConstructionTestDefinitions.Hotspot("Parlour", "Chair", "Chair", 1);
+        var workbenchHotspot = ConstructionTestDefinitions.Hotspot("Workshop", "Workbench", "Workbench", 2);
 
         CollectionAssert.AreEqual(new[] { basicChair.Key }, service.FindFurnitureChoices(character, chairHotspot, null, BuildFurniture).Select(recipe => recipe.Key).ToArray());
+        Assert.AreSame(basicChair, service.FindFurnitureChoice(character, chairHotspot, null, BuildFurniture, basicChair.Key));
+        Assert.IsNull(service.FindFurnitureChoice(character, chairHotspot, null, BuildFurniture, oakChair.Key));
         Assert.IsEmpty(service.FindFurnitureChoices(character, chairHotspot, basicChair, UpgradeFurniture));
         CollectionAssert.AreEqual(new[] { basicChair.Key, mahoganyChair.Key }, service.FindFurnitureChoices(character, chairHotspot, null, InstallFlatpack).Select(recipe => recipe.Key).ToArray());
         CollectionAssert.AreEqual(new[] { basicChair.Key }, service.FindFurnitureChoices(character, workbenchHotspot, workbench, MakeFlatpack).Select(recipe => recipe.Key).ToArray());
@@ -51,7 +53,7 @@ public sealed class ConstructionSkillServiceTests
         int permanentLevel, int effectiveLevel, bool isAvailable)
     {
         var catalog = Substitute.For<IConstructionCatalog>();
-        catalog.Rooms.Returns([new ConstructionRoomDefinition("Kitchen", "Kitchen", 5, 100, 1, 1)]);
+        catalog.Rooms.Returns([ConstructionTestDefinitions.Room("Kitchen", "Kitchen", 5, 100, 1, 1)]);
         catalog.Progression.Returns(new ConstructionProgression(1000, 3, 10, [], []));
         var character = Substitute.For<ICharacter>();
         var statistics = Substitute.For<ICharacterStatistics>();
@@ -76,7 +78,7 @@ public sealed class ConstructionSkillServiceTests
         var character = Substitute.For<ICharacter>();
         var statistics = Substitute.For<ICharacterStatistics>();
         character.Statistics.Returns(statistics);
-        var recipe = new ConstructionFurnitureDefinition("OakChair", 1002, 2002, 5, [new(1, 1)], [], 0, 1, 1, 20, "Chair");
+        var recipe = ConstructionTestDefinitions.Furniture("OakChair", 1002, 2002, 5, [new(1, 1)], [], 0, 1, 1, 20, "Chair");
         var service = new ConstructionSkillService(Substitute.For<IItemBuilder>(), NullLogger<ConstructionSkillService>.Instance,
             Substitute.For<IConstructionCatalog>());
 
@@ -164,7 +166,7 @@ public sealed class ConstructionSkillServiceTests
         statistics.GetSkillLevel(StatisticsConstants.Construction).Returns(1);
         var moneyPouch = new Hagalaz.Services.GameWorld.Model.Creatures.Characters.MoneyPouchContainer(character, builder);
         character.MoneyPouch.Returns(moneyPouch);
-        var recipe = new ConstructionFurnitureDefinition("CrudeChair", 1001, 2001, 1, [new(960, 2)], [1539], 2,
+        var recipe = ConstructionTestDefinitions.Furniture("CrudeChair", 1001, 2001, 1, [new(960, 2)], [1539], 2,
             2347, 8794, 66, "Chair", FlatpackItemId: flatpackItemId);
         var service = new ConstructionSkillService(builder, NullLogger<ConstructionSkillService>.Instance,
             Substitute.For<IConstructionCatalog>());

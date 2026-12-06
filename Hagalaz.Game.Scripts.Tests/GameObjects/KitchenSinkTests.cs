@@ -24,7 +24,7 @@ public sealed class KitchenSinkTests
         target.Id.Returns(13533);
         var catalog = Substitute.For<IConstructionCatalog>();
         catalog.Furniture.Returns([
-            new ConstructionFurnitureDefinition("SmallOven", 13533, 8219, 24, [new(2353, 4)], [], 0, 2347, 8794, 80, "KitchenStove")
+            ConstructionTestDefinitions.Furniture("SmallOven", 13533, 8219, 24, [new(2353, 4)], [], 0, 2347, 8794, 80, "KitchenStove")
         ]);
         catalog.KitchenContent.Returns(ConstructionTestData.KitchenContent);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
@@ -70,7 +70,7 @@ public sealed class KitchenSinkTests
 
         var catalog = Substitute.For<IConstructionCatalog>();
         catalog.KitchenContent.Returns(ConstructionTestData.KitchenContent);
-        var recipe = new ConstructionFurnitureDefinition("PumpAndDrain", 13559, 8230, 7, [new(2353, 5)], [], 0, 2347, 8794, 100, "KitchenSink");
+        var recipe = ConstructionTestDefinitions.Furniture("PumpAndDrain", 13559, 8230, 7, [new(2353, 5)], [], 0, 2347, 8794, 100, "KitchenSink");
         catalog.Furniture.Returns([recipe]);
         var sink = Substitute.For<IGameObject>();
         sink.Id.Returns(13559);
@@ -111,8 +111,8 @@ public sealed class KitchenSinkTests
         var sink = Substitute.For<IGameObject>();
         sink.Id.Returns(13559);
         var stove = Substitute.For<IGameObject>();
-        var sinkRecipe = new ConstructionFurnitureDefinition("PumpAndDrain", 13559, 8230, 7, [new(2353, 5)], [], 0, 2347, 8794, 100, "KitchenSink");
-        var stoveRecipe = new ConstructionFurnitureDefinition("FirepitWithHook", 13529, 8217, 11, [new(2353, 2)], [], 0, 2347, 8794, 60,
+        var sinkRecipe = ConstructionTestDefinitions.Furniture("PumpAndDrain", 13559, 8230, 7, [new(2353, 5)], [], 0, 2347, 8794, 100, "KitchenSink");
+        var stoveRecipe = ConstructionTestDefinitions.Furniture("FirepitWithHook", 13529, 8217, 11, [new(2353, 2)], [], 0, 2347, 8794, 60,
             "KitchenStove", Content: new ConstructionFurnitureContent([], SupportsKettle: true));
         houses.FindInstalledFurniture(Arg.Any<ICharacter>(), sink).Returns(sinkRecipe);
         houses.FindInstalledFurniture(Arg.Any<ICharacter>(), stove).Returns(stoveRecipe);

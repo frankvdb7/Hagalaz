@@ -54,8 +54,7 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
             current.Slot.Recipe is null)
             return;
 
-        var product = construction.FindFurnitureChoices(character, current.Slot.Definition, current.Slot.Recipe, MakeFlatpack)
-            .FirstOrDefault(recipe => recipe.Key == recipeKey);
+        var product = construction.FindFurnitureChoice(character, current.Slot.Definition, current.Slot.Recipe, MakeFlatpack, recipeKey);
         if (product is null)
             return;
 
@@ -71,8 +70,7 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
             return;
 
         var (visit, slot) = current;
-        var furniture = construction.FindFurnitureChoices(character, slot.Definition, slot.Recipe, action)
-            .FirstOrDefault(recipe => recipe.Key == recipeKey);
+        var furniture = construction.FindFurnitureChoice(character, slot.Definition, slot.Recipe, action, recipeKey);
         if (furniture is null)
             return;
 
@@ -80,10 +78,10 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         if (prepared is null)
             return;
 
+        var next = ChangeFurniture(plan, slot, furniture);
         if (!construction.TryPayForFurniturePlacement(character, furniture, action))
             return;
 
-        var next = ChangeFurniture(plan, slot, furniture);
         await visits.CommitPlanChangeAsync(character, visit, next,
             () => construction.CompleteFurniturePlacement(character, furniture, action),
             () => slot.Place(furniture, prepared), token);

@@ -39,23 +39,20 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         var kitchenContent = ParseKitchenContent(kitchenContentRow.ContentJson);
         var rooms = ParseRooms(roomRows);
         var furniture = ParseFurniture(furnitureRows);
-        ValidateProductCategories(furniture);
+        var placedObjectIds = furniture.SelectMany(recipe => recipe.PlacedObjectIds()).ToArray();
+        var litObjectIds = furniture.Where(recipe => recipe.HotspotGroup == ConstructionFurnitureGroup.Fireplace)
+            .Select(recipe => recipe.Content!.LitObjectId).ToArray();
+        var assetObjectIds = placedObjectIds.Concat(litObjectIds).Distinct().ToArray();
         var objectService = scope.ServiceProvider.GetRequiredService<IGameObjectService>();
-        var alternateObjectIds = furniture.SelectMany(recipe => new[]
-                { recipe.CompanionObjectId, recipe.Content!.LitObjectId, recipe.Content.RugCornerObjectId })
-            .Where(id => id > 0).Distinct().ToArray();
-        if (alternateObjectIds.Length > 0)
+        if (assetObjectIds.Length > 0)
         {
-            var objectDefinitions = await objectService.FindGameObjectDefinitionsByIdsAsync(alternateObjectIds, cancellationToken);
-            if (alternateObjectIds.Any(id => !objectDefinitions.TryGetValue(id, out var definition) ||
+            var objectDefinitions = await objectService.FindGameObjectDefinitionsByIdsAsync(assetObjectIds, cancellationToken);
+            if (assetObjectIds.Any(id => !objectDefinitions.TryGetValue(id, out var definition) ||
                     string.IsNullOrWhiteSpace(definition.Name) || string.Equals(definition.Name, "null", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException("A Construction furniture definition references an unknown game object.");
         }
 
-        var placedObjectIds = furniture.SelectMany(recipe => recipe.PlacedObjectIds()).ToArray();
         var placedObjectIdSet = placedObjectIds.ToHashSet();
-        var litObjectIds = furniture.Where(recipe => recipe.HotspotGroup == ConstructionFurnitureGroup.Fireplace)
-            .Select(recipe => recipe.Content!.LitObjectId).ToArray();
         if (HasDuplicateIds(litObjectIds) || litObjectIds.Any(placedObjectIdSet.Contains))
             throw new InvalidOperationException("A Construction fireplace references a conflicting lit object ID.");
         if (furniture.Where(recipe => recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel)
@@ -76,6 +73,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             new ConstructionFurnitureGroup(row.FurnitureGroup),
             row.PrimaryMarkerId, row.CompanionMarkerId, row.CornerMarkerId)).ToImmutableArray();
         ValidateHotspots(hotspots, rooms, furniture);
+        ValidateObjectRoles(hotspots, placedObjectIds, litObjectIds, HouseContent);
 
         Rooms = rooms;
         Hotspots = hotspots;
@@ -107,6 +105,18 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             throw new InvalidOperationException("The Construction hotspot catalog is empty or reuses a marker in the same room.");
     }
 
+    private static void ValidateObjectRoles(ImmutableArray<ConstructionHotspotDefinition> hotspots, int[] placedObjectIds,
+        int[] litObjectIds, ConstructionHouseContent house)
+    {
+        var houseObjects = new[] { house.EntranceObjectId, house.ExitPortalObjectId, house.GardenCentrepieceObjectId }
+            .Concat(house.DoorwayObjectIds).ToArray();
+        var sceneMarkers = hotspots.SelectMany(hotspot => hotspot.MarkerIds()).ToHashSet();
+        var furnitureObjects = placedObjectIds.Concat(litObjectIds).ToHashSet();
+        if (HasDuplicateIds(houseObjects) || houseObjects.Any(furnitureObjects.Contains) || houseObjects.Any(sceneMarkers.Contains) ||
+            furnitureObjects.Any(sceneMarkers.Contains))
+            throw new InvalidOperationException("Construction object IDs conflict between portals, furniture, and scene markers.");
+    }
+
     private static ConstructionFurnitureDefinition CreateFurniture(Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition recipe)
     {
         var content = JsonSerializer.Deserialize<ConstructionFurnitureContent>(recipe.ContentJson)
@@ -120,9 +130,9 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             recipe.PreviewItemId, recipe.RequiredLevel, ingredients,
             nails, recipe.NailCount, recipe.HammerItemId, recipe.SawItemId, (double)recipe.Experience,
             new ConstructionFurnitureGroup(recipe.HotspotGroup),
+            content with { SupplyItemIds = content.SupplyItemIds.IsDefault ? [] : content.SupplyItemIds },
             recipe.PredecessorKey is null ? null : new ConstructionFurnitureKey(recipe.PredecessorKey),
-            recipe.FlatpackItemId, recipe.FlatpackLevelLimit, recipe.RequiredCookingLevel, recipe.CompanionObjectId,
-            content with { SupplyItemIds = content.SupplyItemIds.IsDefault ? [] : content.SupplyItemIds });
+            recipe.FlatpackItemId, recipe.FlatpackLevelLimit, recipe.RequiredCookingLevel, recipe.CompanionObjectId);
         definition.Validate();
         return definition;
     }
@@ -198,14 +208,6 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
 
     private static ImmutableArray<ConstructionFurnitureDefinition> ParseFurniture(
         IEnumerable<Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition> rows) => rows.Select(CreateFurniture).ToImmutableArray();
-
-    private static void ValidateProductCategories(ImmutableArray<ConstructionFurnitureDefinition> furniture)
-    {
-        foreach (var group in furniture.Where(recipe => recipe.Content!.ProductCategory is not null)
-                     .GroupBy(recipe => recipe.HotspotGroup))
-            if (group.Select(recipe => recipe.Content!.ProductCategory).Distinct(StringComparer.Ordinal).Count() != 1)
-                throw new InvalidOperationException($"Construction furniture group '{group.Key}' has inconsistent product categories.");
-    }
 
     private static ConstructionKitchenContent ParseKitchenContent(string json)
     {

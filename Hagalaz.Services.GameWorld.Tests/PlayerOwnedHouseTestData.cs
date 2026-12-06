@@ -44,11 +44,14 @@ namespace Hagalaz.Services.GameWorld.Tests;
 
 internal static class PlayerOwnedHouseTestData
 {
+    public static PlayerOwnedHousePlan StarterPlan { get; } = new(PlayerOwnedHousePlan.CurrentVersion, new HouseRoomPosition(3, 3, 0),
+        [new HouseRoomPlacement(new HouseRoomPosition(3, 3, 0), "Garden", 0, [])]);
+
     public static Scenario CreatePlayer() => new(Substitute.For<ICharacter, IPlayerOwnedHouseOwner>());
 
-    public static PlayerOwnedHousePlan ParlourPlan => PlayerOwnedHousePlan.Starter with
+    public static PlayerOwnedHousePlan ParlourPlan => StarterPlan with
     {
-        Rooms = PlayerOwnedHousePlan.Starter.Rooms.Add(new(new(4, 3, 0), "Parlour", 0, []))
+        Rooms = StarterPlan.Rooms.Add(new(new(4, 3, 0), "Parlour", 0, []))
     };
 
     internal sealed class Fixture : IDisposable
@@ -76,6 +79,7 @@ internal static class PlayerOwnedHouseTestData
         public bool FailNextSave { get; set; }
         public MapRegionService Maps { get; }
         public PlayerOwnedHouseService Houses { get; }
+        public HouseVisitService Visits { get; }
         public IConstructionCatalog Definitions { get; private set; } = null!;
         public IGameObject Portal { get; }
 
@@ -110,58 +114,58 @@ internal static class PlayerOwnedHouseTestData
                 [new(1, 20), new(38, 21), new(44, 22), new(50, 23), new(56, 24), new(62, 25), new(68, 26),
                     new(74, 27), new(80, 28), new(86, 29), new(92, 30), new(96, 31), new(99, 32)]));
             definitions.Rooms.Returns([
-                new ConstructionRoomDefinition("Garden", "Garden", 1, 1000, 232, 633),
-                new ConstructionRoomDefinition("Parlour", "Parlour", 1, 1000, 232, 639),
-                new ConstructionRoomDefinition("Kitchen", "Kitchen", 5, 5000, 234, 639),
-                new ConstructionRoomDefinition("DiningRoom", "Dining room", 10, 5000, 236, 639),
-                new ConstructionRoomDefinition("Workshop", "Workshop", 15, 10000, 232, 637)
+                ConstructionTestDefinitions.Room("Garden", "Garden", 1, 1000, 232, 633),
+                ConstructionTestDefinitions.Room("Parlour", "Parlour", 1, 1000, 232, 639),
+                ConstructionTestDefinitions.Room("Kitchen", "Kitchen", 5, 5000, 234, 639),
+                ConstructionTestDefinitions.Room("DiningRoom", "Dining room", 10, 5000, 236, 639),
+                ConstructionTestDefinitions.Room("Workshop", "Workshop", 15, 10000, 232, 637)
             ]);
             definitions.Hotspots.Returns([
-                new("Parlour", "ChairWest", "Chair", swapChairMarkers ? 15412 : 15410),
-                new("Parlour", "ChairNorthEast", "Chair", 15411),
-                new("Parlour", "ChairEast", "Chair", swapChairMarkers ? 15410 : 15412),
-                new("Parlour", "Fireplace", "Fireplace", 15418),
-                new("Parlour", "Rug", "Rug", 15413, 15414, 15415),
-                new("Parlour", "Bookcase", "Bookcase", 15416),
-                new("Parlour", "Curtains", "Curtain", 15419),
-                new("Workshop", "Workbench", "Workbench", 15439, 15440),
-                new("Kitchen", "Stove", "KitchenStove", 15398),
-                new("Kitchen", "Table", "KitchenTable", 15405),
-                new("Kitchen", "Shelf", "KitchenShelf", 15399, 15400),
-                new("Kitchen", "Barrel", "KitchenBarrel", 15401),
-                new("DiningRoom", "Table", "DiningTable", 15298),
-                new("DiningRoom", "BenchNorth", "DiningBench", 15299),
-                new("DiningRoom", "BenchSouth", "DiningBench", 15300),
+                ConstructionTestDefinitions.Hotspot("Parlour", "ChairWest", "Chair", swapChairMarkers ? 15412 : 15410),
+                ConstructionTestDefinitions.Hotspot("Parlour", "ChairNorthEast", "Chair", 15411),
+                ConstructionTestDefinitions.Hotspot("Parlour", "ChairEast", "Chair", swapChairMarkers ? 15410 : 15412),
+                ConstructionTestDefinitions.Hotspot("Parlour", "Fireplace", "Fireplace", 15418),
+                ConstructionTestDefinitions.Hotspot("Parlour", "Rug", "Rug", 15413, 15414, 15415),
+                ConstructionTestDefinitions.Hotspot("Parlour", "Bookcase", "Bookcase", 15416),
+                ConstructionTestDefinitions.Hotspot("Parlour", "Curtains", "Curtain", 15419),
+                ConstructionTestDefinitions.Hotspot("Workshop", "Workbench", "Workbench", 15439, 15440),
+                ConstructionTestDefinitions.Hotspot("Kitchen", "Stove", "KitchenStove", 15398),
+                ConstructionTestDefinitions.Hotspot("Kitchen", "Table", "KitchenTable", 15405),
+                ConstructionTestDefinitions.Hotspot("Kitchen", "Shelf", "KitchenShelf", 15399, 15400),
+                ConstructionTestDefinitions.Hotspot("Kitchen", "Barrel", "KitchenBarrel", 15401),
+                ConstructionTestDefinitions.Hotspot("DiningRoom", "Table", "DiningTable", 15298),
+                ConstructionTestDefinitions.Hotspot("DiningRoom", "BenchNorth", "DiningBench", 15299),
+                ConstructionTestDefinitions.Hotspot("DiningRoom", "BenchSouth", "DiningBench", 15300),
             ]);
             definitions.Furniture.Returns([
-                new ConstructionFurnitureDefinition("CrudeWoodenChair", 13581, 8309, 1, [new(960, 2)], [1539, 4820], 2, 2347, 8794, 66, FlatpackItemId: 8496),
-                new ConstructionFurnitureDefinition("OakChair", 13584, 8312, 19, [new(8778, 2)], [], 0, 2347, 8794, 120, FlatpackItemId: 8502),
-                new ConstructionFurnitureDefinition("MahoganyArmchair", 13587, 8315, 50, [new(8782, 2)], [], 0, 2347, 8794, 280, FlatpackItemId: 8508),
-                new ConstructionFurnitureDefinition("Firepit", 13528, 8216, 5, [new(2353, 1), new(1761, 2)], [], 0, 2347, 8794, 40, "KitchenStove"),
-                new ConstructionFurnitureDefinition("OakKitchenTable", 13578, 8247, 32, [new(8778, 3)], [], 0, 2347, 8794, 180, "KitchenTable", FlatpackItemId: 8530),
-                new ConstructionFurnitureDefinition("TeakShelves2", 13551, 8229, 67, [new(8780, 3), new(1761, 6), new(8784, 2)], [], 0,
+                ConstructionTestDefinitions.Furniture("CrudeWoodenChair", 13581, 8309, 1, [new(960, 2)], [1539, 4820], 2, 2347, 8794, 66, FlatpackItemId: 8496),
+                ConstructionTestDefinitions.Furniture("OakChair", 13584, 8312, 19, [new(8778, 2)], [], 0, 2347, 8794, 120, FlatpackItemId: 8502),
+                ConstructionTestDefinitions.Furniture("MahoganyArmchair", 13587, 8315, 50, [new(8782, 2)], [], 0, 2347, 8794, 280, FlatpackItemId: 8508),
+                ConstructionTestDefinitions.Furniture("Firepit", 13528, 8216, 5, [new(2353, 1), new(1761, 2)], [], 0, 2347, 8794, 40, "KitchenStove"),
+                ConstructionTestDefinitions.Furniture("OakKitchenTable", 13578, 8247, 32, [new(8778, 3)], [], 0, 2347, 8794, 180, "KitchenTable", FlatpackItemId: 8530),
+                ConstructionTestDefinitions.Furniture("TeakShelves2", 13551, 8229, 67, [new(8780, 3), new(1761, 6), new(8784, 2)], [], 0,
                     2347, 8794, 930, "KitchenShelf", CompanionObjectId: 13558),
-                new ConstructionFurnitureDefinition("PumpAndDrain", 13559, 8230, 7, [new(2353, 5)], [], 0, 2347, 8794, 100, "KitchenSink"),
-                new ConstructionFurnitureDefinition("ChefsDelightBarrel", 13573, 8244, 48, [new(8778, 3), new(5755, 8), new(2353, 2)], [], 0,
+                ConstructionTestDefinitions.Furniture("PumpAndDrain", 13559, 8230, 7, [new(2353, 5)], [], 0, 2347, 8794, 100, "KitchenSink"),
+                ConstructionTestDefinitions.Furniture("ChefsDelightBarrel", 13573, 8244, 48, [new(8778, 3), new(5755, 8), new(2353, 2)], [], 0,
                     2347, 8794, 224, "KitchenBarrel", FlatpackItemId: 8526, RequiredCookingLevel: 54),
-                new ConstructionFurnitureDefinition("OpulentDiningTable", 13299, 8121, 72, [new(8782, 6), new(8790, 4), new(8784, 4), new(8786, 2)],
+                ConstructionTestDefinitions.Furniture("OpulentDiningTable", 13299, 8121, 72, [new(8782, 6), new(8790, 4), new(8784, 4), new(8786, 2)],
                     [], 0, 2347, 8794, 3100, "DiningTable", FlatpackItemId: 8560),
-                new ConstructionFurnitureDefinition("WoodenDiningBench", 13300, 8108, 10, [new(960, 4)], [1539, 4820], 4,
+                ConstructionTestDefinitions.Furniture("WoodenDiningBench", 13300, 8108, 10, [new(960, 4)], [1539, 4820], 4,
                     2347, 8794, 115, "DiningBench", FlatpackItemId: 8562),
-                new ConstructionFurnitureDefinition("ClayFireplace", 13609, 8325, 3, [new(1761, 3)], [], 0, 2347, 8794, 30, "Fireplace"),
-                new ConstructionFurnitureDefinition("BrownRug", 13590, 8316, 2, [new(8790, 2)], [], 0, 2347, 8794, 30,
+                ConstructionTestDefinitions.Furniture("ClayFireplace", 13609, 8325, 3, [new(1761, 3)], [], 0, 2347, 8794, 30, "Fireplace"),
+                ConstructionTestDefinitions.Furniture("BrownRug", 13590, 8316, 2, [new(8790, 2)], [], 0, 2347, 8794, 30,
                     "Rug", CompanionObjectId: 13589, Content: new ConstructionFurnitureContent([], RugCornerObjectId: 13588)),
-                new ConstructionFurnitureDefinition("WoodenBookcase", 13597, 8319, 4, [new(960, 4)], [1539, 4820], 4, 2347,
+                ConstructionTestDefinitions.Furniture("WoodenBookcase", 13597, 8319, 4, [new(960, 4)], [1539, 4820], 4, 2347,
                     8794, 115, "Bookcase", FlatpackItemId: 8510),
-                new ConstructionFurnitureDefinition("TornCurtains", 13603, 8322, 2, [new(960, 3), new(8790, 3)], [1539, 4820], 3, 2347,
+                ConstructionTestDefinitions.Furniture("TornCurtains", 13603, 8322, 2, [new(960, 3), new(8790, 3)], [1539, 4820], 3, 2347,
                     8794, 132, "Curtain"),
-                new ConstructionFurnitureDefinition("WoodenWorkbench", 13704, 8375, 17, [new(960, 5)], [1539, 4820], 5, 2347, 8794, 143,
+                ConstructionTestDefinitions.Furniture("WoodenWorkbench", 13704, 8375, 17, [new(960, 5)], [1539, 4820], 5, 2347, 8794, 143,
                     "Workbench", FlatpackLevelLimit: 20),
-                new ConstructionFurnitureDefinition("SteelFramedWorkbench", 13706, 8377, 46, [new(8778, 6), new(2353, 4)], [], 0,
+                ConstructionTestDefinitions.Furniture("SteelFramedWorkbench", 13706, 8377, 46, [new(8778, 6), new(2353, 4)], [], 0,
                     2347, 8794, 440, "Workbench", FlatpackLevelLimit: 60),
-                new ConstructionFurnitureDefinition("WorkbenchWithVice", 13707, 8378, 62, [new(8778, 2), new(2353, 1)], [], 0,
+                ConstructionTestDefinitions.Furniture("WorkbenchWithVice", 13707, 8378, 62, [new(8778, 2), new(2353, 1)], [], 0,
                     2347, 8794, 140, "Workbench", "SteelFramedWorkbench", FlatpackLevelLimit: 80),
-                new ConstructionFurnitureDefinition("WorkbenchWithLathe", 13708, 8379, 77, [new(8778, 2), new(2353, 1)], [], 0,
+                ConstructionTestDefinitions.Furniture("WorkbenchWithLathe", 13708, 8379, 77, [new(8778, 2), new(2353, 1)], [], 0,
                     2347, 8794, 140, "Workbench", "WorkbenchWithVice", FlatpackLevelLimit: 99)
             ]);
             Dehydration.Dehydrate(Arg.Any<ICharacter>()).Returns(new CharacterModel());
@@ -222,7 +226,8 @@ internal static class PlayerOwnedHouseTestData
             var snapshots = new CharacterSnapshotCommitter(_state, scopeFactory, NullLogger<CharacterSnapshotCommitter>.Instance);
             var visits = new HouseVisitService(Maps, Cleanup, builder, definitions, _services.GetRequiredService<IConstructionSkillService>(), _characters, Logouts, scopeFactory,
                 snapshots, NullLogger<HouseVisitService>.Instance);
-            Houses = new(_services.GetRequiredService<IConstructionSkillService>(), snapshots, Scheduler, visits,
+            Visits = visits;
+            Houses = new(_services.GetRequiredService<IConstructionSkillService>(), definitions, snapshots, Scheduler, visits,
                 new HouseRoomConstructionService(_services.GetRequiredService<IConstructionSkillService>(), definitions, visits),
                 new HouseFurnitureConstructionService(_services.GetRequiredService<IConstructionSkillService>(), snapshots, visits));
             var entrance = Location.Create(2951, 3222, 0);

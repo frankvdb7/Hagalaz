@@ -188,6 +188,8 @@ public sealed class CharacterLogoutServiceTests
         character.When(value => value.Destroy()).Do(_ => order.Add("destroy"));
         using var provider = new ServiceCollection()
             .AddSingleton(dehydrationService)
+            .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         character.ServiceProvider.Returns(provider);
         var service = new CharacterLogoutService(
@@ -269,6 +271,8 @@ public sealed class CharacterLogoutServiceTests
         dehydrationService.Dehydrate(character).Returns(_ => throw failure);
         using var provider = new ServiceCollection()
             .AddSingleton(dehydrationService)
+            .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         character.ServiceProvider.Returns(provider);
 
@@ -359,6 +363,8 @@ public sealed class CharacterLogoutServiceTests
         dehydrationService.Dehydrate(character).Returns(new CharacterModel());
         using var provider = new ServiceCollection()
             .AddSingleton(dehydrationService)
+            .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         character.ServiceProvider.Returns(provider);
         var scheduler = new RsTaskService(NullLogger<RsTaskService>.Instance);
@@ -619,6 +625,8 @@ public sealed class CharacterLogoutServiceTests
         });
         using var provider = new ServiceCollection()
             .AddSingleton(dehydrationService)
+            .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         character.ServiceProvider.Returns(provider);
         character.When(value => value.OnDetach()).Do(_ => order.Add("script-detach"));
@@ -652,6 +660,8 @@ public sealed class CharacterLogoutServiceTests
         dehydrationService.Dehydrate(character).Returns(new CharacterModel());
         using var provider = new ServiceCollection()
             .AddSingleton(dehydrationService)
+            .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         character.ServiceProvider.Returns(provider);
         var service = new CharacterLogoutService(
@@ -700,6 +710,8 @@ public sealed class CharacterLogoutServiceTests
         dehydrationService.Dehydrate(character).Returns(new CharacterModel());
         var provider = new ServiceCollection()
             .AddSingleton(dehydrationService)
+            .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         character.ServiceProvider.Returns(provider);
         return new PendingLogoutFixture(character, characterService, provider);

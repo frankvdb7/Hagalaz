@@ -122,7 +122,7 @@ public sealed class KitchenSupplyTests
     }
 
     private static ConstructionFurnitureDefinition Recipe(string key, int objectId, string group, ConstructionFurnitureContent? content = null) =>
-        new(key, objectId, 8239, 7, [new(960, 3)], [], 0, 2347, 8794, 87, group, Content: content);
+        ConstructionTestDefinitions.Furniture(key, objectId, 8239, 7, [new(960, 3)], [], 0, 2347, 8794, 87, group, Content: content);
 
     private static (ICharacter Owner, IInventoryContainer Inventory) CreateInventory()
     {

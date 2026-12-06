@@ -3,6 +3,7 @@ using System.Linq;
 using Hagalaz.Game.Abstractions.Builders.Item;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
+using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Microsoft.Extensions.Logging;
 
@@ -63,39 +64,53 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
         ConstructionHotspotDefinition hotspot, ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action)
     {
         var level = character.Statistics.GetSkillLevel(StatisticsConstants.Construction);
+        return catalog.Furniture.Where(recipe => IsFurnitureAvailable(recipe, hotspot, installed, action, level)).ToArray();
+    }
+
+    public ConstructionFurnitureDefinition? FindFurnitureChoice(ICharacter character, ConstructionHotspotDefinition hotspot,
+        ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action, ConstructionFurnitureKey key)
+    {
+        var level = character.Statistics.GetSkillLevel(StatisticsConstants.Construction);
+        return catalog.Furniture.FirstOrDefault(recipe => recipe.Key == key && IsFurnitureAvailable(recipe, hotspot, installed, action, level));
+    }
+
+    private static bool IsFurnitureAvailable(ConstructionFurnitureDefinition recipe, ConstructionHotspotDefinition hotspot,
+        ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action, int level)
+    {
         if (action == PlayerOwnedHouseAction.MakeFlatpack)
-        {
-            if (installed is not { FlatpackLevelLimit: > 0 } workbench)
-                return [];
+            return installed is { FlatpackLevelLimit: > 0 } workbench && recipe.FlatpackItemId != 0 &&
+                   recipe.RequiredLevel <= workbench.FlatpackLevelLimit && recipe.RequiredLevel <= level;
 
-            return catalog.Furniture.Where(recipe => recipe.FlatpackItemId != 0 && recipe.RequiredLevel <= workbench.FlatpackLevelLimit &&
-                recipe.RequiredLevel <= level).ToArray();
-        }
-
-        if (action is not (PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.UpgradeFurniture or PlayerOwnedHouseAction.InstallFlatpack) ||
-            (action == PlayerOwnedHouseAction.UpgradeFurniture && installed is null) ||
-            ((action is PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.InstallFlatpack) && installed is not null))
-            return [];
-
-        return catalog.Furniture.Where(recipe => recipe.HotspotGroup == hotspot.FurnitureGroup &&
-            recipe.PredecessorKey == installed?.Key && (action == PlayerOwnedHouseAction.InstallFlatpack || recipe.RequiredLevel <= level) &&
-            (action != PlayerOwnedHouseAction.InstallFlatpack || recipe.FlatpackItemId != 0)).ToArray();
+        return action is (PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.UpgradeFurniture or PlayerOwnedHouseAction.InstallFlatpack) &&
+               (action != PlayerOwnedHouseAction.UpgradeFurniture || installed is not null) &&
+               ((action is not (PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.InstallFlatpack)) || installed is null) &&
+               recipe.HotspotGroup == hotspot.FurnitureGroup && recipe.PredecessorKey == installed?.Key &&
+               (action == PlayerOwnedHouseAction.InstallFlatpack || recipe.RequiredLevel <= level) &&
+               (action != PlayerOwnedHouseAction.InstallFlatpack || recipe.FlatpackItemId != 0);
     }
 
-    public bool TryBuyHouse(ICharacter character)
-    {
-        if (TrySpendCoins(character, 1, HousePrice))
-            return true;
+    public bool TryBuyHouse(ICharacter character) => TryPurchaseWithCoins(character, 1, HousePrice);
 
-        ReportRequirementsNotMet(character);
-        return false;
+    public void RemoveHouseSupplies(ICharacter character)
+    {
+        var supplies = character.Inventory.Items.Where(item => item?.ItemScript is IHouseSupplyItemScript).ToArray();
+        if (supplies.Length == 0)
+            return;
+
+        using var transaction = ItemContainerTransaction.Begin(character.Inventory);
+        foreach (var item in supplies)
+            character.Inventory.TryRemoveItemExact(item!, character.Inventory.Items.GetInstanceSlot(item!));
+
+        Commit(transaction, character);
     }
 
-    public bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room)
-    {
-        if (TrySpendCoins(character, room.RequiredLevel, room.CoinCost))
-            return true;
+    public bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room) =>
+        TryPurchaseWithCoins(character, room.RequiredLevel, room.CoinCost);
 
+    private bool TryPurchaseWithCoins(ICharacter character, int requiredLevel, int cost)
+    {
+        if (TrySpendCoins(character, requiredLevel, cost))
+            return true;
         ReportRequirementsNotMet(character);
         return false;
     }
@@ -136,7 +151,7 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
         if (recipe.FlatpackItemId == 0)
             return false;
 
-        using var transaction = ItemContainerTransaction.Begin(character.Inventory, character.MoneyPouch);
+        using var transaction = ItemContainerTransaction.Begin(character.Inventory);
         if (!character.Inventory.TryRemoveItemExact(items.Create().WithId(recipe.FlatpackItemId).WithCount(1).Build()))
             return false;
 
@@ -166,7 +181,7 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
             (recipe.RequiredCookingLevel > 0 && character.Statistics.GetSkillLevel(StatisticsConstants.Cooking) < recipe.RequiredCookingLevel))
             return false;
 
-        using var transaction = ItemContainerTransaction.Begin(character.Inventory, character.MoneyPouch);
+        using var transaction = ItemContainerTransaction.Begin(character.Inventory);
         var inventory = character.Inventory.Items;
         if (!inventory.Contains(recipe.HammerItemId) || !inventory.Contains(recipe.SawItemId))
             return false;

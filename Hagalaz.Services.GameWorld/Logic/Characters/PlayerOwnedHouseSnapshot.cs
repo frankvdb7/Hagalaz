@@ -7,7 +7,7 @@ using Hagalaz.Services.GameWorld.Services.Model;
 
 namespace Hagalaz.Services.GameWorld.Logic.Characters;
 
-internal sealed class PlayerOwnedHouseSnapshot(PlayerOwnedHouseService houses) : ICharacterHydrator, ICharacterDehydrator
+internal sealed class PlayerOwnedHouseSnapshot(HouseVisitService visits) : ICharacterHydrator, ICharacterDehydrator
 {
     public void Hydrate(ICharacter character, CharacterModel model)
     {
@@ -18,7 +18,7 @@ internal sealed class PlayerOwnedHouseSnapshot(PlayerOwnedHouseService houses) :
     public CharacterModel Dehydrate(ICharacter character, CharacterModel model)
     {
         model = model with { HousePlan = (character as IPlayerOwnedHouseOwner)?.HousePlan };
-        return model.Details is { } details && houses.SnapshotReturnTile(character) is { } location
+        return model.Details is { } details && visits.SnapshotReturnTile(character) is { } location
             ? model with { Details = details with { CoordX = location.X, CoordY = location.Y, CoordZ = location.Z } }
             : model;
     }

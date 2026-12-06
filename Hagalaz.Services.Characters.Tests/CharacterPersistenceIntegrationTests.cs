@@ -20,9 +20,12 @@ namespace Hagalaz.Services.Characters.Tests;
 [DoNotParallelize]
 public sealed class CharacterPersistenceIntegrationTests
 {
-    private static PlayerOwnedHousePlan ParlourPlan => PlayerOwnedHousePlan.Starter with
+    private static PlayerOwnedHousePlan StarterPlan { get; } = new(PlayerOwnedHousePlan.CurrentVersion, new HouseRoomPosition(3, 3, 0),
+        [new HouseRoomPlacement(new HouseRoomPosition(3, 3, 0), "Garden", 0, [])]);
+
+    private static PlayerOwnedHousePlan ParlourPlan => StarterPlan with
     {
-        Rooms = PlayerOwnedHousePlan.Starter.Rooms.Add(new(new(4, 3, 0), "Parlour", 0, []))
+        Rooms = StarterPlan.Rooms.Add(new(new(4, 3, 0), "Parlour", 0, []))
     };
 
     private static string? _connectionString;
@@ -45,7 +48,7 @@ public sealed class CharacterPersistenceIntegrationTests
         await using var provider = CreateProvider();
         var harness = provider.GetTestHarness();
         var acknowledgementCapture = provider.GetRequiredService<AcknowledgementCapture>();
-        var plan = PlayerOwnedHousePlan.Starter;
+        var plan = StarterPlan;
         var command = CreateCommand(masterId, 1) with { HousePlan = plan };
         await harness.Start();
 
@@ -248,7 +251,7 @@ public sealed class CharacterPersistenceIntegrationTests
 
         try
         {
-            var command = CreateCommand(masterId, 1) with { HousePlan = PlayerOwnedHousePlan.Starter };
+            var command = CreateCommand(masterId, 1) with { HousePlan = StarterPlan };
             await harness.Bus.Publish(command);
 
             using var faultTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
@@ -304,7 +307,7 @@ public sealed class CharacterPersistenceIntegrationTests
             Assert.AreEqual(100L, response.Message.SnapshotRevision);
             Assert.AreEqual(3200, response.Message.Details.CoordX);
             Assert.AreEqual(111, response.Message.Appearance.HairLook);
-            Assert.AreEqual(JsonSerializer.Serialize(PlayerOwnedHousePlan.Starter), JsonSerializer.Serialize(response.Message.HousePlan));
+            Assert.AreEqual(JsonSerializer.Serialize(StarterPlan), JsonSerializer.Serialize(response.Message.HousePlan));
             using (var responseProfile = JsonDocument.Parse(response.Message.Profile.JsonData))
             {
                 Assert.AreEqual("old", responseProfile.RootElement.GetProperty("marker").GetString());
@@ -564,7 +567,7 @@ public sealed class CharacterPersistenceIntegrationTests
         context.CharacterHouses.Add(new CharacterHouse
         {
             MasterId = masterId,
-            PlotData = JsonSerializer.Serialize(PlayerOwnedHousePlan.Starter)
+            PlotData = JsonSerializer.Serialize(StarterPlan)
         });
         await context.SaveChangesAsync();
         return masterId;

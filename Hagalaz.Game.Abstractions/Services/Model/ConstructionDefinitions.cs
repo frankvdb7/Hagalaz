@@ -23,25 +23,32 @@ public readonly record struct ConstructionFurnitureGroup(string Value)
 {
     public static ConstructionFurnitureGroup Chair => new("Chair");
     public static ConstructionFurnitureGroup DiningBench => new("DiningBench");
+    public static ConstructionFurnitureGroup DiningTable => new("DiningTable");
     public static ConstructionFurnitureGroup Fireplace => new("Fireplace");
     public static ConstructionFurnitureGroup KitchenBarrel => new("KitchenBarrel");
+    public static ConstructionFurnitureGroup KitchenShelf => new("KitchenShelf");
     public static ConstructionFurnitureGroup KitchenSink => new("KitchenSink");
     public static ConstructionFurnitureGroup KitchenStove => new("KitchenStove");
+    public static ConstructionFurnitureGroup KitchenTable => new("KitchenTable");
+    public static ConstructionFurnitureGroup Bookcase => new("Bookcase");
     public static ConstructionFurnitureGroup Rug => new("Rug");
     public override string ToString() => Value;
 }
 
 public sealed record ConstructionRoomTemplate(string DisplayName, int SourceX, int SourceY);
 
+public readonly record struct ConstructionRoomGridPosition(int X, int Y, int Floor);
+
 public readonly record struct ConstructionWorldPosition(int X, int Y, int Z, int Dimension);
 
 public sealed record ConstructionHouseContent(ConstructionWorldPosition Entrance, int EntranceObjectId,
     ConstructionWorldPosition ReturnPosition, int ExitPortalObjectId, int GardenCentrepieceObjectId,
-    ImmutableArray<int> DoorwayObjectIds)
+    ImmutableArray<int> DoorwayObjectIds, ConstructionRoomKey StarterRoomKey, ConstructionRoomGridPosition StarterRoomPosition)
 {
     public static ConstructionHouseContent Revision742 { get; } = new(
         new ConstructionWorldPosition(2951, 3222, 0, 0), 15478,
-        new ConstructionWorldPosition(2953, 3224, 0, 0), 13405, 15361, [15313, 15314]);
+        new ConstructionWorldPosition(2953, 3224, 0, 0), 13405, 15361, [15313, 15314],
+        ConstructionRoomKey.Garden, new ConstructionRoomGridPosition(3, 3, 0));
 
     public bool IsDoorwayObject(int objectId) => DoorwayObjectIds.Contains(objectId);
 }
@@ -60,8 +67,6 @@ public sealed record ConstructionProgression(int HousePrice, int InitialPlotWidt
 
 public sealed record ConstructionRoomDefinition(ConstructionRoomKey Key, ConstructionRoomTemplate Template, int RequiredLevel, int CoinCost)
 {
-    public ConstructionRoomDefinition(string key, string name, int requiredLevel, int coinCost, int sourceX, int sourceY)
-        : this(new ConstructionRoomKey(key), new ConstructionRoomTemplate(name, sourceX, sourceY), requiredLevel, coinCost) { }
     public string Name => Template.DisplayName;
     public int SourceX => Template.SourceX;
     public int SourceY => Template.SourceY;
@@ -70,11 +75,6 @@ public sealed record ConstructionRoomDefinition(ConstructionRoomKey Key, Constru
 public sealed record ConstructionHotspotDefinition(ConstructionRoomKey RoomKey, string Key, ConstructionFurnitureGroup FurnitureGroup, int PrimaryMarkerId,
     int? CompanionMarkerId = null, int? CornerMarkerId = null)
 {
-    public ConstructionHotspotDefinition(string roomKey, string key, string furnitureGroup, int primaryMarkerId,
-        int? companionMarkerId = null, int? cornerMarkerId = null)
-        : this(new ConstructionRoomKey(roomKey), key, new ConstructionFurnitureGroup(furnitureGroup), primaryMarkerId,
-            companionMarkerId, cornerMarkerId) { }
-
     public bool MatchesMarker(int id) => id == PrimaryMarkerId || id == CompanionMarkerId || id == CornerMarkerId;
 
     public bool HasAllMarkers(IEnumerable<int> markerIds)
@@ -96,7 +96,7 @@ public sealed record ConstructionHotspotDefinition(ConstructionRoomKey RoomKey, 
 public sealed record ConstructionIngredient(int ItemId, int Count);
 
 public sealed record ConstructionFurnitureContent(ImmutableArray<int> SupplyItemIds, int BarrelDrinkId = 0,
-    int LitObjectId = 0, int RugCornerObjectId = 0, string? ProductCategory = null, bool SupportsKettle = false);
+    int LitObjectId = 0, int RugCornerObjectId = 0, bool SupportsKettle = false);
 
 public sealed record ConstructionDrinkDefinition(int ItemId, int EmptyContainerItemId, int SkillId, int FlatBoost = 0,
     int PercentBoost = 0, int AttackDrain = 0, int AttackDrainPercent = 0, int StrengthDrain = 0, int Healing = 0);
@@ -197,20 +197,10 @@ public sealed record ConstructionKitchenContent(int BeerGlassItemId, ImmutableAr
 
 public sealed record ConstructionFurnitureDefinition(ConstructionFurnitureKey Key, int ObjectId, int PreviewItemId, int RequiredLevel,
     ImmutableArray<ConstructionIngredient> Ingredients, ImmutableArray<int> NailItemIds, int NailCount, int HammerItemId, int SawItemId,
-    double BaseExperience, ConstructionFurnitureGroup HotspotGroup, ConstructionFurnitureKey? PredecessorKey = null,
-    int FlatpackItemId = 0, int FlatpackLevelLimit = 0, int RequiredCookingLevel = 0, int CompanionObjectId = 0,
-    ConstructionFurnitureContent? Content = null)
+    double BaseExperience, ConstructionFurnitureGroup HotspotGroup, ConstructionFurnitureContent Content,
+    ConstructionFurnitureKey? PredecessorKey = null, int FlatpackItemId = 0, int FlatpackLevelLimit = 0,
+    int RequiredCookingLevel = 0, int CompanionObjectId = 0)
 {
-    public ConstructionFurnitureDefinition(string Key, int ObjectId, int PreviewItemId, int RequiredLevel,
-        ImmutableArray<ConstructionIngredient> Ingredients, ImmutableArray<int> NailItemIds, int NailCount, int HammerItemId, int SawItemId,
-        double BaseExperience, string HotspotGroup = "Chair", string? PredecessorKey = null,
-        int FlatpackItemId = 0, int FlatpackLevelLimit = 0, int RequiredCookingLevel = 0, int CompanionObjectId = 0,
-        ConstructionFurnitureContent? Content = null)
-        : this(new ConstructionFurnitureKey(Key), ObjectId, PreviewItemId, RequiredLevel, Ingredients, NailItemIds, NailCount,
-            HammerItemId, SawItemId, BaseExperience, new ConstructionFurnitureGroup(HotspotGroup),
-            PredecessorKey is null ? null : new ConstructionFurnitureKey(PredecessorKey), FlatpackItemId, FlatpackLevelLimit,
-            RequiredCookingLevel, CompanionObjectId, Content) { }
-
     public int RugCornerObjectId => Content?.RugCornerObjectId ?? 0;
 
     public void Validate()
@@ -229,7 +219,7 @@ public sealed record ConstructionFurnitureDefinition(ConstructionFurnitureKey Ke
             Ingredients.Any(ingredient => NailItemIds.Contains(ingredient.ItemId)) || NailItemIds.Distinct().Count() != NailItemIds.Length)
             throw new InvalidOperationException($"The Construction furniture definition '{Key}' has invalid nail item IDs.");
 
-        var content = Content ?? throw new InvalidOperationException($"The Construction furniture content '{Key}' is invalid.");
+        var content = Content;
         if (content.SupplyItemIds.Any(id => id <= 0) || content.SupplyItemIds.Distinct().Count() != content.SupplyItemIds.Length)
             throw new InvalidOperationException($"The supply item IDs for '{Key}' are invalid.");
         if (content.BarrelDrinkId < 0 || (content.BarrelDrinkId > 0) != (HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel) ||
@@ -238,8 +228,6 @@ public sealed record ConstructionFurnitureDefinition(ConstructionFurnitureKey Ke
             throw new InvalidOperationException($"The Construction furniture content for '{Key}' does not match its furniture group.");
         if (content.SupportsKettle && HotspotGroup != ConstructionFurnitureGroup.KitchenStove)
             throw new InvalidOperationException($"The kettle behavior on '{Key}' requires a kitchen stove.");
-        if (content.ProductCategory is not null && string.IsNullOrWhiteSpace(content.ProductCategory))
-            throw new InvalidOperationException($"The product category for '{Key}' is invalid.");
     }
 
     public IEnumerable<int> PlacedObjectIds()

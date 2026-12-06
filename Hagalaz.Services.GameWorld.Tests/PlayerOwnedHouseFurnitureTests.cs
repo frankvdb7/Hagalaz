@@ -52,7 +52,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var character = fixture.AddPlayer(player, 1, 1000, PlayerOwnedHousePlan.Starter);
+        var character = fixture.AddPlayer(player, 1, 1000, PlayerOwnedHouseTestData.StarterPlan);
         fixture.Houses.QueueAction(character, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => character.Location.Dimension != 0);
         var gardenDoor = fixture.Find(character, 31, 27, 15313);
@@ -80,7 +80,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
 
         CharacterModel? captured = null;
         (double Experience, int Planks, int IronNails, int SteelNails) progressAtSnapshot = default;
-        var houseSnapshot = new PlayerOwnedHouseSnapshot(fixture.Houses);
+        var houseSnapshot = new PlayerOwnedHouseSnapshot(fixture.Visits);
         fixture.Dehydration.Dehydrate(character).Returns(_ =>
         {
             progressAtSnapshot = (character.Statistics.GetSkillExperience(StatisticsConstants.Construction), character.Inventory.Items.GetCountById(960),
@@ -125,7 +125,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         fixture.Houses.QueueAction(character, exit, Leave);
         await fixture.TickUntil(() => character.Location.Dimension == 0);
         Assert.AreEqual((2953, 3224, 0), (character.Location.X, character.Location.Y, character.Location.Z));
-        Assert.IsNull(fixture.Houses.SnapshotReturnTile(character));
+        Assert.IsNull(fixture.Visits.SnapshotReturnTile(character));
     }
 
     [TestMethod]
@@ -155,7 +155,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         });
         owner.EventManager.Returns(events);
         CharacterModel? captured = null;
-        var binding = new PlayerOwnedHouseSnapshot(fixture.Houses);
+        var binding = new PlayerOwnedHouseSnapshot(fixture.Visits);
         fixture.Dehydration.Dehydrate(owner).Returns(_ => captured = binding.Dehydrate(owner, new CharacterModel()));
 
         fixture.QueueFurnitureAction(owner, hotspot, BuildFurniture, 8309);
@@ -368,7 +368,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseTestData.StarterPlan);
         var houseOwner = (IPlayerOwnedHouseOwner)owner;
         var plan = houseOwner.HousePlan!;
         houseOwner.HousePlan = plan with
@@ -538,7 +538,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseTestData.StarterPlan);
         var houseOwner = (IPlayerOwnedHouseOwner)owner;
         var plan = houseOwner.HousePlan!;
         houseOwner.HousePlan = plan with
@@ -615,7 +615,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseTestData.StarterPlan);
         var houseOwner = (IPlayerOwnedHouseOwner)owner;
         var plan = houseOwner.HousePlan!;
         houseOwner.HousePlan = plan with
@@ -702,7 +702,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseTestData.StarterPlan);
         var houseOwner = (IPlayerOwnedHouseOwner)owner;
         var plan = houseOwner.HousePlan!;
         houseOwner.HousePlan = plan with

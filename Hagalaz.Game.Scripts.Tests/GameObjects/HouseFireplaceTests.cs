@@ -146,7 +146,7 @@ public sealed class HouseFireplaceTests
 
         public void Install()
         {
-            var recipe = new ConstructionFurnitureDefinition("Fireplace", Target.Id, 8325, 3, [new(1761, 3)], [],
+            var recipe = ConstructionTestDefinitions.Furniture("Fireplace", Target.Id, 8325, 3, [new(1761, 3)], [],
                 0, 2347, 8794, 30, "Fireplace", Content: new ConstructionFurnitureContent([], LitObjectId: Target.Id + 1));
             _houses.FindInstalledFurniture(Character, Target).Returns(recipe);
         }

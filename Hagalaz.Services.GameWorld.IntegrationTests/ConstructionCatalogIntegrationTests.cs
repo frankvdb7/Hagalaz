@@ -57,7 +57,7 @@ public sealed class ConstructionCatalogIntegrationTests
         var catalog = await LoadCatalogAsync();
 
         Assert.HasCount(17, catalog.Rooms);
-        Assert.AreEqual(new ConstructionRoomDefinition("Parlour", "Parlour", 1, 1000, 232, 639),
+        Assert.AreEqual(new ConstructionRoomDefinition(new ConstructionRoomKey("Parlour"), new ConstructionRoomTemplate("Parlour", 232, 639), 1, 1000),
             catalog.Rooms.Single(room => room.Key == new ConstructionRoomKey("Parlour")));
         Assert.HasCount(22, catalog.Hotspots);
         var rugs = catalog.Hotspots.Single(hotspot => hotspot.RoomKey == new ConstructionRoomKey("Parlour") && hotspot.Key == "Rug");

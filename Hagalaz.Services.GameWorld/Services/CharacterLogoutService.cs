@@ -568,12 +568,9 @@ public sealed class CharacterLogoutService : ICharacterLogoutService
                 var snapshotEstablished = false;
                 try
                 {
-                    var dehydrationService = character.ServiceProvider.GetRequiredService<ICharacterDehydrationService>();
+                    var snapshotCapture = character.ServiceProvider.GetRequiredService<CharacterSnapshotCapture>();
                     character.OnDetach();
-                    var finalSnapshot = dehydrationService.Dehydrate(character) with
-                    {
-                        SnapshotRevision = _persistenceState.NextRevision(character.MasterId)
-                    };
+                    var finalSnapshot = snapshotCapture.Capture(character);
 
                     if (!_characterService.Remove(character))
                     {

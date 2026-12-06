@@ -30,7 +30,7 @@ public sealed class DiningBenchTests
     public void InstalledBenchSeatsOnTheClickedTileAndClearsThePose(int rotation, int x, int y, string exit)
     {
         var (script, character, bench, houses) = CreateBench(rotation);
-        houses.FindInstalledFurniture(character, bench).Returns(new ConstructionFurnitureDefinition(
+        houses.FindInstalledFurniture(character, bench).Returns(ConstructionTestDefinitions.Furniture(
             "WoodenDiningBench", 13300, 8108, 10, [new(960, 4)], [], 0, 2347, 8794, 115, "DiningBench"));
 
         var initial = character.Location;

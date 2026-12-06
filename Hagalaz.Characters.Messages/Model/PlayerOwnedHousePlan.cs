@@ -22,7 +22,5 @@ public sealed record PlayerOwnedHousePlan(int Version, HouseRoomPosition? Entran
     public const int CurrentVersion = 1;
     public const int MaximumRoomCount = 32;
 
-    private static readonly HouseRoomPlacement Garden = new(new(3, 3, 0), "Garden", 0, []);
     public static PlayerOwnedHousePlan Unowned { get; } = new(CurrentVersion, null, []);
-    public static PlayerOwnedHousePlan Starter { get; } = new(CurrentVersion, Garden.Position, [Garden]);
 }

@@ -164,15 +164,17 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         var definition = catalog.Rooms.Single(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey));
         Region.WriteBlocksByIndex([HouseRoomGeometry.Mapping(room, definition)], templates);
         _rooms.Add(room.Position);
-        CreateSlots(room, ResolveRoom(room, catalog));
+        CreateSlots(room, ResolveRoom(room, definition, catalog));
 
-        var projections = plan.Rooms.ToDictionary(candidate => candidate.Position, candidate => ResolveRoom(candidate, catalog));
-        var projection = projections[room.Position];
         for (var side = 0; side < 4; side++)
         {
             var neighborPosition = HouseRoomGeometry.Adjacent(room.Position, side);
-            if (!projections.TryGetValue(neighborPosition, out var neighbor) ||
-                !Connects((projection.Definition, room.Rotation), (neighbor.Definition, neighbor.Rotation), side))
+            var neighbor = plan.Rooms.SingleOrDefault(candidate => candidate.Position == neighborPosition);
+            if (neighbor is null)
+                continue;
+
+            var neighborDefinition = catalog.Rooms.Single(candidate => candidate.Key == new ConstructionRoomKey(neighbor.RoomKey));
+            if (!Connects((definition, room.Rotation), (neighborDefinition, neighbor.Rotation), side))
                 continue;
 
             ClearDoorway(room.Position, side);
@@ -218,6 +220,11 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
     private static RoomProjection ResolveRoom(HouseRoomPlacement room, IConstructionCatalog catalog)
     {
         var definition = catalog.Rooms.Single(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey));
+        return ResolveRoom(room, definition, catalog);
+    }
+
+    private static RoomProjection ResolveRoom(HouseRoomPlacement room, ConstructionRoomDefinition definition, IConstructionCatalog catalog)
+    {
         var hotspots = catalog.Hotspots.Where(hotspot => hotspot.RoomKey == definition.Key).Select(hotspot =>
         {
             var furnishing = room.Furnishings.FirstOrDefault(placed => placed.HotspotKey == hotspot.Key);

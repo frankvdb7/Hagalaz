@@ -12,36 +12,28 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-public sealed class HouseFireplaceObject(HouseConstructionInteraction construction) : GameObjectScript
+public sealed class HouseFireplaceObject(HouseConstructionInteraction construction) : HouseFurnitureObject(construction)
 {
     private const int FireplaceLog = 1511;
     private const int FireplaceExperience = 80;
     private const int FireplaceBurnTicks = 50;
     private RsTask? _fireplaceBurnout;
 
-    protected override void Initialize() { }
-
     public override void OnDestroy() => _fireplaceBurnout?.Cancel();
 
-    public override void OnCharacterClickPerform(ICharacter clicker, GameObjectClickType clickType)
+    protected override bool TryHandleFurnitureClick(ICharacter clicker, GameObjectClickType clickType)
     {
-        if (construction.TryHandleClick(clicker, Owner, clickType))
-            return;
-
-        if (clickType == GameObjectClickType.Option1Click &&
-            construction.FindInstalledFireplace(clicker, Owner) is { } fireplace && TryLightFireplace(clicker, fireplace))
-            return;
-
-        base.OnCharacterClickPerform(clicker, clickType);
+        return clickType == GameObjectClickType.Option1Click &&
+               Construction.FindInstalledFireplace(clicker, Owner) is { } fireplace && TryLightFireplace(clicker, fireplace);
     }
 
     public override bool UseItemOnGameObject(IItem used, ICharacter character)
     {
-        if (construction.FindInstalledFireplace(character, Owner) is { } fireplace &&
+        if (Construction.FindInstalledFireplace(character, Owner) is { } fireplace &&
             (used.Id == FireplaceLog || used.Id == FiremakingConstants.Tinderbox))
             return TryLightFireplace(character, fireplace, used.Id == FireplaceLog ? used : null);
 
-        return construction.TryInstallFlatpack(used, character, Owner) || base.UseItemOnGameObject(used, character);
+        return base.UseItemOnGameObject(used, character);
     }
 
     private bool TryLightFireplace(ICharacter character, ConstructionFurnitureDefinition furnishing, IItem? selectedLog = null)

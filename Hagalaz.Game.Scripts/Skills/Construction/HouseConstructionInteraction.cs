@@ -57,12 +57,17 @@ public sealed class HouseConstructionInteraction(IPlayerOwnedHouseService houses
             ? recipe : null;
 
     public ConstructionFurnitureDefinition? FindInstalledKitchenFurniture(ICharacter character, IGameObject target) =>
-        FindInstalledFurniture(character, target) is { HotspotGroup.Value: var group } recipe && group.StartsWith("Kitchen", StringComparison.Ordinal)
-            ? recipe : null;
+        FindInstalledFurniture(character, target) is { } recipe &&
+        (recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel || recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenSink ||
+         recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenStove || recipe.Content?.SupplyItemIds.Length > 0)
+            ? recipe
+            : null;
 
     public bool TryInstallFlatpack(IItem used, ICharacter character, IGameObject target)
     {
-        if (menu.FindFlatpackChoice(character, target, used.Id) is not { } recipe)
+        var recipe = houses.FindFurnitureChoices(character, target, InstallFlatpack)
+            .FirstOrDefault(candidate => candidate.FlatpackItemId == used.Id);
+        if (recipe is null)
             return false;
 
         houses.QueueFurnitureChoice(character, target, InstallFlatpack, recipe.Key);

@@ -52,7 +52,7 @@ public sealed class PlayerOwnedHouseRoomTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var plan = PlayerOwnedHousePlan.Starter;
+        var plan = PlayerOwnedHouseTestData.StarterPlan;
         var workshop = new HouseRoomPlacement(new(3, 4, 0), "Workshop", 0, []);
         var owner = fixture.AddPlayer(player, 1, 0, plan with { Rooms = plan.Rooms.Add(workshop) });
         fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
@@ -79,7 +79,7 @@ public sealed class PlayerOwnedHouseRoomTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var plan = PlayerOwnedHousePlan.Starter;
+        var plan = PlayerOwnedHouseTestData.StarterPlan;
         var workshop = new HouseRoomPlacement(new(3, 4, 0), "Workshop", 0, [new("Workbench", "SteelFramedWorkbench")]);
         var owner = fixture.AddPlayer(player, 1, 0, plan with { Rooms = plan.Rooms.Add(workshop) });
         owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 62);
@@ -118,7 +118,7 @@ public sealed class PlayerOwnedHouseRoomTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 7000, PlayerOwnedHousePlan.Starter);
+        var owner = fixture.AddPlayer(player, 1, 7000, PlayerOwnedHouseTestData.StarterPlan);
         fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
@@ -222,8 +222,8 @@ public sealed class PlayerOwnedHouseRoomTests
         using var fixture = new Fixture();
         using var first = CreatePlayer();
         using var second = CreatePlayer();
-        var owner = fixture.AddPlayer(first, 1, 1000, PlayerOwnedHousePlan.Starter);
-        var other = fixture.AddPlayer(second, 2, 0, PlayerOwnedHousePlan.Starter);
+        var owner = fixture.AddPlayer(first, 1, 1000, PlayerOwnedHouseTestData.StarterPlan);
+        var other = fixture.AddPlayer(second, 2, 0, PlayerOwnedHouseTestData.StarterPlan);
         fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         var oldId = owner.Location.Dimension;
@@ -262,7 +262,7 @@ public sealed class PlayerOwnedHouseRoomTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHousePlan.Starter);
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseTestData.StarterPlan);
         await fixture.Cleanup.StartAsync(CancellationToken.None);
         Assert.IsTrue(fixture.Maps.TryCreateDimension(out var otherInstance));
         fixture.Maps.GetOrCreateMapRegion(fixture.Portal.Location.RegionId, otherInstance.Id);
@@ -302,7 +302,7 @@ public sealed class PlayerOwnedHouseRoomTests
     {
         using var fixture = new Fixture(missingHotspot: 15412);
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 1000, PlayerOwnedHousePlan.Starter);
+        var owner = fixture.AddPlayer(player, 1, 1000, PlayerOwnedHouseTestData.StarterPlan);
         fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         var door = fixture.Find(owner, 31, 27, 15313);
@@ -313,7 +313,7 @@ public sealed class PlayerOwnedHouseRoomTests
 
         Assert.IsEmpty(fixture.Saves);
         Assert.AreEqual(1000, owner.Inventory.Items.GetCountById(995));
-        Assert.AreSame(PlayerOwnedHousePlan.Starter, ((IPlayerOwnedHouseOwner)owner).HousePlan);
+        Assert.AreSame(PlayerOwnedHouseTestData.StarterPlan, ((IPlayerOwnedHouseOwner)owner).HousePlan);
         Assert.IsTrue(fixture.Houses.IsInHouse(owner));
         Assert.AreSame(door, fixture.Find(owner, 31, 27, 15313));
     }

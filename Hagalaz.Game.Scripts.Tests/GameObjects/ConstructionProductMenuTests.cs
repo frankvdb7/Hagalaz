@@ -25,33 +25,40 @@ public sealed class ConstructionProductMenuTests
         var catalog = Substitute.For<IConstructionCatalog>();
         catalog.HouseContent.Returns(ConstructionHouseContent.Revision742);
         catalog.Hotspots.Returns([
-            new ConstructionHotspotDefinition("Parlour", "Rug", "Rug", 20001, 20002, 20003),
-            new ConstructionHotspotDefinition("Bedroom", "Rug", "Rug", 20001, 20002, 20003),
-            new ConstructionHotspotDefinition("Parlour", "Fireplace", "Fireplace", 20004),
-            new ConstructionHotspotDefinition("Kitchen", "Stove", "KitchenStove", 20005),
-            new ConstructionHotspotDefinition("DiningRoom", "Bench", "DiningBench", 20006)
+            ConstructionTestDefinitions.Hotspot("Parlour", "Rug", "Rug", 20001, 20002, 20003),
+            ConstructionTestDefinitions.Hotspot("Bedroom", "Rug", "Rug", 20001, 20002, 20003),
+            ConstructionTestDefinitions.Hotspot("Parlour", "Fireplace", "Fireplace", 20004),
+            ConstructionTestDefinitions.Hotspot("Kitchen", "Stove", "KitchenStove", 20005),
+            ConstructionTestDefinitions.Hotspot("DiningRoom", "Bench", "DiningBench", 20006)
         ]);
         catalog.Furniture.Returns([
-            new ConstructionFurnitureDefinition("BrownRug", 13590, 8316, 2, [new(8790, 2)], [], 0, 2347, 8794,
+            ConstructionTestDefinitions.Furniture("BrownRug", 13590, 8316, 2, [new(8790, 2)], [], 0, 2347, 8794,
                 30, "Rug", CompanionObjectId: 13589, Content: new ConstructionFurnitureContent([], RugCornerObjectId: 13588)),
-            new ConstructionFurnitureDefinition("Fireplace", 13609, 8325, 3, [new(1761, 3)], [], 0, 2347, 8794,
+            ConstructionTestDefinitions.Furniture("Fireplace", 13609, 8325, 3, [new(1761, 3)], [], 0, 2347, 8794,
                 30, "Fireplace", Content: new ConstructionFurnitureContent([], LitObjectId: 13610)),
-            new ConstructionFurnitureDefinition("Stove", 13560, 8237, 5, [new(960, 5)], [], 0, 2347, 8794, 30, "KitchenStove"),
-            new ConstructionFurnitureDefinition("Bench", 13300, 8108, 5, [new(960, 5)], [], 0, 2347, 8794, 30, "DiningBench")
+            ConstructionTestDefinitions.Furniture("Stove", 13560, 8237, 5, [new(960, 5)], [], 0, 2347, 8794, 30, "KitchenStove"),
+            ConstructionTestDefinitions.Furniture("KitchenTable", 13561, 8238, 5, [new(960, 5)], [], 0, 2347, 8794, 30, "KitchenTable"),
+            ConstructionTestDefinitions.Furniture("KitchenShelf", 13562, 8239, 5, [new(960, 5)], [], 0, 2347, 8794, 30, "KitchenShelf",
+                Content: new ConstructionFurnitureContent([7688])),
+            ConstructionTestDefinitions.Furniture("Bench", 13300, 8108, 5, [new(960, 5)], [], 0, 2347, 8794, 30, "DiningBench")
         ]);
 
         var registrations = new List<(int ObjectId, Type ScriptType)>();
         await foreach (var script in new HouseFurnitureScriptFactory(catalog).GetScripts())
             registrations.Add(script);
 
-        CollectionAssert.AreEquivalent(new[] { 20001, 20002, 20003, 20004, 20005, 20006, 13588, 13589, 13590, 13609, 13610, 13560, 13300, 15478, 13405 },
+        CollectionAssert.AreEquivalent(new[] { 20001, 20002, 20003, 20004, 20005, 20006, 13588, 13589, 13590, 13609, 13610, 13560, 13561, 13562, 13300, 15478, 13405, 15313, 15314 },
             registrations.Select(script => script.ObjectId).ToArray());
         Assert.AreEqual(typeof(HouseObject), registrations.Single(script => script.ObjectId == 20001).ScriptType);
         Assert.AreEqual(typeof(HouseObject), registrations.Single(script => script.ObjectId == 15478).ScriptType);
         Assert.AreEqual(typeof(HouseObject), registrations.Single(script => script.ObjectId == 13405).ScriptType);
+        Assert.AreEqual(typeof(HouseObject), registrations.Single(script => script.ObjectId == 15313).ScriptType);
+        Assert.AreEqual(typeof(HouseObject), registrations.Single(script => script.ObjectId == 15314).ScriptType);
         Assert.AreEqual(typeof(HouseFireplaceObject), registrations.Single(script => script.ObjectId == 13609).ScriptType);
         Assert.AreEqual(typeof(HouseFireplaceObject), registrations.Single(script => script.ObjectId == 13610).ScriptType);
         Assert.AreEqual(typeof(HouseKitchenObject), registrations.Single(script => script.ObjectId == 13560).ScriptType);
+        Assert.AreEqual(typeof(HouseObject), registrations.Single(script => script.ObjectId == 13561).ScriptType);
+        Assert.AreEqual(typeof(HouseKitchenObject), registrations.Single(script => script.ObjectId == 13562).ScriptType);
         Assert.AreEqual(typeof(HouseDiningBenchObject), registrations.Single(script => script.ObjectId == 13300).ScriptType);
     }
 
@@ -107,7 +114,7 @@ public sealed class ConstructionProductMenuTests
         itemService.FindItemDefinitionById(1933).Name.Returns("Pot of flour");
         var catalog = Substitute.For<IConstructionCatalog>();
         var houses = Substitute.For<IPlayerOwnedHouseService>();
-        var larder = new ConstructionFurnitureDefinition("OakLarder", 13566, 8234, 33, [], [], 0, 2347, 8794, 480, "KitchenLarder",
+        var larder = ConstructionTestDefinitions.Furniture("OakLarder", 13566, 8234, 33, [], [], 0, 2347, 8794, 480, "KitchenLarder",
             Content: new ConstructionFurnitureContent([7738, 1927, 1944, 1933]));
         houses.FindInstalledFurniture(owner, target).Returns(larder);
         var builder = Substitute.For<IItemBuilder>();
@@ -158,7 +165,7 @@ public sealed class ConstructionProductMenuTests
     }
 
     private static IEnumerable<ConstructionFurnitureDefinition> Recipes(string group, int first, int count) =>
-        Enumerable.Range(first, count).Select(id => new ConstructionFurnitureDefinition($"{group}{id}", id, id,
+        Enumerable.Range(first, count).Select(id => ConstructionTestDefinitions.Furniture($"{group}{id}", id, id,
             1, [new(960, 1)], [], 0, 2347, 8794, 30, group,
-            Content: new ConstructionFurnitureContent([], ProductCategory: group == "DiningBench" ? "Dining benches" : group)));
+            Content: new ConstructionFurnitureContent([])));
 }

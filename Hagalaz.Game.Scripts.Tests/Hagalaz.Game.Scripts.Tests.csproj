@@ -10,6 +10,8 @@
 
     <ItemGroup>
       <Compile Include="..\TestSupport\ComposedTestContainer.cs" Link="TestSupport\ComposedTestContainer.cs" />
+      <Compile Include="..\TestSupport\ConstructionTestDefinitions.cs" Link="TestSupport\ConstructionTestDefinitions.cs" />
+      <Using Include="Hagalaz.Testing" />
       <ProjectReference Include="..\Hagalaz.Game.Scripts\Hagalaz.Game.Scripts.csproj" />
       <ProjectReference Include="..\Hagalaz.Game.Abstractions\Hagalaz.Game.Abstractions.csproj" />
       <ProjectReference Include="..\Hagalaz.Services.GameWorld\Hagalaz.Services.GameWorld.csproj" />
