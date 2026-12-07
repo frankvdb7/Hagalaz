@@ -144,7 +144,20 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
     public void Offer(ICharacter clicker, IGameObject target, params (string Text, PlayerOwnedHouseAction Action)[] options) =>
         OfferChoices(clicker, target, options.Select(option => (option.Text, (Action)(() => houses.QueueAction(clicker, target, option.Action)))));
 
-    public static void OfferChoices(ICharacter clicker, IGameObject target, IEnumerable<(string Text, Action Run)> options)
+    public void OfferLeave(ICharacter clicker, IGameObject target)
+    {
+        var roomOptions = houses.FindRoomOptions(clicker, target, RemoveRoom);
+        if (roomOptions.Count == 0)
+        {
+            houses.QueueAction(clicker, target, Leave);
+            return;
+        }
+
+        OfferChoices(clicker, target, [("Leave your house", () => houses.QueueAction(clicker, target, Leave)),
+            ("Remove a room", () => OfferRooms(clicker, target, RemoveRoom, roomOptions))]);
+    }
+
+    private static void OfferChoices(ICharacter clicker, IGameObject target, IEnumerable<(string Text, Action Run)> options)
     {
         var dialogue = clicker.ServiceProvider.GetRequiredService<DefaultDialogueScript>();
         if (!clicker.Widgets.OpenDialogue(dialogue, false, target))

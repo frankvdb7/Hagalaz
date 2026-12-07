@@ -228,7 +228,7 @@ internal static class PlayerOwnedHouseTestData
                 snapshots, NullLogger<HouseVisitService>.Instance);
             Visits = visits;
             Houses = new(_services.GetRequiredService<IConstructionSkillService>(), definitions, snapshots, Scheduler, visits,
-                new HouseRoomConstructionService(_services.GetRequiredService<IConstructionSkillService>(), definitions, visits),
+                new HouseRoomConstructionService(_services.GetRequiredService<IConstructionSkillService>(), visits),
                 new HouseFurnitureConstructionService(_services.GetRequiredService<IConstructionSkillService>(), snapshots, visits));
             var entrance = Location.Create(2951, 3222, 0);
             var region = Maps.GetOrCreateMapRegion(entrance.RegionId, 0);

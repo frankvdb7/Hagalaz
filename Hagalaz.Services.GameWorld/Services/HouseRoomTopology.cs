@@ -6,19 +6,37 @@ using Hagalaz.Game.Abstractions.Services.Model;
 
 namespace Hagalaz.Services.GameWorld.Services;
 
-internal sealed class HouseRoomTopology(IReadOnlyDictionary<int, MapRegionTemplate> templates, ConstructionHouseContent content,
-    Dictionary<HouseRoomPosition, ConstructionRoomDefinition> rooms)
+internal interface IHouseRoomTopology
 {
-    internal bool Contains(HouseRoomPosition position) => rooms.ContainsKey(position);
+    bool Contains(HouseRoomPosition position);
 
-    internal bool IsDoor(int id, ShapeType shape) => content.IsDoorwayObject(id) && shape == ShapeType.Wall;
+    bool IsDoor(int id, ShapeType shape);
 
-    internal bool Connects((ConstructionRoomDefinition Recipe, int Rotation) room,
+    bool Connects((ConstructionRoomDefinition Recipe, int Rotation) room,
+        (ConstructionRoomDefinition Recipe, int Rotation) neighbor, int side);
+
+    bool IsConnected(PlayerOwnedHousePlan plan);
+
+    ConstructionRoomDefinition RoomDefinition(HouseRoomPosition position);
+
+    void Add(HouseRoomPosition position, ConstructionRoomDefinition definition);
+
+    void Remove(HouseRoomPosition position);
+}
+
+internal sealed class HouseRoomTopology(IReadOnlyDictionary<int, MapRegionTemplate> templates, ConstructionHouseContent content,
+    Dictionary<HouseRoomPosition, ConstructionRoomDefinition> rooms) : IHouseRoomTopology
+{
+    public bool Contains(HouseRoomPosition position) => rooms.ContainsKey(position);
+
+    public bool IsDoor(int id, ShapeType shape) => content.IsDoorwayObject(id) && shape == ShapeType.Wall;
+
+    public bool Connects((ConstructionRoomDefinition Recipe, int Rotation) room,
         (ConstructionRoomDefinition Recipe, int Rotation) neighbor, int side) =>
         HasDoor(room.Recipe, room.Rotation, side) &&
         HasDoor(neighbor.Recipe, neighbor.Rotation, HouseRoomGeometry.OppositeSide(side));
 
-    internal bool IsConnected(PlayerOwnedHousePlan plan)
+    public bool IsConnected(PlayerOwnedHousePlan plan)
     {
         if (plan.Entrance is not { } entrance)
             return false;
@@ -48,11 +66,11 @@ internal sealed class HouseRoomTopology(IReadOnlyDictionary<int, MapRegionTempla
         return reachable.Count == placements.Count;
     }
 
-    internal ConstructionRoomDefinition RoomDefinition(HouseRoomPosition position) => rooms[position];
+    public ConstructionRoomDefinition RoomDefinition(HouseRoomPosition position) => rooms[position];
 
-    internal void Add(HouseRoomPosition position, ConstructionRoomDefinition definition) => rooms.Add(position, definition);
+    public void Add(HouseRoomPosition position, ConstructionRoomDefinition definition) => rooms.Add(position, definition);
 
-    internal void Remove(HouseRoomPosition position) => rooms.Remove(position);
+    public void Remove(HouseRoomPosition position) => rooms.Remove(position);
 
     private bool HasDoor(ConstructionRoomDefinition recipe, int rotation, int side)
     {

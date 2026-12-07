@@ -103,6 +103,26 @@ public sealed class ConstructionProductMenuTests
     }
 
     [TestMethod]
+    public void LeaveMenuOffersExitAndRoomRemovalFromTheConstructionMenu()
+    {
+        var target = Substitute.For<IGameObject>();
+        var owner = Substitute.For<ICharacter>();
+        var (dialogue, _, _) = SetUpDialogue(owner, target);
+        var houses = Substitute.For<IPlayerOwnedHouseService>();
+        houses.CanPerformAction(owner, target, Leave).Returns(true);
+        houses.FindRoomOptions(owner, target, RemoveRoom).Returns([new HouseRoomOption("Parlour", 1, 0, 0, 1)]);
+        var catalog = Substitute.For<IConstructionCatalog>();
+        var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog);
+        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen);
+        var interaction = new HouseConstructionInteraction(houses, menu);
+
+        Assert.IsTrue(interaction.TryHandleClick(owner, target, GameObjectClickType.Option1Click));
+        dialogue.PerformDialogueOptionClick("Leave your house");
+
+        houses.Received(1).QueueAction(owner, target, Leave);
+    }
+
+    [TestMethod]
     public void SuppliesWrapToFirstPageAndRecheckInstalledFurnitureBeforePagingOrTaking()
     {
         var target = Substitute.For<IGameObject>();

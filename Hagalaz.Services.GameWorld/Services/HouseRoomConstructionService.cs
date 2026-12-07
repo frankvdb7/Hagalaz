@@ -13,8 +13,7 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 
 namespace Hagalaz.Services.GameWorld.Services;
 
-internal sealed class HouseRoomConstructionService(IConstructionSkillService construction, IConstructionCatalog catalog,
-    HouseVisitService visits)
+internal sealed class HouseRoomConstructionService(IConstructionSkillService construction, HouseVisitService visits)
 {
     internal bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
     {
@@ -98,7 +97,7 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
         if (!TryBuildContext(target, plan, visit, out var context))
             return [];
 
-        var sourceTemplate = (FindRoom(context.Source.RoomKey), (int)context.Source.Rotation);
+        var sourceTemplate = (visit.Scene.RoomDefinition(context.Source.Position), (int)context.Source.Rotation);
         return construction.FindAvailableRooms(character, context.Destination.X, context.Destination.Y, plan.Rooms.Length).SelectMany(recipe => Enumerable.Range(0, 4)
                 .Where(rotation => visit.Scene.Connects(sourceTemplate, (recipe, rotation), context.Side))
                 .Select(rotation => new HouseRoomOption(recipe.Key.Value, context.Destination.X, context.Destination.Y, rotation, visit.Generation)))
@@ -113,7 +112,7 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
 
         var recipe = construction.FindAvailableRoom(character, context.Destination.X, context.Destination.Y, plan.Rooms.Length,
             new ConstructionRoomKey(option.RoomKey));
-        return recipe is not null && visit.Scene.Connects((FindRoom(context.Source.RoomKey), (int)context.Source.Rotation),
+        return recipe is not null && visit.Scene.Connects((visit.Scene.RoomDefinition(context.Source.Position), (int)context.Source.Rotation),
             (recipe, option.Rotation), context.Side)
             ? recipe : null;
     }
@@ -143,9 +142,6 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
             candidate.RoomKey == option.RoomKey && candidate.Rotation == option.Rotation);
         return room is not null && CanRemove(plan, room, character, visit) ? room : null;
     }
-
-    private ConstructionRoomDefinition FindRoom(string key) =>
-        catalog.Rooms.Single(room => room.Key == new ConstructionRoomKey(key));
 
     private HouseVisit? FindActionVisit(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
     {

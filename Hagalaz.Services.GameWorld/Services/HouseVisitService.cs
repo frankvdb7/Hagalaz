@@ -297,7 +297,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
 
     private sealed record SceneAssets(MapRegionPartMapping[] Mappings, IReadOnlyDictionary<int, MapRegionTemplate> Templates,
         IReadOnlyDictionary<int, IGameObjectDefinition> Definitions,
-        Dictionary<HouseRoomPosition, HouseScene.RoomProjection> Projections, HouseRoomTopology Topology);
+        Dictionary<HouseRoomPosition, HouseScene.RoomProjection> Projections, IHouseRoomTopology Topology);
 }
 
 internal sealed class HouseVisit(ICharacter owner, IDimension dimension, HouseScene scene, bool buildingMode) : IDisposable

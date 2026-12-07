@@ -13,7 +13,7 @@ namespace Hagalaz.Services.GameWorld.Services;
 
 internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, MapRegionTemplate> templates,
     IReadOnlyDictionary<int, IGameObjectDefinition> definitions, IConstructionCatalog catalog, IGameObjectBuilder objects,
-    HouseRoomTopology topology)
+    IHouseRoomTopology topology)
 {
     private readonly List<FurnitureSlot> _slots = [];
     private readonly Dictionary<(HouseRoomPosition Position, int Side), List<IGameObject>> _clearedDoorways = [];
@@ -40,6 +40,8 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
 
     internal bool IsConnected(PlayerOwnedHousePlan plan) => topology.IsConnected(plan);
 
+    internal ConstructionRoomDefinition RoomDefinition(HouseRoomPosition position) => topology.RoomDefinition(position);
+
     internal FurnitureSlot? FindFurnitureTarget(IGameObject target) => _slots.FirstOrDefault(slot => slot.Contains(target));
 
     internal static Dictionary<HouseRoomPosition, RoomProjection> ResolveRooms(PlayerOwnedHousePlan plan, IConstructionCatalog catalog)
@@ -56,7 +58,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         IReadOnlyDictionary<HouseRoomPosition, RoomProjection> projections) =>
         plan.Rooms.Select(room => HouseRoomGeometry.Mapping(room, projections[room.Position].Definition)).ToArray();
 
-    internal static void ValidatePlan(PlayerOwnedHousePlan plan, IConstructionCatalog catalog, HouseRoomTopology topology,
+    internal static void ValidatePlan(PlayerOwnedHousePlan plan, IConstructionCatalog catalog, IHouseRoomTopology topology,
         IReadOnlyDictionary<int, MapRegionTemplate> templates, IReadOnlyDictionary<int, IGameObjectDefinition> definitions,
         IReadOnlyDictionary<HouseRoomPosition, RoomProjection> projections)
     {

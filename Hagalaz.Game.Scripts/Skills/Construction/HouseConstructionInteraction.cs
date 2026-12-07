@@ -49,12 +49,7 @@ public sealed class HouseConstructionInteraction(IPlayerOwnedHouseService houses
                 menu.Offer(clicker, target, ("Remove this furniture", RemoveFurniture));
                 return true;
             case Leave:
-                var roomOptions = houses.FindRoomOptions(clicker, target, RemoveRoom);
-                if (roomOptions.Count == 0)
-                    houses.QueueAction(clicker, target, Leave);
-                else
-                    HouseConstructionMenu.OfferChoices(clicker, target, [("Leave your house", () => houses.QueueAction(clicker, target, Leave)),
-                        ("Remove a room", () => menu.OfferRooms(clicker, target, RemoveRoom, roomOptions))]);
+                menu.OfferLeave(clicker, target);
                 return true;
             default:
                 return false;
