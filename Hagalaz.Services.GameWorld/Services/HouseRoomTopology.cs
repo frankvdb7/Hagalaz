@@ -1,0 +1,75 @@
+using System.Linq;
+using Hagalaz.Characters.Messages.Model;
+using Hagalaz.Game.Abstractions.Model.GameObjects;
+using Hagalaz.Game.Abstractions.Model.Maps;
+using Hagalaz.Game.Abstractions.Services.Model;
+
+namespace Hagalaz.Services.GameWorld.Services;
+
+internal sealed class HouseRoomTopology(IReadOnlyDictionary<int, MapRegionTemplate> templates, ConstructionHouseContent content,
+    Dictionary<HouseRoomPosition, ConstructionRoomDefinition> rooms)
+{
+    internal bool Contains(HouseRoomPosition position) => rooms.ContainsKey(position);
+
+    internal bool IsDoor(int id, ShapeType shape) => content.IsDoorwayObject(id) && shape == ShapeType.Wall;
+
+    internal bool Connects((ConstructionRoomDefinition Recipe, int Rotation) room,
+        (ConstructionRoomDefinition Recipe, int Rotation) neighbor, int side) =>
+        HasDoor(room.Recipe, room.Rotation, side) &&
+        HasDoor(neighbor.Recipe, neighbor.Rotation, HouseRoomGeometry.OppositeSide(side));
+
+    internal bool IsConnected(PlayerOwnedHousePlan plan)
+    {
+        if (plan.Entrance is not { } entrance)
+            return false;
+
+        var placements = plan.Rooms.ToDictionary(room => room.Position);
+        if (!placements.ContainsKey(entrance))
+            return false;
+
+        var reachable = new HashSet<HouseRoomPosition> { entrance };
+        var pending = new Queue<HouseRoomPosition>();
+        pending.Enqueue(entrance);
+        while (pending.TryDequeue(out var position))
+        {
+            var room = placements[position];
+            for (var side = 0; side < 4; side++)
+            {
+                var next = HouseRoomGeometry.Adjacent(position, side);
+                if (!reachable.Contains(next) && placements.TryGetValue(next, out var neighbor) &&
+                    Connects((rooms[room.Position], room.Rotation), (rooms[neighbor.Position], neighbor.Rotation), side))
+                {
+                    reachable.Add(next);
+                    pending.Enqueue(next);
+                }
+            }
+        }
+
+        return reachable.Count == placements.Count;
+    }
+
+    internal ConstructionRoomDefinition RoomDefinition(HouseRoomPosition position) => rooms[position];
+
+    internal void Add(HouseRoomPosition position, ConstructionRoomDefinition definition) => rooms.Add(position, definition);
+
+    internal void Remove(HouseRoomPosition position) => rooms.Remove(position);
+
+    private bool HasDoor(ConstructionRoomDefinition recipe, int rotation, int side)
+    {
+        var regionId = ((recipe.SourceX >> 3) << 8) | (recipe.SourceY >> 3);
+        if (!templates.TryGetValue(regionId, out var template))
+            return false;
+
+        var sourceSide = (side - rotation) & 3;
+        var sourcePosition = new HouseRoomPosition(recipe.SourceX & 7, recipe.SourceY & 7, 0);
+        var objects = template.GetSourceObjects(0, sourcePosition.X, sourcePosition.Y);
+        for (var half = 0; half < 2; half++)
+        {
+            var (x, y) = HouseRoomGeometry.DoorPosition(sourcePosition, sourceSide, half);
+            if (!objects.Any(obj => obj.LocalX == x && obj.LocalY == y && obj.Rotation == sourceSide && IsDoor(obj.Id, obj.Shape)))
+                return false;
+        }
+
+        return true;
+    }
+}

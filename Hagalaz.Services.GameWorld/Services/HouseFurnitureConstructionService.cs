@@ -37,14 +37,15 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
 
     internal async Task ExecuteRemoveAsync(ICharacter character, IGameObject target, CancellationToken token)
     {
-        if (character is not IPlayerOwnedHouseOwner { HousePlan: { } plan } ||
+        if (character is not IPlayerOwnedHouseOwner owner || owner.HousePlan is not { } plan ||
             FindActionTarget(character, target, RemoveFurniture) is not { } current ||
             current.Slot.Recipe is null)
             return;
 
         var (visit, slot) = current;
         var next = ChangeFurniture(plan, slot, null);
-        await visits.CommitPlanChangeAsync(visit, next, null, slot.Remove, token);
+        owner.HousePlan = next;
+        await visits.CommitPlanChangeAsync(visit, slot.Remove, token);
     }
 
     internal async Task ExecuteMakeFlatpackAsync(ICharacter character, IGameObject target, ConstructionFurnitureKey recipeKey, CancellationToken token)
@@ -63,7 +64,7 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
     private async Task ExecutePlacementAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, ConstructionFurnitureKey recipeKey,
         CancellationToken token)
     {
-        if (character is not IPlayerOwnedHouseOwner { HousePlan: { } plan } ||
+        if (character is not IPlayerOwnedHouseOwner owner || owner.HousePlan is not { } plan ||
             FindActionTarget(character, target, action) is not { } current)
             return;
 
@@ -80,9 +81,9 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         if (!construction.TryPayForFurniturePlacement(character, furniture, action))
             return;
 
-        await visits.CommitPlanChangeAsync(visit, next,
-            () => construction.CompleteFurniturePlacement(character, furniture, action),
-            () => slot.Place(furniture, prepared), token);
+        owner.HousePlan = next;
+        construction.CompleteFurniturePlacement(character, furniture, action);
+        await visits.CommitPlanChangeAsync(visit, () => slot.Place(furniture, prepared), token);
     }
 
     private (HouseVisit Visit, HouseScene.FurnitureSlot Slot)? FindActionTarget(ICharacter character, IGameObject target,

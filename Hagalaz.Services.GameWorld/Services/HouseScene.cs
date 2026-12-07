@@ -12,10 +12,10 @@ using Hagalaz.Services.GameWorld.Model.Maps.Regions;
 namespace Hagalaz.Services.GameWorld.Services;
 
 internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, MapRegionTemplate> templates,
-    IReadOnlyDictionary<int, IGameObjectDefinition> definitions, IConstructionCatalog catalog, IGameObjectBuilder objects)
+    IReadOnlyDictionary<int, IGameObjectDefinition> definitions, IConstructionCatalog catalog, IGameObjectBuilder objects,
+    HouseRoomTopology topology)
 {
     private readonly List<FurnitureSlot> _slots = [];
-    private readonly Dictionary<HouseRoomPosition, ConstructionRoomDefinition> _roomDefinitions = [];
     private readonly Dictionary<(HouseRoomPosition Position, int Side), List<IGameObject>> _clearedDoorways = [];
     private readonly IReadOnlyDictionary<int, IGameObjectDefinition> _definitions = definitions;
     private IGameObject? _exit;
@@ -25,21 +25,20 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
     internal bool IsExit(IGameObject target) => ReferenceEquals(target, _exit);
 
     internal bool ContainsRoom(ILocation location) =>
-        location.RegionId == Region.Id && _roomDefinitions.ContainsKey(HouseRoomGeometry.PositionOf(location));
+        location.RegionId == Region.Id && topology.Contains(HouseRoomGeometry.PositionOf(location));
 
     internal bool CanBuildAtDoor(IGameObject target)
     {
         var position = HouseRoomGeometry.PositionOf(target.Location);
-        return HouseRoomGeometry.IsDoor(target.Id, target.ShapeType, catalog.HouseContent) && _roomDefinitions.ContainsKey(position) &&
-            !_roomDefinitions.ContainsKey(HouseRoomGeometry.Adjacent(position, target.Rotation));
+        return topology.IsDoor(target.Id, target.ShapeType) && topology.Contains(position) &&
+            !topology.Contains(HouseRoomGeometry.Adjacent(position, target.Rotation));
     }
 
     internal bool Connects((ConstructionRoomDefinition Recipe, int Rotation) room,
         (ConstructionRoomDefinition Recipe, int Rotation) neighbor, int side) =>
-        HouseRoomGeometry.Connects(room, neighbor, side, templates, catalog.HouseContent);
+        topology.Connects(room, neighbor, side);
 
-    internal bool IsConnected(PlayerOwnedHousePlan plan) =>
-        HouseRoomGeometry.IsConnected(plan, position => _roomDefinitions[position], templates, catalog.HouseContent);
+    internal bool IsConnected(PlayerOwnedHousePlan plan) => topology.IsConnected(plan);
 
     internal FurnitureSlot? FindFurnitureTarget(IGameObject target) => _slots.FirstOrDefault(slot => slot.Contains(target));
 
@@ -57,11 +56,11 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         IReadOnlyDictionary<HouseRoomPosition, RoomProjection> projections) =>
         plan.Rooms.Select(room => HouseRoomGeometry.Mapping(room, projections[room.Position].Definition)).ToArray();
 
-    internal static void ValidatePlan(PlayerOwnedHousePlan plan, IConstructionCatalog catalog,
+    internal static void ValidatePlan(PlayerOwnedHousePlan plan, IConstructionCatalog catalog, HouseRoomTopology topology,
         IReadOnlyDictionary<int, MapRegionTemplate> templates, IReadOnlyDictionary<int, IGameObjectDefinition> definitions,
         IReadOnlyDictionary<HouseRoomPosition, RoomProjection> projections)
     {
-        if (!HouseRoomGeometry.IsConnected(plan, position => projections[position].Definition, templates, catalog.HouseContent))
+        if (!topology.IsConnected(plan))
             throw new InvalidOperationException("The house plan cannot be projected.");
         foreach (var room in plan.Rooms)
             ValidateRoomPlacement(room, room.Position == plan.Entrance, projections[room.Position], catalog, templates, definitions);
@@ -118,11 +117,8 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
 
     private void Project(PlayerOwnedHousePlan plan, IReadOnlyDictionary<HouseRoomPosition, RoomProjection> projections)
     {
-        _roomDefinitions.Clear();
         _slots.Clear();
         _clearedDoorways.Clear();
-        foreach (var (position, projection) in projections)
-            _roomDefinitions.Add(position, projection.Definition);
 
         var centre = FindInRoom(plan.Entrance!.Value, catalog.HouseContent.GardenCentrepieceObjectId);
         _exit = BuildReplacement(centre, catalog.HouseContent.ExitPortalObjectId);
@@ -141,7 +137,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
                 if (!projections.TryGetValue(destination, out var neighbor))
                     continue;
 
-                ClearConnectedDoorway(room, _roomDefinitions[room.Position],
+                ClearConnectedDoorway(room, topology.RoomDefinition(room.Position),
                     plan.Rooms.Single(candidate => candidate.Position == destination), neighbor.Definition, side);
             }
         }
@@ -150,7 +146,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
     internal void AddRoom(PlayerOwnedHousePlan plan, HouseRoomPlacement room, RoomProjection projection)
     {
         Region.WriteBlocksByIndex([HouseRoomGeometry.Mapping(room, projection.Definition)], templates);
-        _roomDefinitions.Add(room.Position, projection.Definition);
+        topology.Add(room.Position, projection.Definition);
         CreateSlots(room, projection);
 
         for (var side = 0; side < 4; side++)
@@ -160,7 +156,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
             if (neighbor is null)
                 continue;
 
-            ClearConnectedDoorway(room, projection.Definition, neighbor, _roomDefinitions[neighbor.Position], side);
+            ClearConnectedDoorway(room, projection.Definition, neighbor, topology.RoomDefinition(neighbor.Position), side);
         }
     }
 
@@ -179,7 +175,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
             _clearedDoorways.Remove((position, side));
         }
 
-        _roomDefinitions.Remove(position);
+        topology.Remove(position);
         Region.DeleteBlockByIndex(position.X, position.Y, 0, templates);
     }
 
@@ -249,7 +245,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         {
             var (x, y) = HouseRoomGeometry.DoorPosition(position, side, half);
             var doors = Region.FindGameObjects(x, y, 0)
-                .Where(obj => obj.Rotation == side && HouseRoomGeometry.IsDoor(obj.Id, obj.ShapeType, catalog.HouseContent)).ToArray();
+                .Where(obj => obj.Rotation == side && topology.IsDoor(obj.Id, obj.ShapeType)).ToArray();
             if (!_clearedDoorways.TryGetValue((position, side), out var cleared))
                 _clearedDoorways[(position, side)] = cleared = [];
             foreach (var door in doors)

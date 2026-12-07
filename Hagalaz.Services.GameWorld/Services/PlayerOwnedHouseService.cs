@@ -51,7 +51,7 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
                 SchedulePending(character, token => ExecutePortalActionAsync(character, target, action, token));
                 break;
             case Leave:
-                scheduler.Schedule(new RsAsyncTask(_ => ExecuteLeave(character, target)));
+                scheduler.Schedule(new RsTask(() => ExecuteLeave(character, target), 1));
                 break;
             case RemoveFurniture:
                 SchedulePending(character, token => furniture.ExecuteRemoveAsync(character, target, token));
@@ -112,11 +112,10 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
             character.SendChatMessage("You bought a house. Use the portal to enter.");
     }
 
-    private Task ExecuteLeave(ICharacter character, IGameObject target)
+    private void ExecuteLeave(ICharacter character, IGameObject target)
     {
         if (visits.FindActiveVisitForTarget(character, target) is { } visit && visit.Scene.IsExit(target))
             visits.Close(visit);
-        return Task.CompletedTask;
     }
 
     private void SchedulePending(ICharacter character, Func<CancellationToken, Task> action) =>
