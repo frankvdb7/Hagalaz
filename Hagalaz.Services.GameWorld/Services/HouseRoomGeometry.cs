@@ -63,7 +63,7 @@ internal static class HouseRoomGeometry
         HasDoor(room.Recipe, room.Rotation, side, templates, content) &&
         HasDoor(neighbor.Recipe, neighbor.Rotation, OppositeSide(side), templates, content);
 
-    internal static bool IsConnected(PlayerOwnedHousePlan plan, IReadOnlyList<ConstructionRoomDefinition> recipes,
+    internal static bool IsConnected(PlayerOwnedHousePlan plan, Func<HouseRoomPosition, ConstructionRoomDefinition> resolveRoom,
         IReadOnlyDictionary<int, MapRegionTemplate> templates, ConstructionHouseContent content)
     {
         if (plan.Entrance is not { } entrance)
@@ -73,7 +73,6 @@ internal static class HouseRoomGeometry
         if (!byPosition.ContainsKey(entrance))
             return false;
 
-        var byKey = recipes.ToDictionary(recipe => recipe.Key);
         var reachable = new HashSet<HouseRoomPosition> { entrance };
         var pending = new Queue<HouseRoomPosition>();
         pending.Enqueue(entrance);
@@ -84,8 +83,8 @@ internal static class HouseRoomGeometry
             {
                 var next = Adjacent(position, side);
                 if (!reachable.Contains(next) && byPosition.TryGetValue(next, out var neighbor) &&
-                    Connects((byKey[new ConstructionRoomKey(room.RoomKey)], room.Rotation),
-                        (byKey[new ConstructionRoomKey(neighbor.RoomKey)], neighbor.Rotation), side, templates, content))
+                    Connects((resolveRoom(room.Position), room.Rotation),
+                        (resolveRoom(neighbor.Position), neighbor.Rotation), side, templates, content))
                 {
                     reachable.Add(next);
                     pending.Enqueue(next);

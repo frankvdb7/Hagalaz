@@ -39,7 +39,8 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         (ConstructionRoomDefinition Recipe, int Rotation) neighbor, int side) =>
         HouseRoomGeometry.Connects(room, neighbor, side, templates, catalog.HouseContent);
 
-    internal bool IsConnected(PlayerOwnedHousePlan plan) => HouseRoomGeometry.IsConnected(plan, catalog.Rooms, templates, catalog.HouseContent);
+    internal bool IsConnected(PlayerOwnedHousePlan plan) =>
+        HouseRoomGeometry.IsConnected(plan, position => projections[position].Definition, templates, catalog.HouseContent);
 
     internal FurnitureSlot? FindFurnitureTarget(IGameObject target) => _slots.FirstOrDefault(slot => slot.Contains(target));
 
@@ -61,7 +62,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         IReadOnlyDictionary<int, MapRegionTemplate> templates, IReadOnlyDictionary<int, IGameObjectDefinition> definitions,
         IReadOnlyDictionary<HouseRoomPosition, RoomProjection> projections)
     {
-        if (!HouseRoomGeometry.IsConnected(plan, catalog.Rooms, templates, catalog.HouseContent))
+        if (!HouseRoomGeometry.IsConnected(plan, position => projections[position].Definition, templates, catalog.HouseContent))
             throw new InvalidOperationException("The house plan cannot be projected.");
         foreach (var room in plan.Rooms)
             ValidateRoomPlacement(room, room.Position == plan.Entrance, projections[room.Position], catalog, templates, definitions);
