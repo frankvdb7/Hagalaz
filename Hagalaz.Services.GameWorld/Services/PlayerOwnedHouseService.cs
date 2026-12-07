@@ -33,8 +33,7 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
             Enter or EnterBuildingMode when character is IPlayerOwnedHouseOwner owner =>
                 visits.CanPerformPortalAction(character, target, owner, action),
             BuildRoom or RemoveRoom => rooms.CanPerformAction(character, target, action),
-            BuildFurniture or UpgradeFurniture or RemoveFurniture or InstallFlatpack or MakeFlatpack =>
-                furniture.CanPerformAction(character, target, action),
+            RemoveFurniture => furniture.CanPerformAction(character, target, action),
             _ => false
         };
     }

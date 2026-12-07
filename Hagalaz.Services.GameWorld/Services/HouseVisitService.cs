@@ -84,12 +84,11 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         !visit.Leaving && _activeVisits.TryGetValue(visit.Owner, out var current) && ReferenceEquals(current, visit) &&
         maps.IsCurrentMapRegion(visit.Scene.Region.Id, visit.Scene.Region.BaseLocation.Dimension, visit.Scene.Region);
 
-    internal async Task CommitPlanChangeAsync(ICharacter character, HouseVisit visit, PlayerOwnedHousePlan next,
+    internal async Task CommitPlanChangeAsync(HouseVisit visit, PlayerOwnedHousePlan next,
         Action? afterPlanAssigned, Action project, CancellationToken token)
     {
-        if (character is not IPlayerOwnedHouseOwner owner)
-            return;
-
+        var character = visit.Owner;
+        var owner = (IPlayerOwnedHouseOwner)character;
         owner.HousePlan = next;
         afterPlanAssigned?.Invoke();
         await snapshots.CaptureAndWaitForCommitAsync(character, token);
@@ -224,11 +223,11 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         try
         {
             region = maps.CreateMappedRegion(dimension, destination, assets.Mappings, assets.Templates, token);
-            var scene = new HouseScene(region, assets.Templates, assets.Definitions, catalog, objects, assets.Projections);
+            var scene = new HouseScene(region, assets.Templates, assets.Definitions, catalog, objects);
             if (!CanPerformPortalAction(character, target, owner, action) || owner.HousePlan != plan)
                 return;
 
-            scene.Load(plan);
+            scene.Load(plan, assets.Projections);
             var visit = new HouseVisit(character, dimension, scene, buildingMode);
             _activeVisits.Add(character, visit);
             visit.RegisterHandlers(

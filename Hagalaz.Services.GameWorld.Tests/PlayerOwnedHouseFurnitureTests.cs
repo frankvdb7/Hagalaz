@@ -80,7 +80,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
 
         CharacterModel? captured = null;
         (double Experience, int Planks, int IronNails, int SteelNails) progressAtSnapshot = default;
-        var houseSnapshot = new PlayerOwnedHouseSnapshot(fixture.Visits);
+        var houseSnapshot = new PlayerOwnedHouseSnapshot();
         fixture.Dehydration.Dehydrate(character).Returns(_ =>
         {
             progressAtSnapshot = (character.Statistics.GetSkillExperience(StatisticsConstants.Construction), character.Inventory.Items.GetCountById(960),
@@ -155,7 +155,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         });
         owner.EventManager.Returns(events);
         CharacterModel? captured = null;
-        var binding = new PlayerOwnedHouseSnapshot(fixture.Visits);
+        var binding = new PlayerOwnedHouseSnapshot();
         fixture.Dehydration.Dehydrate(owner).Returns(_ => captured = binding.Dehydrate(owner, new CharacterModel()));
 
         fixture.QueueFurnitureAction(owner, hotspot, BuildFurniture, 8309);
@@ -515,7 +515,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
 
         var chair = fixture.Find(owner, 34, 28, 13587);
         fixture.MoveNear(owner, chair);
-        Assert.IsFalse(fixture.Houses.CanPerformAction(owner, chair, InstallFlatpack));
+        Assert.IsEmpty(fixture.Houses.FindFurnitureChoices(owner, chair, InstallFlatpack));
         Assert.IsEmpty(fixture.FindFurnitureProducts(owner, chair, InstallFlatpack));
         fixture.QueueInstallFlatpack(owner, chair, flatpack);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);

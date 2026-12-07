@@ -88,7 +88,7 @@ public sealed class PlayerOwnedHouseRoomTests
 
         var bench = fixture.Find(owner, 27, 36, 13706);
         fixture.MoveNear(owner, bench);
-        Assert.IsTrue(fixture.Houses.CanPerformAction(owner, bench, UpgradeFurniture));
+        Assert.IsNotEmpty(fixture.Houses.FindFurnitureChoices(owner, bench, UpgradeFurniture));
         var exit = fixture.Find(owner, 27, 27, 13405);
         fixture.MoveNear(owner, exit);
         var remove = fixture.Houses.FindRoomOptions(owner, exit, RemoveRoom).Single();
@@ -98,7 +98,7 @@ public sealed class PlayerOwnedHouseRoomTests
 
         fixture.MoveNear(owner, bench);
         Assert.AreSame(bench, fixture.Find(owner, 27, 36, 13706));
-        Assert.IsFalse(fixture.Houses.CanPerformAction(owner, bench, UpgradeFurniture));
+        Assert.IsEmpty(fixture.Houses.FindFurnitureChoices(owner, bench, UpgradeFurniture));
         Assert.IsEmpty(fixture.FindFurnitureProducts(owner, bench, UpgradeFurniture));
         fixture.QueueFurnitureAction(owner, bench, UpgradeFurniture, 8378);
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 1);

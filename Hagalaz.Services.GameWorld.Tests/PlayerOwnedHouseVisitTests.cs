@@ -121,7 +121,7 @@ public sealed class PlayerOwnedHouseVisitTests
         using var fixture = new Fixture();
         using var player = CreatePlayer();
         using var restored = CreatePlayer();
-        var binding = new PlayerOwnedHouseSnapshot(fixture.Visits);
+        var binding = new PlayerOwnedHouseSnapshot();
         var plan = ParlourPlan with { Rooms = ParlourPlan.Rooms.SetItem(1, ParlourPlan.Rooms[1] with { Furnishings = [new("ChairEast", "CrudeWoodenChair")] }) };
         var model = new CharacterModel { HousePlan = plan };
         binding.Hydrate(player.Owner, model);
@@ -137,13 +137,11 @@ public sealed class PlayerOwnedHouseVisitTests
         var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseTestData.StarterPlan);
         ((IDehydratable<HydratedDetailsDto>)owner).Dehydrate().Returns(_ =>
             new HydratedDetailsDto { CoordX = owner.Location.X, CoordY = owner.Location.Y, CoordZ = owner.Location.Z });
-        var details = new DetailsDehydrator();
-        var snapshots = new CharacterDehydrationService([details, new PlayerOwnedHouseSnapshot(fixture.Visits)]);
+        var details = new DetailsDehydrator(fixture.Visits);
+        var snapshots = new CharacterDehydrationService([new PlayerOwnedHouseSnapshot(), details]);
         fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
         await fixture.TickUntil(() => fixture.Houses.IsInHouse(owner));
 
-        var privateDetails = details.Dehydrate(owner, new CharacterModel()).Details;
-        Assert.AreEqual((owner.Location.X, owner.Location.Y, owner.Location.Z), (privateDetails.CoordX, privateDetails.CoordY, privateDetails.CoordZ));
         var saved = snapshots.Dehydrate(owner).Details;
         Assert.AreEqual((2953, 3224, 0), (saved.CoordX, saved.CoordY, saved.CoordZ));
 

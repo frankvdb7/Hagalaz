@@ -12,11 +12,10 @@ using Hagalaz.Services.GameWorld.Model.Maps.Regions;
 namespace Hagalaz.Services.GameWorld.Services;
 
 internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, MapRegionTemplate> templates,
-    IReadOnlyDictionary<int, IGameObjectDefinition> definitions, IConstructionCatalog catalog, IGameObjectBuilder objects,
-    Dictionary<HouseRoomPosition, HouseScene.RoomProjection> projections)
+    IReadOnlyDictionary<int, IGameObjectDefinition> definitions, IConstructionCatalog catalog, IGameObjectBuilder objects)
 {
     private readonly List<FurnitureSlot> _slots = [];
-    private readonly HashSet<HouseRoomPosition> _rooms = [];
+    private readonly Dictionary<HouseRoomPosition, ConstructionRoomDefinition> _roomDefinitions = [];
     private readonly Dictionary<(HouseRoomPosition Position, int Side), List<IGameObject>> _clearedDoorways = [];
     private readonly IReadOnlyDictionary<int, IGameObjectDefinition> _definitions = definitions;
     private IGameObject? _exit;
@@ -26,13 +25,13 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
     internal bool IsExit(IGameObject target) => ReferenceEquals(target, _exit);
 
     internal bool ContainsRoom(ILocation location) =>
-        location.RegionId == Region.Id && _rooms.Contains(HouseRoomGeometry.PositionOf(location));
+        location.RegionId == Region.Id && _roomDefinitions.ContainsKey(HouseRoomGeometry.PositionOf(location));
 
     internal bool CanBuildAtDoor(IGameObject target)
     {
         var position = HouseRoomGeometry.PositionOf(target.Location);
-        return HouseRoomGeometry.IsDoor(target.Id, target.ShapeType, catalog.HouseContent) && _rooms.Contains(position) &&
-            !_rooms.Contains(HouseRoomGeometry.Adjacent(position, target.Rotation));
+        return HouseRoomGeometry.IsDoor(target.Id, target.ShapeType, catalog.HouseContent) && _roomDefinitions.ContainsKey(position) &&
+            !_roomDefinitions.ContainsKey(HouseRoomGeometry.Adjacent(position, target.Rotation));
     }
 
     internal bool Connects((ConstructionRoomDefinition Recipe, int Rotation) room,
@@ -40,7 +39,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         HouseRoomGeometry.Connects(room, neighbor, side, templates, catalog.HouseContent);
 
     internal bool IsConnected(PlayerOwnedHousePlan plan) =>
-        HouseRoomGeometry.IsConnected(plan, position => projections[position].Definition, templates, catalog.HouseContent);
+        HouseRoomGeometry.IsConnected(plan, position => _roomDefinitions[position], templates, catalog.HouseContent);
 
     internal FurnitureSlot? FindFurnitureTarget(IGameObject target) => _slots.FirstOrDefault(slot => slot.Contains(target));
 
@@ -77,9 +76,9 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         return projection;
     }
 
-    internal void Load(PlayerOwnedHousePlan plan)
+    internal void Load(PlayerOwnedHousePlan plan, IReadOnlyDictionary<HouseRoomPosition, RoomProjection> projections)
     {
-        Project(plan);
+        Project(plan, projections);
     }
 
     private static void ValidateRoomPlacement(HouseRoomPlacement room, bool isEntrance, RoomProjection projection, IConstructionCatalog catalog,
@@ -117,12 +116,13 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         return x is >= 0 and < 8 && y is >= 0 and < 8;
     }
 
-    private void Project(PlayerOwnedHousePlan plan)
+    private void Project(PlayerOwnedHousePlan plan, IReadOnlyDictionary<HouseRoomPosition, RoomProjection> projections)
     {
-        _rooms.Clear();
+        _roomDefinitions.Clear();
         _slots.Clear();
         _clearedDoorways.Clear();
-        _rooms.UnionWith(projections.Keys);
+        foreach (var (position, projection) in projections)
+            _roomDefinitions.Add(position, projection.Definition);
 
         var centre = FindInRoom(plan.Entrance!.Value, catalog.HouseContent.GardenCentrepieceObjectId);
         _exit = BuildReplacement(centre, catalog.HouseContent.ExitPortalObjectId);
@@ -141,8 +141,8 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
                 if (!projections.TryGetValue(destination, out var neighbor))
                     continue;
 
-                ClearConnectedDoorway(room, projections[room.Position],
-                    plan.Rooms.Single(candidate => candidate.Position == destination), neighbor, side);
+                ClearConnectedDoorway(room, _roomDefinitions[room.Position],
+                    plan.Rooms.Single(candidate => candidate.Position == destination), neighbor.Definition, side);
             }
         }
     }
@@ -150,8 +150,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
     internal void AddRoom(PlayerOwnedHousePlan plan, HouseRoomPlacement room, RoomProjection projection)
     {
         Region.WriteBlocksByIndex([HouseRoomGeometry.Mapping(room, projection.Definition)], templates);
-        _rooms.Add(room.Position);
-        projections.Add(room.Position, projection);
+        _roomDefinitions.Add(room.Position, projection.Definition);
         CreateSlots(room, projection);
 
         for (var side = 0; side < 4; side++)
@@ -161,7 +160,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
             if (neighbor is null)
                 continue;
 
-            ClearConnectedDoorway(room, projection, neighbor, projections[neighbor.Position], side);
+            ClearConnectedDoorway(room, projection.Definition, neighbor, _roomDefinitions[neighbor.Position], side);
         }
     }
 
@@ -180,8 +179,7 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
             _clearedDoorways.Remove((position, side));
         }
 
-        _rooms.Remove(position);
-        projections.Remove(position);
+        _roomDefinitions.Remove(position);
         Region.DeleteBlockByIndex(position.X, position.Y, 0, templates);
     }
 
@@ -224,10 +222,10 @@ internal sealed class HouseScene(IMapRegion region, IReadOnlyDictionary<int, Map
         return new RoomProjection(definition, hotspots);
     }
 
-    private void ClearConnectedDoorway(HouseRoomPlacement room, RoomProjection projection,
-        HouseRoomPlacement neighbor, RoomProjection neighborProjection, int side)
+    private void ClearConnectedDoorway(HouseRoomPlacement room, ConstructionRoomDefinition definition,
+        HouseRoomPlacement neighbor, ConstructionRoomDefinition neighborDefinition, int side)
     {
-        if (!Connects((projection.Definition, room.Rotation), (neighborProjection.Definition, neighbor.Rotation), side))
+        if (!Connects((definition, room.Rotation), (neighborDefinition, neighbor.Rotation), side))
             return;
 
         ClearDoorway(room.Position, side);

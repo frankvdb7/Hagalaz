@@ -16,11 +16,10 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
 {
     internal bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
     {
-        if (FindActionTarget(character, target, action) is not { } current)
+        if (action != RemoveFurniture || FindActionTarget(character, target, action) is not { } current)
             return false;
 
-        return action == RemoveFurniture ? current.Slot.Recipe is not null :
-            construction.FindFurnitureChoices(character, current.Slot.Definition, current.Slot.Recipe, action).Count > 0;
+        return current.Slot.Recipe is not null;
     }
 
     internal IReadOnlyList<ConstructionFurnitureDefinition> FindChoices(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
@@ -45,7 +44,7 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
 
         var (visit, slot) = current;
         var next = ChangeFurniture(plan, slot, null);
-        await visits.CommitPlanChangeAsync(character, visit, next, null, slot.Remove, token);
+        await visits.CommitPlanChangeAsync(visit, next, null, slot.Remove, token);
     }
 
     internal async Task ExecuteMakeFlatpackAsync(ICharacter character, IGameObject target, ConstructionFurnitureKey recipeKey, CancellationToken token)
@@ -73,7 +72,7 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         if (furniture is null)
             return;
 
-        var prepared = PrepareFurniture(character, visit, slot, furniture, token);
+        var prepared = PrepareFurniture(character, slot, furniture, token);
         if (prepared is null)
             return;
 
@@ -81,7 +80,7 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         if (!construction.TryPayForFurniturePlacement(character, furniture, action))
             return;
 
-        await visits.CommitPlanChangeAsync(character, visit, next,
+        await visits.CommitPlanChangeAsync(visit, next,
             () => construction.CompleteFurniturePlacement(character, furniture, action),
             () => slot.Place(furniture, prepared), token);
     }
@@ -101,7 +100,7 @@ internal sealed class HouseFurnitureConstructionService(IConstructionSkillServic
         return (visit, slot);
     }
 
-    private IGameObject?[]? PrepareFurniture(ICharacter character, HouseVisit visit, HouseScene.FurnitureSlot slot,
+    private IGameObject?[]? PrepareFurniture(ICharacter character, HouseScene.FurnitureSlot slot,
         ConstructionFurnitureDefinition furniture, CancellationToken token)
     {
         try

@@ -234,7 +234,6 @@ namespace Hagalaz.Services.GameWorld
             services.AddSingleton<CharacterLogoutState>();
             services.AddScoped<ICharacterDehydrator, AppearanceDehydrator>();
             services.AddScoped<ICharacterDehydrator, DetailsDehydrator>();
-            // House snapshots can override the position captured by DetailsDehydrator.
             services.AddScoped<ICharacterDehydrator, Logic.Characters.PlayerOwnedHouseSnapshot>();
             services.AddScoped<ICharacterHydrator, Logic.Characters.PlayerOwnedHouseSnapshot>();
             services.AddScoped<ICharacterDehydrator, StatisticsDehydrator>();

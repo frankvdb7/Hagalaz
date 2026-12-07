@@ -20,9 +20,8 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
     {
         if (FindActionVisit(character, target, action) is not { } visit)
             return false;
-        if (action == RemoveRoom)
-            return visit.Scene.IsExit(target);
-        return character is IPlayerOwnedHouseOwner { HousePlan: { } plan } && TryBuildContext(target, plan, visit, out _);
+        return action == RemoveRoom ||
+            character is IPlayerOwnedHouseOwner { HousePlan: { } plan } && TryBuildContext(target, plan, visit, out _);
     }
 
     internal IReadOnlyList<HouseRoomOption> FindOptions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
@@ -66,7 +65,7 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
             if (!construction.TryBuildRoom(character, room))
                 return;
 
-            await visits.CommitPlanChangeAsync(character, visit, next, null, () =>
+            await visits.CommitPlanChangeAsync(visit, next, null, () =>
             {
                 visit.Scene.AddRoom(next, placement, projection);
                 character.UpdateMap(true);
@@ -78,7 +77,7 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
             return;
 
         var removedPlan = currentPlan with { Rooms = currentPlan.Rooms.Remove(removedRoom) };
-        await visits.CommitPlanChangeAsync(character, visit, removedPlan, null, () =>
+        await visits.CommitPlanChangeAsync(visit, removedPlan, null, () =>
         {
             visit.Scene.RemoveRoom(removedRoom.Position);
             if (removedRoom.Position == HouseRoomGeometry.PositionOf(character.Location))
