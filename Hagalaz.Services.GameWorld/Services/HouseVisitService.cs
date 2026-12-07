@@ -224,7 +224,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         try
         {
             region = maps.CreateMappedRegion(dimension, destination, assets.Mappings, assets.Templates, token);
-            var scene = new HouseScene(region, assets.Templates, assets.Definitions, catalog, objects);
+            var scene = new HouseScene(region, assets.Templates, assets.Definitions, catalog, objects, assets.Projections);
             if (!CanPerformPortalAction(character, target, owner, action) || owner.HousePlan != plan)
                 return;
 
@@ -256,7 +256,8 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
 
     private async Task<SceneAssets> PrepareSceneAsync(PlayerOwnedHousePlan plan, IReadOnlyList<int> objectIds, CancellationToken token)
     {
-        var mappings = HouseScene.Mappings(plan, catalog);
+        var projections = HouseScene.ResolveRooms(plan, catalog);
+        var mappings = HouseScene.Mappings(plan, projections);
         var templates = await maps.LoadMappedRegionTemplatesAsync(mappings, token);
         IReadOnlyDictionary<int, IGameObjectDefinition> definitions;
         await using (var scope = scopeFactory.CreateAsyncScope())
@@ -264,8 +265,8 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
                 .FindGameObjectDefinitionsByIdsAsync(objectIds, token);
 
         token.ThrowIfCancellationRequested();
-        HouseScene.ValidatePlan(plan, catalog, templates, definitions);
-        return new SceneAssets(mappings, templates, definitions);
+        HouseScene.ValidatePlan(plan, catalog, templates, definitions, projections);
+        return new SceneAssets(mappings, templates, definitions, projections);
     }
 
     private async Task<SceneAssets?> PrepareEntranceAsync(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
@@ -278,7 +279,8 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     }
 
     private sealed record SceneAssets(MapRegionPartMapping[] Mappings, IReadOnlyDictionary<int, MapRegionTemplate> Templates,
-        IReadOnlyDictionary<int, IGameObjectDefinition> Definitions);
+        IReadOnlyDictionary<int, IGameObjectDefinition> Definitions,
+        Dictionary<HouseRoomPosition, HouseScene.RoomProjection> Projections);
 }
 
 internal sealed class HouseVisit(ICharacter owner, IDimension dimension, HouseScene scene, bool buildingMode) : IDisposable

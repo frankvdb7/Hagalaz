@@ -52,9 +52,14 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
                 return;
             var placement = new HouseRoomPlacement(context.Destination, room.Key.Value, (byte)option.Rotation, []);
             var next = currentPlan with { Rooms = currentPlan.Rooms.Add(placement) };
-            if (visit.Scene.ValidateRoomPlacement(placement, token) is { } validationError)
+            HouseScene.RoomProjection projection;
+            try
             {
-                visits.ReportUnbuildablePlan(character, validationError);
+                projection = visit.Scene.PrepareRoomPlacement(placement, token);
+            }
+            catch (Exception exception) when (!token.IsCancellationRequested)
+            {
+                visits.ReportUnbuildablePlan(character, exception);
                 return;
             }
 
@@ -63,7 +68,7 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
 
             await visits.CommitPlanChangeAsync(character, visit, next, null, () =>
             {
-                visit.Scene.AddRoom(next, placement);
+                visit.Scene.AddRoom(next, placement, projection);
                 character.UpdateMap(true);
             }, token);
             return;
