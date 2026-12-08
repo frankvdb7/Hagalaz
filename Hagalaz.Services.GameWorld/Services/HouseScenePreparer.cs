@@ -17,9 +17,9 @@ internal sealed class HouseScenePreparer(MapRegionService maps, IConstructionCat
 
     internal async Task<PreparedHouseScene> PrepareAsync(PlayerOwnedHousePlan plan, CancellationToken token)
     {
-        var projections = ResolveRooms(plan, catalog);
+        var projections = ResolveRooms(plan);
         var mappings = plan.Rooms.Select(room => HouseRoomGeometry.Mapping(room, projections[room.Position].Definition)).ToArray();
-        var templates = (await maps.LoadMappedRegionTemplatesAsync(mappings, token)).ToDictionary(pair => pair.Key, pair => pair.Value);
+        var templates = await maps.LoadMappedRegionTemplatesAsync(mappings, token);
         IReadOnlyDictionary<int, IGameObjectDefinition> definitions;
         await using (var scope = scopeFactory.CreateAsyncScope())
             definitions = await scope.ServiceProvider.GetRequiredService<IGameObjectService>()
@@ -27,49 +27,49 @@ internal sealed class HouseScenePreparer(MapRegionService maps, IConstructionCat
                     .Append(catalog.HouseContent.ExitPortalObjectId), token);
 
         token.ThrowIfCancellationRequested();
+        _ = definitions[catalog.HouseContent.ExitPortalObjectId];
         var topology = new HouseRoomTopology(templates, catalog.HouseContent,
             projections.ToDictionary(pair => pair.Key, pair => pair.Value.Definition));
-        ValidatePlan(plan, catalog.HouseContent, topology, templates, definitions, projections);
+        ValidatePlan(plan, topology, templates, definitions, projections);
         return new PreparedHouseScene(new HouseSceneAssets(catalog.HouseContent, templates, definitions, topology), mappings, projections);
     }
 
     internal PreparedHouseRoom PrepareRoomPlacement(HouseSceneAssets assets, HouseRoomPlacement room)
     {
-        var projection = ResolveRoom(room, catalog);
+        var projection = ResolveRoom(room);
         var mapping = HouseRoomGeometry.Mapping(room, projection.Definition);
-        ValidateRoomPlacement(room, false, projection, assets.HouseContent, assets.Templates, assets.Definitions);
+        ValidateRoomPlacement(room, false, projection, assets.Templates, assets.Definitions);
         return new PreparedHouseRoom(mapping, projection);
     }
 
-    private static Dictionary<HouseRoomPosition, RoomProjection> ResolveRooms(PlayerOwnedHousePlan plan, IConstructionCatalog catalog)
+    private Dictionary<HouseRoomPosition, RoomProjection> ResolveRooms(PlayerOwnedHousePlan plan)
     {
         if (plan.Version != PlayerOwnedHousePlan.CurrentVersion || plan.Entrance is not { Floor: 0 } entrance ||
             !plan.Rooms.Any(room => room.Position == entrance && new ConstructionRoomKey(room.RoomKey) == catalog.HouseContent.StarterRoomKey && room.Rotation == 0) ||
             plan.Rooms.Any(room => room.Position.Floor != 0))
             throw new InvalidOperationException("The house plan cannot be projected.");
 
-        return plan.Rooms.ToDictionary(room => room.Position, room => ResolveRoom(room, catalog));
+        return plan.Rooms.ToDictionary(room => room.Position, ResolveRoom);
     }
 
-    private static void ValidatePlan(PlayerOwnedHousePlan plan, ConstructionHouseContent house, IHouseRoomTopology topology,
+    private void ValidatePlan(PlayerOwnedHousePlan plan, IHouseRoomTopology topology,
         IReadOnlyDictionary<int, MapRegionTemplate> templates, IReadOnlyDictionary<int, IGameObjectDefinition> definitions,
         IReadOnlyDictionary<HouseRoomPosition, RoomProjection> projections)
     {
         if (!topology.IsConnected(plan))
             throw new InvalidOperationException("The house plan cannot be projected.");
         foreach (var room in plan.Rooms)
-            ValidateRoomPlacement(room, room.Position == plan.Entrance, projections[room.Position], house, templates, definitions);
+            ValidateRoomPlacement(room, room.Position == plan.Entrance, projections[room.Position], templates, definitions);
     }
 
-    private static void ValidateRoomPlacement(HouseRoomPlacement room, bool isEntrance, RoomProjection projection,
-        ConstructionHouseContent house, IReadOnlyDictionary<int, MapRegionTemplate> templates,
+    private void ValidateRoomPlacement(HouseRoomPlacement room, bool isEntrance, RoomProjection projection,
+        IReadOnlyDictionary<int, MapRegionTemplate> templates,
         IReadOnlyDictionary<int, IGameObjectDefinition> definitions)
     {
-        _ = definitions[house.ExitPortalObjectId];
         var source = projection.Definition;
         var regionId = ((source.SourceX >> 3) << 8) | (source.SourceY >> 3);
         var markers = templates[regionId].GetSourceObjects(0, source.SourceX & 7, source.SourceY & 7);
-        if (isEntrance && markers.Count(marker => marker.Id == house.GardenCentrepieceObjectId) != 1)
+        if (isEntrance && markers.Count(marker => marker.Id == catalog.HouseContent.GardenCentrepieceObjectId) != 1)
             throw new InvalidOperationException("The house entrance template must contain one centrepiece.");
 
         foreach (var placement in projection.Hotspots)
@@ -97,7 +97,7 @@ internal sealed class HouseScenePreparer(MapRegionService maps, IConstructionCat
         return x is >= 0 and < 8 && y is >= 0 and < 8;
     }
 
-    private static RoomProjection ResolveRoom(HouseRoomPlacement room, IConstructionCatalog catalog)
+    private RoomProjection ResolveRoom(HouseRoomPlacement room)
     {
         var definition = catalog.Rooms.SingleOrDefault(recipe => recipe.Key == new ConstructionRoomKey(room.RoomKey));
         if (definition is null)

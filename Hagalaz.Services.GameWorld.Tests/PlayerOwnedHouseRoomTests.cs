@@ -282,12 +282,12 @@ public sealed class PlayerOwnedHouseRoomTests
             if (visit == 0)
             {
                 owner.Viewport.VisibleRegions.Returns([region]);
-                await fixture.Cleanup.ProcessRegionsIfDueAsync(characters);
+                fixture.Cleanup.ProcessRegionsIfDue(characters);
                 Assert.AreSame(region, fixture.Maps.FindMapRegion(region.Id, oldId));
                 owner.Viewport.VisibleRegions.Returns([]);
             }
 
-            await fixture.Cleanup.ProcessRegionsIfDueAsync(characters);
+            fixture.Cleanup.ProcessRegionsIfDue(characters);
             Assert.IsFalse(fixture.Maps.FindAllDimensions().Any(dimension => dimension.Id == oldId));
         }
 
@@ -342,7 +342,7 @@ public sealed class PlayerOwnedHouseRoomTests
         Assert.AreEqual(0, owner.Location.Dimension);
         Assert.AreEqual(0, owner.Inventory.Items.GetCountById(960));
         Assert.IsFalse(fixture.Houses.IsInHouse(owner));
-        await fixture.Cleanup.ProcessRegionsIfDueAsync(new Dictionary<int, ICharacter> { [owner.Index] = owner });
+        fixture.Cleanup.ProcessRegionsIfDue(new Dictionary<int, ICharacter> { [owner.Index] = owner });
         Assert.IsNull(fixture.Maps.FindMapRegion(hotspot.Location.RegionId, hotspot.Location.Dimension));
         fixture.Houses.QueueAction(owner, fixture.Portal, Enter);
         await fixture.TickUntil(() => owner.Location.Dimension != 0);

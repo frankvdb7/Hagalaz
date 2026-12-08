@@ -218,7 +218,7 @@ namespace Hagalaz.Services.GameWorld.Services
 
             using (GameWorldMetrics.BeginTickPhase(TickPhase.Housekeeping, _timeProvider))
             {
-                await _regionHousekeeping.ProcessRegionsIfDueAsync(characters);
+                _regionHousekeeping.ProcessRegionsIfDue(characters);
             }
 
         }

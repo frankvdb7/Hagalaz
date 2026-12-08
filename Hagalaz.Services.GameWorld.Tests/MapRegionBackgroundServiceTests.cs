@@ -22,22 +22,22 @@ namespace Hagalaz.Services.GameWorld.Tests;
 public sealed class MapRegionBackgroundServiceTests
 {
     [TestMethod]
-    public async Task ProcessRegionsIfDueAsync_WhenIdleSweepIsNotDueAndNoDimensionsWereVacated_DoesNotEnumerateWorldState()
+    public void ProcessRegionsIfDue_WhenIdleSweepIsNotDueAndNoDimensionsWereVacated_DoesNotEnumerateWorldState()
     {
         var regionService = Substitute.For<IMapRegionService>();
         regionService.FindAllDimensions().Returns([]);
         var service = CreateService(regionService);
-        await service.ProcessRegionsIfDueAsync(new Dictionary<int, ICharacter>());
+        service.ProcessRegionsIfDue(new Dictionary<int, ICharacter>());
 
         var character = Substitute.For<ICharacter>();
-        await service.ProcessRegionsIfDueAsync(new Dictionary<int, ICharacter> { [42] = character });
+        service.ProcessRegionsIfDue(new Dictionary<int, ICharacter> { [42] = character });
 
         regionService.Received(1).FindAllDimensions();
         _ = character.DidNotReceive().Viewport;
     }
 
     [TestMethod]
-    public async Task ProcessRegionsOnceAsync_DoesNotDestroyRegionWhenExactIdleClaimFails()
+    public void ProcessRegionsOnce_DoesNotDestroyRegionWhenExactIdleClaimFails()
     {
         var region = Substitute.For<IMapRegion>();
         const int regionId = 1;
@@ -53,7 +53,7 @@ public sealed class MapRegionBackgroundServiceTests
         regionService.TryRemoveIdleMapRegion(regionId, dimension.Id, region).Returns(false);
         var service = CreateService(regionService);
 
-        await service.ProcessRegionsOnceAsync(new Dictionary<int, ICharacter>());
+        service.ProcessRegionsOnce(new Dictionary<int, ICharacter>());
 
         region.DidNotReceive().Destroy();
     }
@@ -90,7 +90,7 @@ public sealed class MapRegionBackgroundServiceTests
         {
             if (vacated)
                 service.ReclaimWhenVacant(dimension);
-            await service.ProcessRegionsIfDueAsync(new Dictionary<int, ICharacter>());
+            service.ProcessRegionsIfDue(new Dictionary<int, ICharacter>());
             await destructionStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
             region.Received(1).Destroy();
@@ -132,11 +132,11 @@ public sealed class MapRegionBackgroundServiceTests
         await service.StartAsync(CancellationToken.None);
         try
         {
-            await service.ProcessRegionsOnceAsync(new Dictionary<int, ICharacter>());
+            service.ProcessRegionsOnce(new Dictionary<int, ICharacter>());
             await destructionFailed.Task;
             region.Received(1).Destroy();
 
-            await service.ProcessRegionsOnceAsync(new Dictionary<int, ICharacter>());
+            service.ProcessRegionsOnce(new Dictionary<int, ICharacter>());
             region.Received(1).Destroy();
             regionService.Received(1).TryRemoveIdleMapRegion(1, 1, region);
         }
@@ -147,7 +147,7 @@ public sealed class MapRegionBackgroundServiceTests
     }
 
     [TestMethod]
-    public async Task ProcessRegionsOnceAsync_DoesNotSuspendVisibleCanonicalRegion()
+    public void ProcessRegionsOnce_DoesNotSuspendVisibleCanonicalRegion()
     {
         var region = Substitute.For<IMapRegion>();
         region.Id.Returns(1);
@@ -163,7 +163,7 @@ public sealed class MapRegionBackgroundServiceTests
         regionService.FindIdleRegionsByDimension(0).Returns([]);
         var service = CreateService(regionService);
 
-        await service.ProcessRegionsOnceAsync(new Dictionary<int, ICharacter> { [42] = character });
+        service.ProcessRegionsOnce(new Dictionary<int, ICharacter> { [42] = character });
 
         regionService.DidNotReceive().TrySuspendMapRegion(region);
     }
@@ -210,10 +210,10 @@ public sealed class MapRegionBackgroundServiceTests
         character.Viewport.VisibleRegions.Returns([]);
         var occupants = new Dictionary<int, ICharacter> { [1] = character };
         using var cleanup = CreateService(regions);
-        await cleanup.ProcessRegionsOnceAsync(occupants);
+        cleanup.ProcessRegionsOnce(occupants);
         if (!promptly)
             timestamp = TimeSpan.FromMinutes(6).Ticks;
-        await cleanup.ProcessRegionsOnceAsync(occupants);
+        cleanup.ProcessRegionsOnce(occupants);
         Assert.AreSame(dynamicRegion, regions.FindIdleRegionsByDimension(temporary.Id).Single(region => region.Id == dynamicRegion.Id));
         Assert.AreSame(overworld, regions.FindIdleRegionsByDimension(0).Single());
 
@@ -223,14 +223,14 @@ public sealed class MapRegionBackgroundServiceTests
             Assert.IsFalse(regions.TryRemoveIdleDimension(temporary, regions.FindIdleRegionsByDimension(temporary.Id)));
             script.CanDestroy().Returns(false);
             cleanup.ReclaimWhenVacant(temporary);
-            await cleanup.ProcessRegionsIfDueAsync(vacant);
+            cleanup.ProcessRegionsIfDue(vacant);
             Assert.IsTrue(regions.FindAllDimensions().Contains(temporary));
             script.CanDestroy().Returns(true);
-            await cleanup.ProcessRegionsIfDueAsync(vacant);
+            cleanup.ProcessRegionsIfDue(vacant);
         }
         else
         {
-            await cleanup.ProcessRegionsOnceAsync(vacant);
+            cleanup.ProcessRegionsOnce(vacant);
         }
         Assert.IsFalse(regions.FindAllDimensions().Contains(temporary));
         Assert.IsNotNull(regions.FindMapRegion(location.RegionId, 0));
@@ -252,7 +252,7 @@ public sealed class MapRegionBackgroundServiceTests
     }
 
     [TestMethod]
-    public async Task ProcessRegionsOnceAsync_AfterVisibleRefresh_LeavesCanonicalRegionActiveForCollisionAndUpdates()
+    public void ProcessRegionsOnce_AfterVisibleRefresh_LeavesCanonicalRegionActiveForCollisionAndUpdates()
     {
         var loadScheduler = Substitute.For<IMapRegionLoadScheduler>();
         var npcService = Substitute.For<INpcService>();
@@ -293,7 +293,7 @@ public sealed class MapRegionBackgroundServiceTests
             regionService.GetClippingFlag(location.X, location.Y, location.Z));
 
         var backgroundService = CreateService(regionService);
-        await backgroundService.ProcessRegionsOnceAsync(new Dictionary<int, ICharacter> { [character.Index] = character });
+        backgroundService.ProcessRegionsOnce(new Dictionary<int, ICharacter> { [character.Index] = character });
 
         Assert.AreSame(region, regionService.FindMapRegion(location.RegionId, location.Dimension));
         Assert.IsEmpty(regionService.FindIdleRegionsByDimension(location.Dimension));

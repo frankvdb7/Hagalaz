@@ -53,10 +53,9 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
     public void OfferFurniture(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action,
         IReadOnlyList<ConstructionFurnitureDefinition> choices)
     {
-        var products = choices.Select(recipe => recipe.PreviewItemId).ToArray();
-        if (products.Length <= InteractiveDialogueScript.MaximumProducts)
+        if (choices.Count <= InteractiveDialogueScript.MaximumProducts)
         {
-            ShowProducts(clicker, target, action, products, choices);
+            ShowProducts(clicker, target, action, choices);
             return;
         }
 
@@ -64,10 +63,10 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
             .GroupBy(recipe => recipe.HotspotGroup)
             .SelectMany(group =>
             {
-                var pages = group.Select(recipe => recipe.PreviewItemId).Chunk(InteractiveDialogueScript.MaximumProducts).ToArray();
+                var pages = group.Chunk(InteractiveDialogueScript.MaximumProducts).ToArray();
                 return pages.Select((page, index) => (
                     pages.Length == 1 ? ProductCategory(group.Key) : $"{ProductCategory(group.Key)} ({index + 1}/{pages.Length})",
-                    (Action)(() => ShowProducts(clicker, target, action, page))));
+                    (Action)(() => ShowProducts(clicker, target, action, page, refreshChoices: true))));
             }).ToArray();
         OfferPage(clicker, target, categories, categories.Length, 0,
             next => OfferProductGroups(clicker, target, action, categories, next));
@@ -108,16 +107,21 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
         OfferChoices(clicker, target, page);
     }
 
-    private void ShowProducts(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action, IReadOnlyList<int> products,
-        IReadOnlyList<ConstructionFurnitureDefinition>? currentChoices = null)
+    private void ShowProducts(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action,
+        IReadOnlyList<ConstructionFurnitureDefinition> recipes, bool refreshChoices = false)
     {
-        var available = currentChoices ?? houses.FindFurnitureChoices(clicker, target, action);
-        var visible = products.Where(productId => available.Any(recipe => recipe.PreviewItemId == productId)).ToArray();
-        if (visible.Length == 0)
+        IReadOnlyList<ConstructionFurnitureDefinition> visibleRecipes = recipes;
+        if (refreshChoices)
+        {
+            var availableKeys = houses.FindFurnitureChoices(clicker, target, action).Select(recipe => recipe.Key).ToHashSet();
+            visibleRecipes = recipes.Where(recipe => availableKeys.Contains(recipe.Key)).ToArray();
+        }
+
+        if (visibleRecipes.Count == 0)
             return;
 
         var dialogue = clicker.ServiceProvider.GetRequiredService<InteractiveDialogueScript>();
-        dialogue.ProductIds = visible;
+        dialogue.ProductIds = visibleRecipes.Select(recipe => recipe.PreviewItemId).ToArray();
         dialogue.Options = InteractiveDialogueOptions.Make;
         dialogue.Info = action switch
         {
@@ -128,8 +132,8 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
         var accepted = false;
         dialogue.PerformMakeProductCallback = (productId, count) =>
         {
-            var selectedRecipe = available.FirstOrDefault(recipe => recipe.PreviewItemId == productId);
-            if (!accepted && count == 1 && visible.Contains(productId) && selectedRecipe is not null)
+            var selectedRecipe = visibleRecipes.FirstOrDefault(recipe => recipe.PreviewItemId == productId);
+            if (!accepted && count == 1 && selectedRecipe is not null)
             {
                 accepted = true;
                 houses.QueueFurnitureChoice(clicker, target, action, selectedRecipe.Key);

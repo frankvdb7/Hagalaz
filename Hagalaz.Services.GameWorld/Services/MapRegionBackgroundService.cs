@@ -43,11 +43,11 @@ namespace Hagalaz.Services.GameWorld.Services
             }
         }
 
-        internal async Task ProcessRegionsIfDueAsync(IReadOnlyDictionary<int, ICharacter> characters)
+        internal void ProcessRegionsIfDue(IReadOnlyDictionary<int, ICharacter> characters)
         {
             var now = DateTime.UtcNow;
             var runIdleSweep = now - _lastProcessedAt >= ProcessingInterval;
-            await ProcessRegionsAsync(characters, runIdleSweep);
+            ProcessRegions(characters, runIdleSweep);
 
             if (runIdleSweep)
                 _lastProcessedAt = now;
@@ -55,24 +55,26 @@ namespace Hagalaz.Services.GameWorld.Services
 
         internal void ReclaimWhenVacant(IDimension dimension) => _vacatedDimensions.Add(dimension);
 
-        internal Task ProcessRegionsOnceAsync(IReadOnlyDictionary<int, ICharacter> characters)
-            => ProcessRegionsAsync(characters, runIdleSweep: true);
+        internal void ProcessRegionsOnce(IReadOnlyDictionary<int, ICharacter> characters)
+            => ProcessRegions(characters, runIdleSweep: true);
 
-        private Task ProcessRegionsAsync(IReadOnlyDictionary<int, ICharacter> characters, bool runIdleSweep)
+        private void ProcessRegions(IReadOnlyDictionary<int, ICharacter> characters, bool runIdleSweep)
         {
             if (!runIdleSweep && _vacatedDimensions.Count == 0)
-                return Task.CompletedTask;
+                return;
 
             var visibleRegions = new HashSet<IMapRegion>(ReferenceEqualityComparer.Instance);
             var occupiedDimensions = new HashSet<int>();
             var viewedDimensions = new HashSet<int>();
             foreach (var character in characters.Values)
             {
-                visibleRegions.UnionWith(character.Viewport.VisibleRegions);
                 occupiedDimensions.Add(character.Location.Dimension);
                 viewedDimensions.Add(character.Location.Dimension);
                 foreach (var region in character.Viewport.VisibleRegions)
+                {
+                    visibleRegions.Add(region);
                     viewedDimensions.Add(region.BaseLocation.Dimension);
+                }
             }
 
             var dimensions = _regionService.FindAllDimensions().ToArray();
@@ -137,7 +139,6 @@ namespace Hagalaz.Services.GameWorld.Services
                 }
             }
 
-            return Task.CompletedTask;
         }
 
         private void DestroyDetachedRegion(IMapRegion region)

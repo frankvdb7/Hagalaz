@@ -52,14 +52,6 @@ internal sealed class HouseScene(IMapRegion region, HouseSceneAssets assets, IGa
 
     internal void Load(PlayerOwnedHousePlan plan, IReadOnlyDictionary<HouseRoomPosition, HouseScenePreparer.RoomProjection> projections)
     {
-        Project(plan, projections);
-    }
-
-    private void Project(PlayerOwnedHousePlan plan, IReadOnlyDictionary<HouseRoomPosition, HouseScenePreparer.RoomProjection> projections)
-    {
-        _slots.Clear();
-        _clearedDoorways.Clear();
-
         var centre = FindInRoom(plan.Entrance!.Value, assets.HouseContent.GardenCentrepieceObjectId);
         _exit = BuildReplacement(centre, assets.HouseContent.ExitPortalObjectId);
         Region.Add(_exit);
