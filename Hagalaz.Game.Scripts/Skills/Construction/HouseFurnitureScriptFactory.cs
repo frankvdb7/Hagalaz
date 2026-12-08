@@ -40,24 +40,4 @@ public sealed class HouseFurnitureScriptFactory(IConstructionCatalog catalog) : 
             yield return (id, script);
     }
 
-    internal static void Validate(ConstructionKitchenContent kitchen, IReadOnlyList<ConstructionFurnitureDefinition> furniture)
-    {
-        if (furniture.FirstOrDefault(HasInvalidBehaviorContent) is { } invalidRecipe)
-            throw new InvalidOperationException($"The Construction furniture behavior for '{invalidRecipe.Key}' is incomplete or incompatible.");
-
-        if (furniture.FirstOrDefault(recipe => recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel &&
-                !kitchen.Drinks.Any(drink => drink.ItemId == recipe.Content.BarrelDrinkId)) is { } barrel)
-            throw new InvalidOperationException($"The Construction barrel '{barrel.Key}' has no matching drink definition.");
-    }
-
-    private static bool HasInvalidBehaviorContent(ConstructionFurnitureDefinition recipe)
-    {
-        var content = recipe.Content;
-        var fireplace = recipe.HotspotGroup == ConstructionFurnitureGroup.Fireplace;
-        var barrel = recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel;
-        var rug = recipe.HotspotGroup == ConstructionFurnitureGroup.Rug;
-        var stove = recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenStove;
-        return fireplace != (content.LitObjectId > 0) || barrel != (content.BarrelDrinkId > 0) ||
-            rug != (content.RugCornerObjectId > 0) || content.SupportsKettle && !stove;
-    }
 }

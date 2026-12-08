@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Model.Widgets;
@@ -30,25 +31,25 @@ public sealed class HouseTeaTests
     }
 
     [TestMethod]
-    public void KitchenValidationRejectsCollisionsAcrossItemStates()
+    public void GameplayValidatorRejectsCollisionsAcrossKitchenItemStates()
     {
         var kitchen = ConstructionTestData.KitchenContent;
         var collision = kitchen.Drinks[0] with { ItemId = kitchen.Tea.KettleItemId };
         var invalid = kitchen with { Drinks = kitchen.Drinks.SetItem(0, collision) };
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => HouseKitchenItemScriptFactory.Validate(invalid));
+        Assert.ThrowsExactly<InvalidOperationException>(() => ValidateGameplayContent(invalid));
     }
 
     [TestMethod]
-    public void KitchenValidationRejectsMissingArraysBeforeEnumeratingIdentities()
+    public void GameplayValidatorRejectsMissingKitchenArraysBeforeEnumeratingIdentities()
     {
         var kitchen = ConstructionTestData.KitchenContent with { Drinks = default };
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => HouseKitchenItemScriptFactory.Validate(kitchen));
+        Assert.ThrowsExactly<InvalidOperationException>(() => ValidateGameplayContent(kitchen));
     }
 
     [TestMethod]
-    public void KitchenValidationRejectsDefaultTeaItemArraysBeforeEnumeratingIdentities()
+    public void GameplayValidatorRejectsDefaultTeaItemArraysBeforeEnumeratingIdentities()
     {
         var kitchen = ConstructionTestData.KitchenContent;
         var invalidPot = kitchen.Tea.Teapots[0] with { TeaItemIds = default };
@@ -57,17 +58,41 @@ public sealed class HouseTeaTests
             Tea = kitchen.Tea with { Teapots = kitchen.Tea.Teapots.SetItem(0, invalidPot) }
         };
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => HouseKitchenItemScriptFactory.Validate(invalid));
+        Assert.ThrowsExactly<InvalidOperationException>(() => ValidateGameplayContent(invalid));
     }
 
     [TestMethod]
-    public void FurnitureValidationRejectsMissingFireplaceLitObject()
+    public void GameplayValidatorRejectsMissingFireplaceLitObject()
     {
         var fireplace = ConstructionTestDefinitions.Furniture("Fireplace", 13609, 8325, 3, [], [], 0, 2347, 8794, 30,
             "Fireplace", Content: new ConstructionFurnitureContent([]));
 
         Assert.ThrowsExactly<InvalidOperationException>(() =>
-            HouseFurnitureScriptFactory.Validate(ConstructionTestData.KitchenContent, [fireplace]));
+            ValidateGameplayContent(ConstructionTestData.KitchenContent, StarterChair(), fireplace));
+    }
+
+    [TestMethod]
+    public void GameplayValidatorRejectsDuplicateFurnitureProductIds()
+    {
+        var chair = StarterChair();
+        var duplicate = chair with { Key = new ConstructionFurnitureKey("OtherChair") };
+
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            ValidateGameplayContent(ConstructionTestData.KitchenContent, chair, duplicate));
+    }
+
+    [TestMethod]
+    public void GameplayValidatorRejectsMissingFurniturePredecessor()
+    {
+        var chair = StarterChair() with
+        {
+            Key = new ConstructionFurnitureKey("OakChair"),
+            RequiredLevel = 5,
+            PredecessorKey = new ConstructionFurnitureKey("MissingChair")
+        };
+
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            ValidateGameplayContent(ConstructionTestData.KitchenContent, StarterChair(), chair));
     }
 
     [TestMethod]
@@ -210,6 +235,16 @@ public sealed class HouseTeaTests
     private static ConstructionFurnitureDefinition Stove(bool supportsKettle) =>
         ConstructionTestDefinitions.Furniture("Stove", 13533, 8219, 24, [new(2353, 4)], [], 0, 2347, 8794, 80, "KitchenStove",
             Content: new ConstructionFurnitureContent([], SupportsKettle: supportsKettle));
+
+    private static void ValidateGameplayContent(ConstructionKitchenContent kitchen, params ConstructionFurnitureDefinition[] furniture)
+    {
+        IConstructionGameplayContentValidator validator = new ConstructionGameplayContentValidator();
+        validator.Validate(ConstructionTestDefinitions.HouseContent, kitchen,
+            [ConstructionTestDefinitions.Room("Garden", "Garden", 1, 1000, 232, 635)], furniture.ToImmutableArray());
+    }
+
+    private static ConstructionFurnitureDefinition StarterChair() =>
+        ConstructionTestDefinitions.Furniture("CrudeWoodenChair", 1001, 2001, 1, [new(1, 1)], [], 0, 1, 1, 10);
 
     private sealed class Fixture
     {

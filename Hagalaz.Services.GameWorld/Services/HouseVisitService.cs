@@ -143,22 +143,21 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         _activeVisits.Remove(visit.Owner);
         try
         {
-            construction.RemoveHouseSupplies(visit.Owner);
-        }
-        catch (Exception exception)
-        {
-            logger.LogError(exception, "Could not remove house supplies for {MasterId}", visit.Owner.MasterId);
+            using (visit)
+            {
+                try
+                {
+                    construction.RemoveHouseSupplies(visit.Owner);
+                }
+                catch (Exception exception)
+                {
+                    logger.LogError(exception, "Could not remove house supplies for {MasterId}", visit.Owner.MasterId);
+                }
+            }
         }
         finally
         {
-            try
-            {
-                visit.Dispose();
-            }
-            finally
-            {
-                regionCleanup.ReclaimWhenVacant(visit.Dimension);
-            }
+            regionCleanup.ReclaimWhenVacant(visit.Dimension);
         }
     }
 
