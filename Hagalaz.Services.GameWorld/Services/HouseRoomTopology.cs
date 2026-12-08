@@ -110,10 +110,10 @@ internal sealed class HouseRoomTopology(IReadOnlyDictionary<int, MapRegionTempla
         pending.Enqueue(entrance);
         while (pending.TryDequeue(out var position))
         {
-            foreach (var neighbor in connections[position].Where(neighbor => neighbor != excluded))
+            foreach (var neighbor in connections[position].Where(neighbor => neighbor != excluded && !reachable.Contains(neighbor)))
             {
-                if (reachable.Add(neighbor))
-                    pending.Enqueue(neighbor);
+                reachable.Add(neighbor);
+                pending.Enqueue(neighbor);
             }
         }
 
