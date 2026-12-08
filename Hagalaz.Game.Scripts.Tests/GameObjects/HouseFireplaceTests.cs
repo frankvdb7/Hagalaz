@@ -129,7 +129,7 @@ public sealed class HouseFireplaceTests
             Character.Inventory.Items.GetById(590).Returns(static _ => null);
             Character.Inventory.Items.GetById(1511).Returns(static _ => null);
             Objects.When(objects => objects.UpdateGameObject(Arg.Any<GameObjectUpdate>())).Do(call =>
-                Target.Id.Returns(call.Arg<GameObjectUpdate>().Id));
+                Target.Id.Returns(call.Arg<GameObjectUpdate>()!.Id));
             var scheduler = Substitute.For<IRsTaskService>();
             scheduler.When(service => service.Schedule(Arg.Any<ITaskItem>())).Do(call => Burnout = call.Arg<ITaskItem>());
             var provider = Substitute.For<IServiceProvider>();

@@ -184,10 +184,11 @@ internal static class PlayerOwnedHouseTestData
                         FailNextSave = false;
                         return Task.FromException<CharacterPersistenceReceipt?>(new InvalidOperationException("Outbox unavailable"));
                     }
-                    var receipt = new CharacterPersistenceReceipt(call.Arg<uint>(), Guid.NewGuid(), call.Arg<CharacterModel>().SnapshotRevision);
+                    var snapshot = call.Arg<CharacterModel>()!;
+                    var receipt = new CharacterPersistenceReceipt(call.Arg<uint>(), Guid.NewGuid(), snapshot.SnapshotRevision);
                     _state.MarkPending(receipt.MasterId, "snapshot", receipt);
                     Saves.Add(receipt);
-                    PersistedSnapshots.Add(call.Arg<CharacterModel>());
+                    PersistedSnapshots.Add(snapshot);
                     return Task.FromResult<CharacterPersistenceReceipt?>(receipt);
                 });
             var scripts = Substitute.For<IGameObjectScriptProvider>();
@@ -271,25 +272,27 @@ internal static class PlayerOwnedHouseTestData
             var pouch = new MoneyPouchContainer(character, player.Builder);
             character.MoneyPouch.Returns(pouch);
             var bus = new InMemoryEventBus();
-            character.RegisterEventHandler(Arg.Any<EventHappened<WalkAllowEvent>>()).Returns(call => bus.Listen(call.Arg<EventHappened<WalkAllowEvent>>()));
-            character.RegisterEventHandler(Arg.Any<EventHappened<CreatureLocationChangedEvent>>()).Returns(call => bus.Listen(call.Arg<EventHappened<CreatureLocationChangedEvent>>()));
-            character.RegisterEventHandler(Arg.Any<EventHappened<CreatureDestroyedEvent>>()).Returns(call => bus.Listen(call.Arg<EventHappened<CreatureDestroyedEvent>>()));
-            character.UnregisterEventHandler<WalkAllowEvent>(Arg.Any<EventHappened>()).Returns(call => bus.StopListen<WalkAllowEvent>(call.Arg<EventHappened>()));
+            character.RegisterEventHandler(Arg.Any<EventHappened<WalkAllowEvent>>()).Returns(call => bus.Listen(call.Arg<EventHappened<WalkAllowEvent>>()!));
+            character.RegisterEventHandler(Arg.Any<EventHappened<CreatureLocationChangedEvent>>()).Returns(call => bus.Listen(call.Arg<EventHappened<CreatureLocationChangedEvent>>()!));
+            character.RegisterEventHandler(Arg.Any<EventHappened<CreatureDestroyedEvent>>()).Returns(call => bus.Listen(call.Arg<EventHappened<CreatureDestroyedEvent>>()!));
+            character.UnregisterEventHandler<WalkAllowEvent>(Arg.Any<EventHappened>()).Returns(call => bus.StopListen<WalkAllowEvent>(call.Arg<EventHappened>()!));
             character.UnregisterEventHandler<CreatureLocationChangedEvent>(Arg.Any<EventHappened>())
-                .Returns(call => bus.StopListen<CreatureLocationChangedEvent>(call.Arg<EventHappened>()));
-            character.UnregisterEventHandler<CreatureDestroyedEvent>(Arg.Any<EventHappened>()).Returns(call => bus.StopListen<CreatureDestroyedEvent>(call.Arg<EventHappened>()));
+                .Returns(call => bus.StopListen<CreatureLocationChangedEvent>(call.Arg<EventHappened>()!));
+            character.UnregisterEventHandler<CreatureDestroyedEvent>(Arg.Any<EventHappened>()).Returns(call => bus.StopListen<CreatureDestroyedEvent>(call.Arg<EventHappened>()!));
             var movement = Substitute.For<IMovement>();
             character.Movement.Returns(movement);
             movement.When(value => value.Teleport(Arg.Any<ITeleport>())).Do(call =>
             {
                 var previous = character.Location;
-                character.Location.Returns(call.Arg<ITeleport>().Location);
+                character.Location.Returns(call.Arg<ITeleport>()!.Location);
                 bus.SendEvent(new CreatureLocationChangedEvent(character, previous));
             });
             _characters.FindByMasterId(id).Returns(character);
             _players[checked((int)id)] = character;
+#pragma warning disable CA2012 // NSubstitute consumes the configured ValueTask once when GetSnapshotAsync is called.
             _characters.GetSnapshotAsync(Arg.Any<CancellationToken>()).Returns(_ =>
                 new ValueTask<IReadOnlyDictionary<int, ICharacter>>(new Dictionary<int, ICharacter>(_players)));
+#pragma warning restore CA2012
             _state.InitializeRevision(id, 0);
             if (coins > 0)
                 Give(character, 995, coins);

@@ -61,7 +61,7 @@ public sealed class PlayerOwnedHouseVisitTests
         Assert.AreEqual(0, owner.Location.Dimension);
         Assert.IsFalse(fixture.Houses.IsInHouse(owner));
         Assert.AreEqual(1, fixture.Maps.FindAllDimensions().Count);
-        owner.Received(1).SendChatMessage(Arg.Is<string>(message => message.Contains("can't open that house layout right now")));
+        owner.Received(1).SendChatMessage(Arg.Is<string>(message => message != null && message.Contains("can't open that house layout right now")));
     }
 
     [TestMethod]

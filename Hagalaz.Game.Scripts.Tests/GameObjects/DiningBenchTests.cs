@@ -40,7 +40,7 @@ public sealed class DiningBenchTests
         var interrupted = Capture<CreatureInterruptedEvent>();
         var detaching = Capture<CharacterDetachingEvent>();
         IStateLifecycle? state = null;
-        character.When(c => c.AddState(Arg.Any<IState>())).Do(call => state = (IStateLifecycle)call.Arg<IState>());
+        character.When(c => c.AddState(Arg.Any<IState>())).Do(call => state = (IStateLifecycle)call.Arg<IState>()!);
         character.When(c => c.RemoveState<DiningBenchSeat>()).Do(_ =>
         {
             state?.OnRemoved(character);
@@ -49,7 +49,7 @@ public sealed class DiningBenchTests
 
         script.OnCharacterClickPerform(character, GameObjectClickType.Option1Click);
 
-        character.Movement.Received(1).Teleport(Arg.Is<ITeleport>(t => t.Location.Equals(seat)));
+        character.Movement.Received(1).Teleport(Arg.Is<ITeleport>(t => t != null && t.Location.Equals(seat)));
         Assert.AreEqual(1426, pose.RenderId);
         character.Location.Returns(seat);
         locationChanged(new CreatureLocationChangedEvent(character, initial));
@@ -82,8 +82,8 @@ public sealed class DiningBenchTests
             EventHappened<T>? registered = null;
             character.RegisterEventHandler(Arg.Any<EventHappened<T>>()).Returns(call =>
             {
-                registered = call.Arg<EventHappened<T>>();
-                return e => registered((T)e);
+                registered = call.Arg<EventHappened<T>>()!;
+                return e => registered!((T)e);
             });
             return e => registered!(e);
         }
