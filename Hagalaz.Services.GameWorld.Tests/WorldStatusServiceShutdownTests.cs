@@ -78,6 +78,7 @@ public sealed class WorldStatusServiceShutdownTests
                 collection.AddSingleton<IRsTaskService>(new InlineTaskScheduler());
                 collection.AddSingleton(new CharacterPersistenceState());
                 collection.AddScoped<ICharacterDehydrationService>(_ => dehydrationService);
+                collection.AddScoped<CharacterSnapshotCapture>();
                 collection.AddScoped<ICharacterPersistenceService>(_ => persistenceService);
                 collection.AddScoped<ICharacterLogoutService>(_ => Substitute.For<ICharacterLogoutService>());
                 collection.AddSingleton(busLifetime);

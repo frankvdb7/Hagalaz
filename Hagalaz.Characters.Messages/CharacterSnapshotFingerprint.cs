@@ -26,6 +26,12 @@ public static class CharacterSnapshotFingerprint
             message.State
         };
 
+        if (message.HousePlan is { } plan)
+        {
+            var expanded = JsonSerializer.SerializeToUtf8Bytes(new { Snapshot = content, HousePlan = plan });
+            return Convert.ToHexString(SHA256.HashData(expanded));
+        }
+
         return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(content)));
     }
 }

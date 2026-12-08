@@ -125,6 +125,7 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
             .AddScoped<ICharacterDehydrationService>(_ => dehydration)
             .AddScoped<ICharacterLogoutService>(_ => logout)
             .AddSingleton(fixture.PersistenceState)
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         var worker = new CharacterDehydrationWorkerService(
             NullLogger<CharacterDehydrationWorkerService>.Instance,

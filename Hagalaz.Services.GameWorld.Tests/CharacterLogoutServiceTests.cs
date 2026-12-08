@@ -188,6 +188,8 @@ public sealed class CharacterLogoutServiceTests
         character.When(value => value.Destroy()).Do(_ => order.Add("destroy"));
         using var provider = new ServiceCollection()
             .AddSingleton(dehydrationService)
+            .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         character.ServiceProvider.Returns(provider);
         var service = new CharacterLogoutService(
@@ -269,6 +271,8 @@ public sealed class CharacterLogoutServiceTests
         dehydrationService.Dehydrate(character).Returns(_ => throw failure);
         using var provider = new ServiceCollection()
             .AddSingleton(dehydrationService)
+            .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         character.ServiceProvider.Returns(provider);
 
@@ -351,16 +355,10 @@ public sealed class CharacterLogoutServiceTests
     public async Task DetachAsync_WhenCanceledAttemptFailsBeforeSnapshot_DoesNotPoisonSuccessfulRetry()
     {
         var character = CreateCharacter(42);
-        var state = new CharacterLogoutState();
-        Assert.IsTrue(state.TryBeginLogout(character, out _));
-        var characterService = Substitute.For<ICharacterService>();
-        characterService.Remove(character).Returns(false);
-        var dehydrationService = Substitute.For<ICharacterDehydrationService>();
-        dehydrationService.Dehydrate(character).Returns(new CharacterModel());
-        using var provider = new ServiceCollection()
-            .AddSingleton(dehydrationService)
-            .BuildServiceProvider();
-        character.ServiceProvider.Returns(provider);
+        var setup = CreateFailedRemovalSetup(character);
+        var state = setup.State;
+        var characterService = setup.CharacterService;
+        using var provider = setup.Provider;
         var scheduler = new RsTaskService(NullLogger<RsTaskService>.Instance);
         var persistence = Substitute.For<ICharacterPersistenceService>();
         var sessionService = Substitute.For<IGameSessionService>();
@@ -619,6 +617,8 @@ public sealed class CharacterLogoutServiceTests
         });
         using var provider = new ServiceCollection()
             .AddSingleton(dehydrationService)
+            .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         character.ServiceProvider.Returns(provider);
         character.When(value => value.OnDetach()).Do(_ => order.Add("script-detach"));
@@ -644,16 +644,10 @@ public sealed class CharacterLogoutServiceTests
     public async Task DetachAsync_WhenOwnershipRemovalFails_RetainsClaimAndDoesNotDestroy()
     {
         var character = CreateCharacter(42);
-        var state = new CharacterLogoutState();
-        state.TryBeginLogout(character, out _);
-        var characterService = Substitute.For<ICharacterService>();
-        characterService.Remove(character).Returns(false);
-        var dehydrationService = Substitute.For<ICharacterDehydrationService>();
-        dehydrationService.Dehydrate(character).Returns(new CharacterModel());
-        using var provider = new ServiceCollection()
-            .AddSingleton(dehydrationService)
-            .BuildServiceProvider();
-        character.ServiceProvider.Returns(provider);
+        var setup = CreateFailedRemovalSetup(character);
+        var state = setup.State;
+        var characterService = setup.CharacterService;
+        using var provider = setup.Provider;
         var service = new CharacterLogoutService(
             state,
             characterService,
@@ -700,6 +694,8 @@ public sealed class CharacterLogoutServiceTests
         dehydrationService.Dehydrate(character).Returns(new CharacterModel());
         var provider = new ServiceCollection()
             .AddSingleton(dehydrationService)
+            .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         character.ServiceProvider.Returns(provider);
         return new PendingLogoutFixture(character, characterService, provider);
@@ -717,6 +713,24 @@ public sealed class CharacterLogoutServiceTests
     {
         public void Schedule(ITaskItem action) => action.Tick();
         public void Tick() { }
+    }
+
+    private static (CharacterLogoutState State, ICharacterService CharacterService, ServiceProvider Provider)
+        CreateFailedRemovalSetup(ICharacter character)
+    {
+        var state = new CharacterLogoutState();
+        Assert.IsTrue(state.TryBeginLogout(character, out _));
+        var characterService = Substitute.For<ICharacterService>();
+        characterService.Remove(character).Returns(false);
+        var dehydrationService = Substitute.For<ICharacterDehydrationService>();
+        dehydrationService.Dehydrate(character).Returns(new CharacterModel());
+        var provider = new ServiceCollection()
+            .AddSingleton(dehydrationService)
+            .AddSingleton(new CharacterPersistenceState())
+            .AddScoped<CharacterSnapshotCapture>()
+            .BuildServiceProvider();
+        character.ServiceProvider.Returns(provider);
+        return (state, characterService, provider);
     }
 }
 

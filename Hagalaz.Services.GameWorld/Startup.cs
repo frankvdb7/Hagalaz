@@ -226,12 +226,16 @@ namespace Hagalaz.Services.GameWorld
             services.AddScoped<ICharacterHydrator, StateHydrator>();
 
             services.AddScoped<ICharacterDehydrationService, CharacterDehydrationService>();
+            services.AddScoped<CharacterSnapshotCapture>();
             services.AddScoped<ICharacterPersistenceService, CharacterPersistenceService>();
             services.AddScoped<ICharacterLogoutService, CharacterLogoutService>();
             services.AddSingleton<CharacterPersistenceState>();
+            services.AddSingleton<CharacterSnapshotCommitter>();
             services.AddSingleton<CharacterLogoutState>();
             services.AddScoped<ICharacterDehydrator, AppearanceDehydrator>();
             services.AddScoped<ICharacterDehydrator, DetailsDehydrator>();
+            services.AddScoped<ICharacterDehydrator, Logic.Characters.PlayerOwnedHouseSnapshot>();
+            services.AddScoped<ICharacterHydrator, Logic.Characters.PlayerOwnedHouseSnapshot>();
             services.AddScoped<ICharacterDehydrator, StatisticsDehydrator>();
             services.AddScoped<ICharacterDehydrator, ItemCollectionDehydrator>();
             services.AddScoped<ICharacterDehydrator, ItemAppearanceCollectionDehydrator>();
@@ -262,7 +266,14 @@ namespace Hagalaz.Services.GameWorld
             services.AddSingleton<INpcBuilder, NpcBuilder>();
 
             // map
-            services.AddSingleton<IMapRegionService, MapRegionService>();
+            services.AddSingleton<MapRegionService>();
+            services.AddSingleton<IMapRegionService>(provider => provider.GetRequiredService<MapRegionService>());
+            services.AddSingleton<HouseScenePreparer>();
+            services.AddSingleton<HouseRoomConstructionService>();
+            services.AddSingleton<HouseFurnitureConstructionService>();
+            services.AddSingleton<PlayerOwnedHouseService>();
+            services.AddSingleton<HouseVisitService>();
+            services.AddSingleton<IPlayerOwnedHouseService>(provider => provider.GetRequiredService<PlayerOwnedHouseService>());
             services.AddSingleton<IMapUpdateService, MapUpdateService>();
             services.AddScoped<IMapRegionLoader, MapRegionLoader>();
             services.AddScoped<IMapRegionTemplateLoader, MapRegionTemplateLoader>();
@@ -441,6 +452,9 @@ namespace Hagalaz.Services.GameWorld
             services.AddSingleton<IMagicMiscSpellCatalog>(provider => provider.GetRequiredService<MagicMiscSpellCatalog>());
             services.AddSingleton<MagicTeleportCatalog>();
             services.AddSingleton<ITeleportSpellCatalog>(provider => provider.GetRequiredService<MagicTeleportCatalog>());
+            services.AddScoped<ConstructionDefinitionRepository>();
+            services.AddSingleton<ConstructionCatalog>();
+            services.AddSingleton<IConstructionCatalog>(provider => provider.GetRequiredService<ConstructionCatalog>());
             services.AddScoped<ILodestoneRepository, LodestoneRepository>();
             services.AddScoped<ILodestoneService, LodestoneService>();
             services.AddScoped<IFarmingPatchDefinitionRepository, FarmingPatchDefinitionRepository>();
@@ -780,6 +794,7 @@ namespace Hagalaz.Services.GameWorld
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<CombatSpellCatalog>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<MagicMiscSpellCatalog>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<MagicTeleportCatalog>());
+            services.AddTransient<IStartupService>(provider => provider.GetRequiredService<ConstructionCatalog>());
             // Startup services run in registration order: the Fletching recipes and Herblore potions must load before ItemScriptProvider, whose script factories enumerate them.
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<FletchingService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<HerbloreService>());

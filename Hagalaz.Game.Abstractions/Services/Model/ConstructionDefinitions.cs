@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Immutable;
+using System.Collections.Generic;
+using System.Linq;
+using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Services;
+
+namespace Hagalaz.Game.Abstractions.Services.Model;
+
+public readonly record struct ConstructionRoomKey(string Value)
+{
+    public static ConstructionRoomKey Garden => new("Garden");
+    public override string ToString() => Value;
+}
+
+public readonly record struct ConstructionFurnitureKey(string Value)
+{
+    public static ConstructionFurnitureKey CrudeWoodenChair => new("CrudeWoodenChair");
+    public override string ToString() => Value;
+}
+
+public readonly record struct ConstructionFurnitureGroup(string Value)
+{
+    public static ConstructionFurnitureGroup Chair => new("Chair");
+    public static ConstructionFurnitureGroup DiningBench => new("DiningBench");
+    public static ConstructionFurnitureGroup DiningTable => new("DiningTable");
+    public static ConstructionFurnitureGroup Fireplace => new("Fireplace");
+    public static ConstructionFurnitureGroup KitchenBarrel => new("KitchenBarrel");
+    public static ConstructionFurnitureGroup KitchenShelf => new("KitchenShelf");
+    public static ConstructionFurnitureGroup KitchenSink => new("KitchenSink");
+    public static ConstructionFurnitureGroup KitchenStove => new("KitchenStove");
+    public static ConstructionFurnitureGroup KitchenTable => new("KitchenTable");
+    public static ConstructionFurnitureGroup Bookcase => new("Bookcase");
+    public static ConstructionFurnitureGroup Rug => new("Rug");
+    public override string ToString() => Value;
+}
+
+public readonly record struct ConstructionRoomGridPosition(int X, int Y, int Floor);
+
+public readonly record struct ConstructionWorldPosition(int X, int Y, int Z, int Dimension);
+
+public sealed record ConstructionHouseContent(ConstructionWorldPosition Entrance, int EntranceObjectId,
+    ConstructionWorldPosition ReturnPosition, int ExitPortalObjectId, int GardenCentrepieceObjectId,
+    ImmutableArray<int> DoorwayObjectIds, ConstructionRoomKey StarterRoomKey, ConstructionRoomGridPosition StarterRoomPosition)
+{
+    public bool IsDoorwayObject(int objectId) => DoorwayObjectIds.Contains(objectId);
+}
+
+public sealed record ConstructionLevelLimit(int RequiredLevel, int Limit);
+
+public sealed record ConstructionProgression(int HousePrice, int InitialPlotWidth, int InitialRoomLimit,
+    ImmutableArray<ConstructionLevelLimit> PlotWidths, ImmutableArray<ConstructionLevelLimit> RoomLimits)
+{
+    public int PlotWidthAt(int level) => PlotWidths.Where(entry => entry.RequiredLevel <= level)
+        .Select(entry => entry.Limit).DefaultIfEmpty(InitialPlotWidth).Max();
+
+    public int RoomLimitAt(int level) => RoomLimits.Where(entry => entry.RequiredLevel <= level)
+        .Select(entry => entry.Limit).DefaultIfEmpty(InitialRoomLimit).Max();
+}
+
+public sealed record ConstructionRoomDefinition(ConstructionRoomKey Key, string Name, int SourceX, int SourceY, int RequiredLevel, int CoinCost);
+
+public sealed record ConstructionHotspotDefinition(ConstructionRoomKey RoomKey, string Key, ConstructionFurnitureGroup FurnitureGroup, int PrimaryMarkerId,
+    int? CompanionMarkerId = null, int? CornerMarkerId = null)
+{
+    public bool MatchesMarker(int id) => id == PrimaryMarkerId || id == CompanionMarkerId || id == CornerMarkerId;
+
+    public bool HasAllMarkers(IEnumerable<int> markerIds)
+    {
+        var available = markerIds.ToHashSet();
+        return MarkerIds().All(available.Contains);
+    }
+
+    public IEnumerable<int> MarkerIds()
+    {
+        yield return PrimaryMarkerId;
+        if (CompanionMarkerId is { } companion)
+            yield return companion;
+        if (CornerMarkerId is { } corner)
+            yield return corner;
+    }
+}
+
+public sealed record ConstructionIngredient(int ItemId, int Count);
+
+public sealed record ConstructionFurnitureContent(ImmutableArray<int> SupplyItemIds, int BarrelDrinkId = 0,
+    int LitObjectId = 0, int RugCornerObjectId = 0, bool SupportsKettle = false);
+
+public sealed record ConstructionDrinkDefinition(int ItemId, int EmptyContainerItemId, int SkillId, int FlatBoost = 0,
+    int PercentBoost = 0, int AttackDrain = 0, int AttackDrainPercent = 0, int StrengthDrain = 0, int Healing = 0);
+
+public sealed record ConstructionTeapotDefinition(int EmptyItemId, int WithLeavesItemId, ImmutableArray<int> TeaItemIds);
+
+public sealed record ConstructionTeaCupDefinition(int EmptyItemId, int PlainItemId, int MilkyItemId, int ConstructionBoost);
+
+public sealed record ConstructionTeaDefinition(int KettleItemId, int FullKettleItemId, int HotKettleItemId,
+    int LeavesItemId, int MilkItemId, int BucketItemId, int CookingLevel, int BrewingExperience, int BoilTicks,
+    ImmutableArray<ConstructionTeapotDefinition> Teapots, ImmutableArray<ConstructionTeaCupDefinition> Cups);
+
+public sealed record ConstructionKitchenContent(int BeerGlassItemId, ImmutableArray<ConstructionDrinkDefinition> Drinks,
+    ConstructionTeaDefinition Tea);
+
+public sealed record ConstructionFurnitureDefinition(ConstructionFurnitureKey Key, int ObjectId, int PreviewItemId, int RequiredLevel,
+    ImmutableArray<ConstructionIngredient> Ingredients, ImmutableArray<int> NailItemIds, int NailCount, int HammerItemId, int SawItemId,
+    double BaseExperience, ConstructionFurnitureGroup HotspotGroup, ConstructionFurnitureContent Content,
+    ConstructionFurnitureKey? PredecessorKey = null, int FlatpackItemId = 0, int FlatpackLevelLimit = 0,
+    int RequiredCookingLevel = 0, int CompanionObjectId = 0)
+{
+    public int RugCornerObjectId => Content?.RugCornerObjectId ?? 0;
+
+    public int PlacedObjectIdFor(ConstructionHotspotDefinition hotspot, int markerId) =>
+        markerId == hotspot.CornerMarkerId ? RugCornerObjectId :
+        markerId == hotspot.PrimaryMarkerId ? ObjectId :
+        markerId == hotspot.CompanionMarkerId ? CompanionObjectId : 0;
+
+    public void Validate()
+    {
+        if (ObjectId <= 0 || PreviewItemId == 0 || BaseExperience <= 0 || string.IsNullOrWhiteSpace(HotspotGroup.Value))
+            throw new InvalidOperationException($"The Construction furniture product '{Key}' is invalid.");
+        if (RequiredLevel is < 1 or > 99 || RequiredCookingLevel > 99 || HammerItemId == 0 || SawItemId == 0)
+            throw new InvalidOperationException($"The Construction requirements for '{Key}' are invalid.");
+        if (Ingredients.IsDefaultOrEmpty || Ingredients.Any(ingredient => ingredient.ItemId == 0 || ingredient.Count == 0))
+            throw new InvalidOperationException($"The Construction ingredients for '{Key}' are invalid.");
+        if (CompanionObjectId < 0)
+            throw new InvalidOperationException($"The Construction placement for '{Key}' is invalid.");
+        if (FlatpackLevelLimit > 99 || FlatpackItemId != 0 && (FlatpackLevelLimit != 0 || PredecessorKey is not null))
+            throw new InvalidOperationException($"The Construction flatpack definition for '{Key}' is invalid.");
+        if ((NailCount == 0) != NailItemIds.IsEmpty || NailItemIds.Contains(0) ||
+            Ingredients.Any(ingredient => NailItemIds.Contains(ingredient.ItemId)) || NailItemIds.Distinct().Count() != NailItemIds.Length)
+            throw new InvalidOperationException($"The Construction furniture definition '{Key}' has invalid nail item IDs.");
+
+        var content = Content;
+        if (content.SupplyItemIds.Any(id => id <= 0) || content.SupplyItemIds.Distinct().Count() != content.SupplyItemIds.Length)
+            throw new InvalidOperationException($"The supply item IDs for '{Key}' are invalid.");
+        if (content.BarrelDrinkId < 0 || content.LitObjectId < 0 || content.RugCornerObjectId < 0)
+            throw new InvalidOperationException($"The Construction furniture content for '{Key}' has a negative identity.");
+    }
+
+    public IEnumerable<int> PlacedObjectIds()
+    {
+        yield return ObjectId;
+        if (CompanionObjectId > 0)
+            yield return CompanionObjectId;
+        if (RugCornerObjectId > 0)
+            yield return RugCornerObjectId;
+        if (Content.LitObjectId > 0)
+            yield return Content.LitObjectId;
+    }
+}

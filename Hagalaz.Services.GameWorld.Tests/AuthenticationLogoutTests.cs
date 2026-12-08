@@ -95,14 +95,16 @@ public sealed class AuthenticationLogoutTests
         character.Session.Returns(session);
         var dehydrationService = Substitute.For<ICharacterDehydrationService>();
         dehydrationService.Dehydrate(character).Returns(new CharacterModel());
+        var persistenceState = new CharacterPersistenceState();
+        persistenceState.InitializeRevision(42, 0, session.SessionGeneration);
         using var characterProvider = new ServiceCollection()
             .AddSingleton(dehydrationService)
+            .AddSingleton(persistenceState)
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         character.ServiceProvider.Returns(characterProvider);
         var characterStore = Substitute.For<ICharacterService>();
         characterStore.Remove(character).Returns(true);
-        var persistenceState = new CharacterPersistenceState();
-        persistenceState.InitializeRevision(42, 0, session.SessionGeneration);
         var logoutState = new CharacterLogoutState();
         var mediator = Substitute.For<IGameMediator>();
         var persistence = Substitute.For<ICharacterPersistenceService>();
@@ -146,17 +148,19 @@ public sealed class AuthenticationLogoutTests
         session.ConnectionId.Returns("connection");
         session.SessionGeneration.Returns(7L);
         character.Session.Returns(session);
+        var persistenceState = new CharacterPersistenceState();
+        persistenceState.InitializeRevision(42, 0, session.SessionGeneration);
         var dehydrationService = Substitute.For<ICharacterDehydrationService>();
         dehydrationService.Dehydrate(character).Returns(new CharacterModel());
         using var characterProvider = new ServiceCollection()
             .AddSingleton(dehydrationService)
+            .AddSingleton(persistenceState)
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         character.ServiceProvider.Returns(characterProvider);
         var characterStore = Substitute.For<ICharacterService>();
         characterStore.Remove(character).Returns(true);
         var logoutState = new CharacterLogoutState();
-        var persistenceState = new CharacterPersistenceState();
-        persistenceState.InitializeRevision(42, 0, session.SessionGeneration);
         var persistence = Substitute.For<ICharacterPersistenceService>();
         var failure = new InvalidOperationException("temporary persistence failure");
         var receipt = CreateReceipt(character);
@@ -214,12 +218,12 @@ public sealed class AuthenticationLogoutTests
         character.Session.Returns(session);
         var dehydrationService = Substitute.For<ICharacterDehydrationService>();
         dehydrationService.Dehydrate(character).Returns(new CharacterModel());
-        var serviceProvider = CreateServiceProvider(dehydrationService);
+        var persistenceState = new CharacterPersistenceState();
+        persistenceState.InitializeRevision(42, 0, 7);
+        var serviceProvider = CreateServiceProvider(dehydrationService, persistenceState);
         character.ServiceProvider.Returns(serviceProvider);
         var characterService = Substitute.For<ICharacterService>();
         characterService.Remove(character).Returns(true);
-        var persistenceState = new CharacterPersistenceState();
-        persistenceState.InitializeRevision(42, 0, 7);
         var persistence = Substitute.For<ICharacterPersistenceService>();
         var persistenceStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releasePersistence = new TaskCompletionSource<CharacterPersistenceReceipt?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -331,11 +335,13 @@ public sealed class AuthenticationLogoutTests
         characterService.Remove(character).Returns(true);
         var dehydrationService = Substitute.For<ICharacterDehydrationService>();
         dehydrationService.Dehydrate(character).Returns(new CharacterModel());
+        var persistenceSetup = CharacterLogoutTestSupport.CreatePersistenceDependencies(character);
         using var characterProvider = new ServiceCollection()
             .AddSingleton(dehydrationService)
+            .AddSingleton(persistenceSetup.PersistenceState)
+            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         character.ServiceProvider.Returns(characterProvider);
-        var persistenceSetup = CharacterLogoutTestSupport.CreatePersistenceDependencies(character);
         var state = new CharacterLogoutState();
         Assert.IsTrue(state.TryBeginLogout(character, out _));
         var logout = new CharacterLogoutService(
@@ -443,14 +449,13 @@ public sealed class AuthenticationLogoutTests
         var snapshot = new CharacterModel();
         var dehydrationService = Substitute.For<ICharacterDehydrationService>();
         dehydrationService.Dehydrate(character).Returns(snapshot);
-        var characterServices = CreateServiceProvider(dehydrationService);
-        character.ServiceProvider.Returns(characterServices);
-
         var characterService = Substitute.For<ICharacterService>();
         characterService.Remove(character).Returns(true);
         var state = new CharacterLogoutState();
         var persistenceState = new CharacterPersistenceState();
         persistenceState.InitializeRevision(42, 0, 7);
+        var characterServices = CreateServiceProvider(dehydrationService, persistenceState);
+        character.ServiceProvider.Returns(characterServices);
         var mediator = Substitute.For<IGameMediator>();
         var logoutService = new CharacterLogoutService(
             state,
@@ -880,10 +885,12 @@ public sealed class AuthenticationLogoutTests
             }
         };
 
-    private static IServiceProvider CreateServiceProvider(ICharacterDehydrationService dehydrationService)
+    private static IServiceProvider CreateServiceProvider(ICharacterDehydrationService dehydrationService,
+        CharacterPersistenceState persistenceState)
     {
         var provider = Substitute.For<IServiceProvider>();
         provider.GetService(typeof(ICharacterDehydrationService)).Returns(dehydrationService);
+        provider.GetService(typeof(CharacterSnapshotCapture)).Returns(new CharacterSnapshotCapture(dehydrationService, persistenceState));
         return provider;
     }
 

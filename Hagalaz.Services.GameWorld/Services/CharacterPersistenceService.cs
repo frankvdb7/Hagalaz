@@ -141,7 +141,10 @@ namespace Hagalaz.Services.GameWorld.Services
                 mapper.Map<ProfileDto>(model.Profile),
                 mapper.Map<ItemAppearanceCollectionDto>(model.ItemAppearanceCollection),
                 mapper.Map<StateDto>(model.State),
-                snapshotRevision);
+                snapshotRevision)
+            {
+                HousePlan = model.HousePlan
+            };
 
     }
 
@@ -211,6 +214,11 @@ namespace Hagalaz.Services.GameWorld.Services
                 }
 
                 entry.Revision = Math.Max(entry.Revision, persistedRevision);
+                if (lifecycleGeneration > entry.LifecycleGeneration)
+                {
+                    entry.NextCommit?.Completion.TrySetCanceled();
+                    entry.NextCommit = null;
+                }
                 if (lifecycleGeneration > 0 || entry.LifecycleGeneration == 0)
                 {
                     entry.LifecycleGeneration = Math.Max(entry.LifecycleGeneration, lifecycleGeneration);
@@ -230,6 +238,7 @@ namespace Hagalaz.Services.GameWorld.Services
                     return false;
                 }
 
+                entry.NextCommit?.Completion.TrySetCanceled();
                 return _entries.Remove(masterId);
             }
         }
@@ -260,6 +269,7 @@ namespace Hagalaz.Services.GameWorld.Services
                     return LogoutPersistenceReleaseResult.PendingPersistence;
                 }
 
+                entry.NextCommit?.Completion.TrySetCanceled();
                 _entries.Remove(masterId);
                 return LogoutPersistenceReleaseResult.Released;
             }
@@ -279,6 +289,20 @@ namespace Hagalaz.Services.GameWorld.Services
             lock (_stateGate)
             {
                 return _entries.TryGetValue(masterId, out var entry) && entry.Revision > snapshotRevision;
+            }
+        }
+
+        internal Task WaitForNextCommitAsync(uint masterId, long lifecycleGeneration)
+        {
+            lock (_stateGate)
+            {
+                var entry = _entries[masterId];
+                if (entry.LifecycleGeneration != lifecycleGeneration || entry.NextCommit is not null)
+                    throw new InvalidOperationException($"Cannot watch the next snapshot for character {masterId}.");
+
+                var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                entry.NextCommit = (checked(entry.Revision + 1), completion);
+                return completion.Task;
             }
         }
 
@@ -345,6 +369,11 @@ namespace Hagalaz.Services.GameWorld.Services
                 if (outcome is CharacterPersistenceOutcome.Committed or CharacterPersistenceOutcome.Duplicate)
                 {
                     entry.PersistedFingerprint = pending.Fingerprint;
+                    if (entry.NextCommit is { } nextCommit && nextCommit.Revision <= snapshotRevision)
+                    {
+                        entry.NextCommit = null;
+                        nextCommit.Completion.TrySetResult();
+                    }
                 }
             }
         }
@@ -366,6 +395,7 @@ namespace Hagalaz.Services.GameWorld.Services
             public long LifecycleGeneration { get; set; }
             public string? PersistedFingerprint { get; set; }
             public PendingSnapshot? Pending { get; set; }
+            public (long Revision, TaskCompletionSource Completion)? NextCommit { get; set; }
         }
 
         private sealed record PendingSnapshot(string Fingerprint, CharacterPersistenceReceipt Receipt);

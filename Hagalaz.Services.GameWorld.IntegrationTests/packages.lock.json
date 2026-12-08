@@ -1376,6 +1376,14 @@
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.10, )"
         }
       },
+      "hagalaz.database.migrations": {
+        "type": "Project",
+        "dependencies": {
+          "Hagalaz.Data": "[1.0.0, )",
+          "Hagalaz.Data.Extensions": "[1.0.0, )",
+          "Hagalaz.ServiceDefaults": "[1.0.0, )"
+        }
+      },
       "hagalaz.exceptions": {
         "type": "Project"
       },

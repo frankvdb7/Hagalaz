@@ -20,6 +20,14 @@ namespace Hagalaz.Services.Characters.Tests;
 [DoNotParallelize]
 public sealed class CharacterPersistenceIntegrationTests
 {
+    private static PlayerOwnedHousePlan StarterPlan { get; } = new(PlayerOwnedHousePlan.CurrentVersion, new HouseRoomPosition(3, 3, 0),
+        [new HouseRoomPlacement(new HouseRoomPosition(3, 3, 0), "Garden", 0, [])]);
+
+    private static PlayerOwnedHousePlan ParlourPlan => StarterPlan with
+    {
+        Rooms = StarterPlan.Rooms.Add(new(new(4, 3, 0), "Parlour", 0, []))
+    };
+
     private static string? _connectionString;
     private static int _nextMasterId = 1000;
 
@@ -40,7 +48,8 @@ public sealed class CharacterPersistenceIntegrationTests
         await using var provider = CreateProvider();
         var harness = provider.GetTestHarness();
         var acknowledgementCapture = provider.GetRequiredService<AcknowledgementCapture>();
-        var command = CreateCommand(masterId, 1);
+        var plan = StarterPlan;
+        var command = CreateCommand(masterId, 1) with { HousePlan = plan };
         await harness.Start();
 
         try
@@ -68,6 +77,119 @@ public sealed class CharacterPersistenceIntegrationTests
         Assert.AreEqual(1L, character.SnapshotRevision);
         Assert.AreEqual(CharacterSnapshotFingerprint.Compute(command), character.SnapshotFingerprint);
         Assert.AreEqual(3200, character.CoordX);
+        var house = await verificationContext.CharacterHouses.SingleAsync(x => x.MasterId == masterId);
+        Assert.IsNotNull(house.PlotData);
+        Assert.AreEqual(JsonSerializer.Serialize(plan), JsonSerializer.Serialize(JsonSerializer.Deserialize<PlayerOwnedHousePlan>(house.PlotData)));
+    }
+
+    [TestMethod]
+    [Timeout(120000)]
+    public async Task HouseSnapshot_HydratesLayoutInventoryExperienceAndReturnTileAfterDuplicateAndStaleWrites()
+    {
+        var masterId = await SeedCharacterAsync();
+        var original = CreateCommand(masterId, 1);
+        var baseline = ParlourPlan with { Rooms = ParlourPlan.Rooms.SetItem(1, ParlourPlan.Rooms[1] with { Furnishings = [new("ChairEast", "CrudeWoodenChair")] }) };
+        var furnishedPlan = baseline with
+        {
+            Rooms = baseline.Rooms.AddRange(new[]
+            {
+                baseline.Rooms[1] with { Position = new HouseRoomPosition(3, 4, 0), Rotation = 1 },
+                new HouseRoomPlacement(new HouseRoomPosition(4, 4, 0), "PortalChamber", 2,
+                    [new HouseFurnishing("PortalEast", "TeakPortal", new HousePortalConfiguration("Varrock"))])
+            })
+        };
+        var originalSnapshot = new UpdateCharacterRequest(original.CorrelationId, masterId, original.Appearance, original.Details,
+            original.Statistics with { ConstructionLevel = 1, ConstructionExp = 0 },
+            original.ItemCollection with { Inventory = [new(995, 2000, 0, null), new(960, 1, 1, null), new(960, 1, 2, null), new(1539, 2, 3, null)] },
+            original.Familiar, original.Music, original.Farming, original.Slayer, original.Notes, new ProfileDto { JsonData = "{}" },
+            original.ItemAppearanceCollection, original.State, 1) { HousePlan = PlayerOwnedHousePlan.Unowned };
+        var furnishedSnapshot = originalSnapshot with
+        {
+            CorrelationId = Guid.NewGuid(), SnapshotRevision = 2,
+            Details = new DetailsDto(2953, 3224, 0),
+            Statistics = originalSnapshot.Statistics with { ConstructionExp = 66 },
+            ItemCollection = originalSnapshot.ItemCollection with { Inventory = [] },
+            HousePlan = furnishedPlan
+        };
+
+        await using (var provider = CreateProvider())
+        {
+            var harness = provider.GetTestHarness();
+            await harness.Start();
+            try
+            {
+                var client = harness.GetRequestClient<UpdateCharacterRequest>();
+                Assert.AreEqual(CharacterPersistenceOutcome.Committed,
+                    (await client.GetResponse<UpdateCharacterResponse>(originalSnapshot)).Message.Outcome);
+                Assert.AreEqual(CharacterPersistenceOutcome.Committed,
+                    (await client.GetResponse<UpdateCharacterResponse>(furnishedSnapshot)).Message.Outcome);
+                Assert.AreEqual(CharacterPersistenceOutcome.Duplicate,
+                    (await client.GetResponse<UpdateCharacterResponse>(furnishedSnapshot with { CorrelationId = Guid.NewGuid() })).Message.Outcome);
+                Assert.AreEqual(CharacterPersistenceOutcome.Conflict,
+                    (await client.GetResponse<UpdateCharacterResponse>(originalSnapshot with { CorrelationId = Guid.NewGuid() })).Message.Outcome);
+                Assert.AreEqual(CharacterPersistenceOutcome.Conflict, (await client.GetResponse<UpdateCharacterResponse>(furnishedSnapshot with
+                {
+                    CorrelationId = Guid.NewGuid(), HousePlan = baseline
+                })).Message.Outcome);
+                Assert.AreEqual(CharacterPersistenceOutcome.Committed, (await client.GetResponse<UpdateCharacterResponse>(furnishedSnapshot with
+                {
+                    CorrelationId = Guid.NewGuid(), SnapshotRevision = 3, HousePlan = null
+                })).Message.Outcome);
+            }
+            finally
+            {
+                await harness.Stop();
+            }
+        }
+
+        var gate = new HydrationReadGate();
+        gate.Release();
+        await using var hydrationProvider = CreateHydrationProvider(gate);
+        var hydrationHarness = hydrationProvider.GetTestHarness();
+        await hydrationHarness.Start();
+        try
+        {
+            var response = await hydrationHarness.GetRequestClient<GetCharacterRequest>()
+                .GetResponse<GetCharacterResponse>(new GetCharacterRequest(Guid.NewGuid(), masterId));
+            Assert.AreEqual(3L, response.Message.SnapshotRevision);
+            Assert.AreEqual(new DetailsDto(2953, 3224, 0), response.Message.Details);
+            Assert.AreEqual(66, response.Message.Statistics.ConstructionExp);
+            Assert.AreEqual(0, response.Message.ItemCollection.Inventory.Count);
+            using var profile = JsonDocument.Parse(response.Message.Profile.JsonData);
+            Assert.IsFalse(profile.RootElement.TryGetProperty("construction", out _));
+            Assert.AreEqual(JsonSerializer.Serialize(furnishedPlan), JsonSerializer.Serialize(response.Message.HousePlan));
+        }
+        finally
+        {
+            await hydrationHarness.Stop();
+        }
+    }
+
+    [TestMethod]
+    [Timeout(120000)]
+    public async Task GetCharacterRequest_WithoutHouseRowHydratesAnUnownedPlan()
+    {
+        var masterId = await SeedCharacterAsync();
+        var gate = new HydrationReadGate();
+        gate.Release();
+        await using var provider = CreateHydrationProvider(gate);
+        var harness = provider.GetTestHarness();
+        await harness.Start();
+        try
+        {
+            var response = await harness.GetRequestClient<GetCharacterRequest>()
+                .GetResponse<GetCharacterResponse>(new GetCharacterRequest(Guid.NewGuid(), masterId));
+            Assert.IsNotNull(response.Message.HousePlan);
+            Assert.IsNull(response.Message.HousePlan.Entrance);
+            Assert.IsEmpty(response.Message.HousePlan.Rooms);
+        }
+        finally
+        {
+            await harness.Stop();
+        }
+
+        await using var persisted = CreateContext();
+        Assert.IsFalse(await persisted.CharacterHouses.AnyAsync(house => house.MasterId == masterId));
     }
 
     [TestMethod]
@@ -129,7 +251,7 @@ public sealed class CharacterPersistenceIntegrationTests
 
         try
         {
-            var command = CreateCommand(masterId, 1);
+            var command = CreateCommand(masterId, 1) with { HousePlan = StarterPlan };
             await harness.Bus.Publish(command);
 
             using var faultTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
@@ -155,6 +277,7 @@ public sealed class CharacterPersistenceIntegrationTests
         var note = await verificationContext.CharactersNotes.SingleAsync(x => x.MasterId == masterId);
         Assert.AreEqual(0L, character.SnapshotRevision);
         Assert.AreEqual("old note", note.Text);
+        Assert.IsFalse(await verificationContext.CharacterHouses.AnyAsync(x => x.MasterId == masterId));
     }
 
     [TestMethod]
@@ -184,6 +307,7 @@ public sealed class CharacterPersistenceIntegrationTests
             Assert.AreEqual(100L, response.Message.SnapshotRevision);
             Assert.AreEqual(3200, response.Message.Details.CoordX);
             Assert.AreEqual(111, response.Message.Appearance.HairLook);
+            Assert.AreEqual(JsonSerializer.Serialize(StarterPlan), JsonSerializer.Serialize(response.Message.HousePlan));
             using (var responseProfile = JsonDocument.Parse(response.Message.Profile.JsonData))
             {
                 Assert.AreEqual("old", responseProfile.RootElement.GetProperty("marker").GetString());
@@ -199,9 +323,12 @@ public sealed class CharacterPersistenceIntegrationTests
         var character = await verificationContext.Characters.SingleAsync(x => x.Id == masterId);
         var appearance = await verificationContext.CharactersLooks.SingleAsync(x => x.MasterId == masterId);
         var profile = await verificationContext.CharacterProfiles.SingleAsync(x => x.MasterId == masterId);
+        var house = await verificationContext.CharacterHouses.SingleAsync(x => x.MasterId == masterId);
         Assert.AreEqual(101L, character.SnapshotRevision);
         Assert.AreEqual(3300, character.CoordX);
         Assert.AreEqual(222, appearance.HairLook);
+        Assert.IsNotNull(house.PlotData);
+        Assert.AreEqual(JsonSerializer.Serialize(ParlourPlan), JsonSerializer.Serialize(JsonSerializer.Deserialize<PlayerOwnedHousePlan>(house.PlotData)));
         using var persistedProfile = JsonDocument.Parse(profile.Data);
         Assert.AreEqual("new", persistedProfile.RootElement.GetProperty("marker").GetString());
     }
@@ -437,6 +564,11 @@ public sealed class CharacterPersistenceIntegrationTests
         character.CoordX = 3200;
         appearance.HairLook = 111;
         profile.Data = "{\"marker\":\"old\"}";
+        context.CharacterHouses.Add(new CharacterHouse
+        {
+            MasterId = masterId,
+            PlotData = JsonSerializer.Serialize(StarterPlan)
+        });
         await context.SaveChangesAsync();
         return masterId;
     }
@@ -446,9 +578,11 @@ public sealed class CharacterPersistenceIntegrationTests
         await using var context = CreateContext();
         var character = await context.Characters.SingleAsync(x => x.Id == masterId);
         var appearance = await context.CharactersLooks.SingleAsync(x => x.MasterId == masterId);
+        var house = await context.CharacterHouses.SingleAsync(x => x.MasterId == masterId);
         character.SnapshotRevision = 101;
         character.CoordX = 3300;
         appearance.HairLook = 222;
+        house.PlotData = JsonSerializer.Serialize(ParlourPlan);
         await context.SaveChangesAsync();
     }
 
@@ -676,43 +810,6 @@ public sealed class CharacterPersistenceIntegrationTests
             endpointConfigurator.UseEntityFrameworkOutbox<HagalazDbContext>(context);
             endpointConfigurator.UseMessageRetry(retry => retry.Immediate(5));
         }
-    }
-
-    private sealed class DelegatingCharacterUnitOfWork : ICharacterUnitOfWork
-    {
-        private readonly ICharacterUnitOfWork _inner;
-        private readonly Func<ValueTask> _commit;
-
-        public DelegatingCharacterUnitOfWork(ICharacterUnitOfWork inner, Func<ValueTask> commit)
-        {
-            _inner = inner;
-            _commit = commit;
-        }
-
-        public ICharacterRepository CharacterRepository => _inner.CharacterRepository;
-        public ICharacterStatisticsRepository CharacterStatisticsRepository => _inner.CharacterStatisticsRepository;
-        public ICharacterItemRepository CharacterItemRepository => _inner.CharacterItemRepository;
-        public ICharacterLookRepository CharacterLookRepository => _inner.CharacterLookRepository;
-        public ICharacterItemLookRepository CharacterItemLookRepository => _inner.CharacterItemLookRepository;
-        public ICharacterFamiliarRepository CharacterFamiliarRepository => _inner.CharacterFamiliarRepository;
-        public ICharacterMusicRepository CharacterMusicRepository => _inner.CharacterMusicRepository;
-        public ICharacterMusicPlaylistRepository CharacterMusicPlaylistRepository => _inner.CharacterMusicPlaylistRepository;
-        public ICharacterFarmingRepository CharacterFarmingRepository => _inner.CharacterFarmingRepository;
-        public ICharacterSlayerRepository CharacterSlayerRepository => _inner.CharacterSlayerRepository;
-        public ICharacterNotesRepository CharacterNotesRepository => _inner.CharacterNotesRepository;
-        public ICharacterProfileRepository CharacterProfileRepository => _inner.CharacterProfileRepository;
-        public ICharacterStateRepository CharacterStateRepository => _inner.CharacterStateRepository;
-
-        public void Add<TEntity>(TEntity entity) where TEntity : class => _inner.Add(entity);
-        public void Remove<TEntity>(TEntity entity) where TEntity : class => _inner.Remove(entity);
-        public void Reset() => _inner.Reset();
-        public Task<TResult> ExecuteConsistentReadAsync<TResult>(
-            Func<CancellationToken, Task<TResult>> operation,
-            CancellationToken cancellationToken = default) =>
-            _inner.ExecuteConsistentReadAsync(operation, cancellationToken);
-        public ValueTask RollbackAsync() => _inner.RollbackAsync();
-
-        public ValueTask CommitAsync() => _commit();
     }
 
 }
