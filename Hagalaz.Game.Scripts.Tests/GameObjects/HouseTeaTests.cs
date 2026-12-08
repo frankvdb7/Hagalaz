@@ -41,6 +41,14 @@ public sealed class HouseTeaTests
     }
 
     [TestMethod]
+    public void GameplayValidatorAcceptsValidBaseline()
+    {
+        IConstructionGameplayContentValidator validator = new ConstructionGameplayContentValidator();
+        validator.Validate(ConstructionTestDefinitions.HouseContent, ConstructionTestData.KitchenContent,
+            [ConstructionTestDefinitions.Room("Garden", "Garden", 1, 1000, 232, 635)], [StarterChair()]);
+    }
+
+    [TestMethod]
     public void GameplayValidatorRejectsMissingKitchenArraysBeforeEnumeratingIdentities()
     {
         var kitchen = ConstructionTestData.KitchenContent with { Drinks = default };
@@ -87,6 +95,7 @@ public sealed class HouseTeaTests
         var chair = StarterChair() with
         {
             Key = new ConstructionFurnitureKey("OakChair"),
+            PreviewItemId = 2002,
             RequiredLevel = 5,
             PredecessorKey = new ConstructionFurnitureKey("MissingChair")
         };
@@ -239,8 +248,9 @@ public sealed class HouseTeaTests
     private static void ValidateGameplayContent(ConstructionKitchenContent kitchen, params ConstructionFurnitureDefinition[] furniture)
     {
         IConstructionGameplayContentValidator validator = new ConstructionGameplayContentValidator();
+        var furnitureDefinitions = furniture.Length == 0 ? ImmutableArray.Create(StarterChair()) : furniture.ToImmutableArray();
         validator.Validate(ConstructionTestDefinitions.HouseContent, kitchen,
-            [ConstructionTestDefinitions.Room("Garden", "Garden", 1, 1000, 232, 635)], furniture.ToImmutableArray());
+            [ConstructionTestDefinitions.Room("Garden", "Garden", 1, 1000, 232, 635)], furnitureDefinitions);
     }
 
     private static ConstructionFurnitureDefinition StarterChair() =>
