@@ -58,7 +58,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory, Const
         ValidateObjectRoles(hotspots, placedObjectIds, HouseContent);
         if (HasDuplicateIds(placedObjectIds))
             throw new InvalidOperationException("Construction furniture definitions reuse an object ID.");
-        gameplayContentValidator.Validate(HouseContent, kitchenContent, rooms, hotspots, furniture);
+        gameplayContentValidator.Validate(HouseContent, kitchenContent, rooms, furniture);
 
         Rooms = rooms;
         Hotspots = hotspots;

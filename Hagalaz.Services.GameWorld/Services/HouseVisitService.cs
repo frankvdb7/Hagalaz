@@ -47,10 +47,10 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     internal bool CanPerformLeaveAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
         action == Leave && FindActiveVisitForTarget(character, target)?.Scene.IsExit(target) == true;
 
-    internal PlayerOwnedHousePlan? FindPortalPlan(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
-        PlayerOwnedHouseAction action) =>
+    internal PlayerOwnedHousePlan? FindPortalPlan(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
         (action is BuyHouse or Enter or EnterBuildingMode) && construction.IsHousePortal(target) && IsCurrentTarget(character, target, 6) &&
-        owner.HousePlan is { } plan && (action == BuyHouse ? plan.Entrance is null : plan.Entrance is not null) ? plan : null;
+        character is IPlayerOwnedHouseOwner { HousePlan: { } plan } &&
+        (action == BuyHouse ? plan.Entrance is null : plan.Entrance is not null) ? plan : null;
 
     public bool IsInHouse(ICharacter character) =>
         _activeVisits.TryGetValue(character, out var visit) && !visit.Leaving && !logouts.IsPending(character) &&
@@ -92,15 +92,16 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         }
     }
 
-    internal async Task<bool> CanPurchaseHouseAsync(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
-        PlayerOwnedHousePlan proposedPlan, CancellationToken token)
+    internal async Task<bool> CanPurchaseHouseAsync(ICharacter character, IGameObject target, PlayerOwnedHousePlan proposedPlan,
+        CancellationToken token)
     {
-        if (FindPortalPlan(character, target, owner, BuyHouse) is not { } currentPlan)
+        if (FindPortalPlan(character, target, BuyHouse) is not { } currentPlan)
             return false;
 
         try
         {
-            return await PrepareEntranceAsync(character, target, owner, currentPlan, proposedPlan, BuyHouse, token) is not null;
+            await scenePreparer.PrepareAsync(proposedPlan, token);
+            return !token.IsCancellationRequested && FindPortalPlan(character, target, BuyHouse) == currentPlan;
         }
         catch (Exception exception) when (!token.IsCancellationRequested)
         {
@@ -183,43 +184,36 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         })));
     }
 
-    public async Task EnterAsync(ICharacter character, IGameObject target, bool buildingMode, CancellationToken token)
+    public async Task EnterAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, CancellationToken token)
     {
-        if (character is not IPlayerOwnedHouseOwner owner)
+        if (action is not (Enter or EnterBuildingMode) || FindPortalPlan(character, target, action) is not { } plan)
             return;
 
-        var action = buildingMode ? EnterBuildingMode : Enter;
-        if (FindPortalPlan(character, target, owner, action) is not { } plan)
+        PreparedHouseScene prepared;
+        try
+        {
+            prepared = await scenePreparer.PrepareAsync(plan, token);
+        }
+        catch (Exception exception) when (!token.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Could not prepare the house for {MasterId}", character.MasterId);
+            character.SendChatMessage("This world can't open that house layout right now.");
             return;
-        var prepared = await PrepareEntryAssetsAsync(character, target, owner, plan, action, token);
-        if (prepared is null)
+        }
+        if (token.IsCancellationRequested || FindPortalPlan(character, target, action) != plan)
             return;
+
         if (!maps.TryCreateDimension(out var dimension))
         {
             character.SendChatMessage("No house instances are available right now. Please try again shortly.");
             return;
         }
 
-        EnterPreparedHouse(character, target, owner, plan, action, buildingMode, prepared, dimension, token);
+        EnterPreparedHouse(character, target, plan, action, prepared, dimension, token);
     }
 
-    private async Task<PreparedHouseScene?> PrepareEntryAssetsAsync(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
-        PlayerOwnedHousePlan plan, PlayerOwnedHouseAction action, CancellationToken token)
-    {
-        try
-        {
-            return await PrepareEntranceAsync(character, target, owner, plan, plan, action, token);
-        }
-        catch (Exception exception) when (!token.IsCancellationRequested)
-        {
-            logger.LogError(exception, "Could not prepare the house for {MasterId}", character.MasterId);
-            character.SendChatMessage("This world can't open that house layout right now.");
-            return null;
-        }
-    }
-
-    private void EnterPreparedHouse(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner, PlayerOwnedHousePlan plan,
-        PlayerOwnedHouseAction action, bool buildingMode, PreparedHouseScene prepared, IDimension dimension, CancellationToken token)
+    private void EnterPreparedHouse(ICharacter character, IGameObject target, PlayerOwnedHousePlan plan,
+        PlayerOwnedHouseAction action, PreparedHouseScene prepared, IDimension dimension, CancellationToken token)
     {
         var destination = Location.Create(15360, 15360, 0, dimension.Id);
         IMapRegion? region = null;
@@ -227,11 +221,11 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         {
             region = maps.CreateMappedRegion(dimension, destination, prepared.Mappings, prepared.Assets.Templates, token);
             var scene = new HouseScene(region, prepared.Assets, objects);
-            if (FindPortalPlan(character, target, owner, action) != plan)
+            if (FindPortalPlan(character, target, action) != plan)
                 return;
 
             scene.Load(plan, prepared.Projections);
-            var visit = new HouseVisit(character, dimension, scene, buildingMode);
+            var visit = new HouseVisit(character, dimension, scene, action == EnterBuildingMode);
             _activeVisits.Add(character, visit);
             RegisterHandlers(visit);
             MoveToEntrance(character, visit);
@@ -254,12 +248,6 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
         }
     }
 
-    private async Task<PreparedHouseScene?> PrepareEntranceAsync(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner,
-        PlayerOwnedHousePlan expectedPlan, PlayerOwnedHousePlan scenePlan, PlayerOwnedHouseAction action, CancellationToken token)
-    {
-        var prepared = await scenePreparer.PrepareAsync(scenePlan, token);
-        return !token.IsCancellationRequested && FindPortalPlan(character, target, owner, action) == expectedPlan ? prepared : null;
-    }
 }
 
 internal sealed class HouseVisit(ICharacter owner, IDimension dimension, HouseScene scene, bool buildingMode) : IDisposable

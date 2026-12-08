@@ -48,14 +48,26 @@ public sealed class HouseTeaTests
     }
 
     [TestMethod]
-    public void FurnitureValidationRejectsLitFireplaceIdentityCollision()
+    public void KitchenValidationRejectsDefaultTeaItemArraysBeforeEnumeratingIdentities()
+    {
+        var kitchen = ConstructionTestData.KitchenContent;
+        var invalidPot = kitchen.Tea.Teapots[0] with { TeaItemIds = default };
+        var invalid = kitchen with
+        {
+            Tea = kitchen.Tea with { Teapots = kitchen.Tea.Teapots.SetItem(0, invalidPot) }
+        };
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => HouseKitchenItemScriptFactory.Validate(invalid));
+    }
+
+    [TestMethod]
+    public void FurnitureValidationRejectsMissingFireplaceLitObject()
     {
         var fireplace = ConstructionTestDefinitions.Furniture("Fireplace", 13609, 8325, 3, [], [], 0, 2347, 8794, 30,
-            "Fireplace", Content: new ConstructionFurnitureContent([], LitObjectId: 13609));
-        var hotspot = ConstructionTestDefinitions.Hotspot("Parlour", "Fireplace", "Fireplace", 15418);
+            "Fireplace", Content: new ConstructionFurnitureContent([]));
 
         Assert.ThrowsExactly<InvalidOperationException>(() =>
-            HouseFurnitureScriptFactory.Validate(ConstructionTestData.KitchenContent, [hotspot], [fireplace]));
+            HouseFurnitureScriptFactory.Validate(ConstructionTestData.KitchenContent, [fireplace]));
     }
 
     [TestMethod]

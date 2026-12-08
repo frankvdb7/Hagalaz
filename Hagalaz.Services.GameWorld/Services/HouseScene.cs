@@ -15,12 +15,11 @@ internal sealed class HouseScene(IMapRegion region, HouseSceneAssets assets, IGa
     private readonly List<FurnitureSlot> _slots = [];
     private readonly Dictionary<(HouseRoomPosition Position, int Side), List<IGameObject>> _clearedDoorways = [];
     private readonly IReadOnlyDictionary<int, IGameObjectDefinition> _definitions = assets.Definitions;
-    private readonly Dictionary<int, MapRegionTemplate> _templates = assets.Templates;
+    private readonly IReadOnlyDictionary<int, MapRegionTemplate> _templates = assets.Templates;
     private readonly IHouseRoomTopology topology = assets.Topology;
     private IGameObject? _exit;
 
     internal IMapRegion Region { get; } = region;
-    internal HouseSceneAssets Assets { get; } = assets;
     internal ILocation ExitLocation => _exit!.Location;
     internal bool IsExit(IGameObject target) => ReferenceEquals(target, _exit);
 
@@ -44,6 +43,9 @@ internal sealed class HouseScene(IMapRegion region, HouseSceneAssets assets, IGa
         topology.FindRemovableRooms(plan, occupied);
 
     internal ConstructionRoomDefinition RoomDefinition(HouseRoomPosition position) => topology.RoomDefinition(position);
+
+    internal PreparedHouseRoom PrepareRoomPlacement(HouseScenePreparer preparer, HouseRoomPlacement room) =>
+        preparer.PrepareRoomPlacement(assets, room);
 
     internal FurnitureSlot? FindFurnitureTarget(IGameObject target) => _slots.FirstOrDefault(slot => slot.Contains(target));
 
@@ -143,10 +145,6 @@ internal sealed class HouseScene(IMapRegion region, HouseSceneAssets assets, IGa
         ClearDoorway(neighbor.Position, HouseRoomGeometry.OppositeSide(side));
     }
 
-    private static int ReplacementId(ConstructionFurnitureDefinition recipe, ConstructionHotspotDefinition hotspot, int marker) =>
-        marker == hotspot.CornerMarkerId ? recipe.RugCornerObjectId :
-        marker == hotspot.PrimaryMarkerId ? recipe.ObjectId : recipe.CompanionObjectId;
-
     private IGameObject BuildReplacement(IGameObject original, int id) =>
         objects.Create().WithId(id).WithLocation(original.Location).WithRotation(original.Rotation).WithShape(original.ShapeType)
             .WithDefinition(_definitions[id]).Build();
@@ -193,7 +191,7 @@ internal sealed class HouseScene(IMapRegion region, HouseSceneAssets assets, IGa
         internal IGameObject?[] Prepare(ConstructionFurnitureDefinition recipe) =>
             markers.Select(marker =>
             {
-                var id = ReplacementId(recipe, Definition, marker.Id);
+                var id = recipe.PlacedObjectIdFor(Definition, marker.Id);
                 return id == 0 ? null : scene.BuildReplacement(marker, id);
             }).ToArray();
 

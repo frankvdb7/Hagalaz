@@ -53,7 +53,7 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
             PreparedHouseRoom projection;
             try
             {
-                projection = await scenePreparer.PrepareRoomPlacementAsync(visit.Scene.Assets, placement, token);
+                projection = visit.Scene.PrepareRoomPlacement(scenePreparer, placement);
             }
             catch (Exception exception) when (!token.IsCancellationRequested)
             {

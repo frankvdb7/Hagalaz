@@ -108,6 +108,11 @@ public sealed record ConstructionFurnitureDefinition(ConstructionFurnitureKey Ke
 {
     public int RugCornerObjectId => Content?.RugCornerObjectId ?? 0;
 
+    public int PlacedObjectIdFor(ConstructionHotspotDefinition hotspot, int markerId) =>
+        markerId == hotspot.CornerMarkerId ? RugCornerObjectId :
+        markerId == hotspot.PrimaryMarkerId ? ObjectId :
+        markerId == hotspot.CompanionMarkerId ? CompanionObjectId : 0;
+
     public void Validate()
     {
         if (ObjectId <= 0 || PreviewItemId == 0 || BaseExperience <= 0 || string.IsNullOrWhiteSpace(HotspotGroup.Value))

@@ -28,10 +28,7 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
 
         return action switch
         {
-            BuyHouse when character is IPlayerOwnedHouseOwner owner =>
-                visits.FindPortalPlan(character, target, owner, BuyHouse) is not null,
-            Enter or EnterBuildingMode when character is IPlayerOwnedHouseOwner owner =>
-                visits.FindPortalPlan(character, target, owner, action) is not null,
+            BuyHouse or Enter or EnterBuildingMode => visits.FindPortalPlan(character, target, action) is not null,
             BuildRoom or RemoveRoom => rooms.CanPerformAction(character, target, action),
             RemoveFurniture => furniture.CanPerformAction(character, target, action),
             _ => false
@@ -84,23 +81,25 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
     private async Task ExecutePortalActionAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action,
         CancellationToken token)
     {
-        if (action == BuyHouse && character is IPlayerOwnedHouseOwner owner)
+        if (action == BuyHouse)
         {
-            await PurchaseAsync(character, target, owner, token);
+            await PurchaseAsync(character, target, token);
             return;
         }
 
         if (!visits.HasActiveVisit(character))
-            await visits.EnterAsync(character, target, action == EnterBuildingMode, token);
+            await visits.EnterAsync(character, target, action, token);
     }
 
-    private async Task PurchaseAsync(ICharacter character, IGameObject target, IPlayerOwnedHouseOwner owner, CancellationToken token)
+    private async Task PurchaseAsync(ICharacter character, IGameObject target, CancellationToken token)
     {
+        if (character is not IPlayerOwnedHouseOwner owner)
+            return;
         var starterPosition = catalog.HouseContent.StarterRoomPosition;
         var starterRoom = new HouseRoomPlacement(new HouseRoomPosition(starterPosition.X, starterPosition.Y, starterPosition.Floor),
             catalog.HouseContent.StarterRoomKey.Value, 0, []);
         var proposedPlan = new PlayerOwnedHousePlan(PlayerOwnedHousePlan.CurrentVersion, starterRoom.Position, [starterRoom]);
-        if (!await visits.CanPurchaseHouseAsync(character, target, owner, proposedPlan, token))
+        if (!await visits.CanPurchaseHouseAsync(character, target, proposedPlan, token))
             return;
 
         if (!construction.TryBuyHouse(character))

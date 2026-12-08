@@ -33,23 +33,11 @@ internal sealed class HouseScenePreparer(MapRegionService maps, IConstructionCat
         return new PreparedHouseScene(new HouseSceneAssets(catalog.HouseContent, templates, definitions, topology), mappings, projections);
     }
 
-    internal async Task<PreparedHouseRoom> PrepareRoomPlacementAsync(HouseSceneAssets assets, HouseRoomPlacement room,
-        CancellationToken token)
+    internal PreparedHouseRoom PrepareRoomPlacement(HouseSceneAssets assets, HouseRoomPlacement room)
     {
-        token.ThrowIfCancellationRequested();
         var projection = ResolveRoom(room, catalog);
         var mapping = HouseRoomGeometry.Mapping(room, projection.Definition);
-        var source = projection.Definition;
-        var regionId = ((source.SourceX >> 3) << 8) | (source.SourceY >> 3);
-        if (!assets.Templates.ContainsKey(regionId))
-        {
-            var loaded = await maps.LoadMappedRegionTemplatesAsync([mapping], token);
-            foreach (var template in loaded)
-                assets.Templates.TryAdd(template.Key, template.Value);
-        }
-
         ValidateRoomPlacement(room, false, projection, assets.HouseContent, assets.Templates, assets.Definitions);
-        token.ThrowIfCancellationRequested();
         return new PreparedHouseRoom(mapping, projection);
     }
 
@@ -95,7 +83,7 @@ internal sealed class HouseScenePreparer(MapRegionService maps, IConstructionCat
             if (placement.Recipe is not { } recipe)
                 continue;
 
-            foreach (var id in roomMarkers.Select(marker => ReplacementId(recipe, hotspot, marker.Id)).Where(id => id > 0))
+            foreach (var id in roomMarkers.Select(marker => recipe.PlacedObjectIdFor(hotspot, marker.Id)).Where(id => id > 0))
                 _ = definitions[id];
         }
     }
@@ -132,16 +120,12 @@ internal sealed class HouseScenePreparer(MapRegionService maps, IConstructionCat
         return new RoomProjection(definition, hotspots);
     }
 
-    private static int ReplacementId(ConstructionFurnitureDefinition recipe, ConstructionHotspotDefinition hotspot, int marker) =>
-        marker == hotspot.CornerMarkerId ? recipe.RugCornerObjectId :
-        marker == hotspot.PrimaryMarkerId ? recipe.ObjectId : recipe.CompanionObjectId;
-
     internal sealed record RoomProjection(ConstructionRoomDefinition Definition, IReadOnlyList<HotspotProjection> Hotspots);
 
     internal sealed record HotspotProjection(ConstructionHotspotDefinition Hotspot, ConstructionFurnitureDefinition? Recipe);
 }
 
-internal sealed record HouseSceneAssets(ConstructionHouseContent HouseContent, Dictionary<int, MapRegionTemplate> Templates,
+internal sealed record HouseSceneAssets(ConstructionHouseContent HouseContent, IReadOnlyDictionary<int, MapRegionTemplate> Templates,
     IReadOnlyDictionary<int, IGameObjectDefinition> Definitions, IHouseRoomTopology Topology);
 
 internal sealed record PreparedHouseScene(HouseSceneAssets Assets, MapRegionPartMapping[] Mappings,
