@@ -6,6 +6,7 @@ using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Common.Events.Character;
 using Hagalaz.Game.Scripts.Skills.Construction;
+using Hagalaz.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -22,8 +23,39 @@ public sealed class HouseTeaTests
         await foreach (var registration in new HouseKitchenItemScriptFactory(catalog).GetScripts())
             registrations.Add(registration);
 
-        CollectionAssert.AreEqual(catalog.KitchenContent.ItemScriptIds.ToArray(), registrations.Select(registration => registration.ItemId).ToArray());
+        CollectionAssert.AreEqual(HouseKitchenItemScriptFactory.ItemScriptIds(catalog.KitchenContent).ToArray(), registrations.Select(registration => registration.ItemId).ToArray());
         Assert.IsTrue(registrations.All(registration => registration.ScriptType == typeof(HouseKitchenItem)));
+        foreach (var ordinaryItemId in new[] { 1923, 1925, 1927, 1933, 1944, 1957, 1985 })
+            Assert.IsFalse(registrations.Any(registration => registration.ItemId == ordinaryItemId));
+    }
+
+    [TestMethod]
+    public void KitchenValidationRejectsCollisionsAcrossItemStates()
+    {
+        var kitchen = ConstructionTestData.KitchenContent;
+        var collision = kitchen.Drinks[0] with { ItemId = kitchen.Tea.KettleItemId };
+        var invalid = kitchen with { Drinks = kitchen.Drinks.SetItem(0, collision) };
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => HouseKitchenItemScriptFactory.Validate(invalid));
+    }
+
+    [TestMethod]
+    public void KitchenValidationRejectsMissingArraysBeforeEnumeratingIdentities()
+    {
+        var kitchen = ConstructionTestData.KitchenContent with { Drinks = default };
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => HouseKitchenItemScriptFactory.Validate(kitchen));
+    }
+
+    [TestMethod]
+    public void FurnitureValidationRejectsLitFireplaceIdentityCollision()
+    {
+        var fireplace = ConstructionTestDefinitions.Furniture("Fireplace", 13609, 8325, 3, [], [], 0, 2347, 8794, 30,
+            "Fireplace", Content: new ConstructionFurnitureContent([], LitObjectId: 13609));
+        var hotspot = ConstructionTestDefinitions.Hotspot("Parlour", "Fireplace", "Fireplace", 15418);
+
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            HouseFurnitureScriptFactory.Validate(ConstructionTestData.KitchenContent, [hotspot], [fireplace]));
     }
 
     [TestMethod]

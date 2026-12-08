@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Hagalaz.Game.Abstractions.Builders.Item;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -12,6 +13,20 @@ namespace Hagalaz.Game.Scripts.Skills.Construction;
 public sealed class ConstructionSkillService(IItemBuilder items, ILogger<ConstructionSkillService> logger,
     IConstructionCatalog catalog) : IConstructionSkillService
 {
+    internal static void ValidateCatalog(IReadOnlyList<ConstructionFurnitureDefinition> furniture)
+    {
+        var productIds = furniture.Select(recipe => recipe.PreviewItemId)
+            .Concat(furniture.Select(recipe => recipe.FlatpackItemId).Where(id => id != 0)).ToArray();
+        if (!furniture.Any(recipe => recipe.Key == ConstructionFurnitureKey.CrudeWoodenChair) ||
+            productIds.Distinct().Count() != productIds.Length)
+            throw new InvalidOperationException("The Construction furniture catalog is missing the starter chair or has duplicate product IDs.");
+
+        foreach (var recipe in furniture.Where(recipe => recipe.PredecessorKey is not null))
+            if (!furniture.Any(previous => previous.Key == recipe.PredecessorKey && previous.HotspotGroup == recipe.HotspotGroup &&
+                previous.RequiredLevel < recipe.RequiredLevel))
+                throw new InvalidOperationException($"The Construction recipe '{recipe.Key}' has an invalid predecessor.");
+    }
+
     public int HousePrice => catalog.Progression.HousePrice;
 
     public bool IsHousePortal(IGameObject target) =>

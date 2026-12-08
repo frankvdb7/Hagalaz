@@ -23,7 +23,7 @@ public sealed class ConstructionProductMenuTests
     public async Task HouseScriptFactoryBindsCatalogMarkersAndPlacedPieces()
     {
         var catalog = Substitute.For<IConstructionCatalog>();
-        catalog.HouseContent.Returns(ConstructionHouseContent.Revision742);
+        catalog.HouseContent.Returns(ConstructionRevision742.House);
         catalog.Hotspots.Returns([
             ConstructionTestDefinitions.Hotspot("Parlour", "Rug", "Rug", 20001, 20002, 20003),
             ConstructionTestDefinitions.Hotspot("Bedroom", "Rug", "Rug", 20001, 20002, 20003),

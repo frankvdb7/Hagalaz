@@ -13,7 +13,7 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 
 namespace Hagalaz.Services.GameWorld.Services;
 
-internal sealed class HouseRoomConstructionService(IConstructionSkillService construction, HouseVisitService visits)
+internal sealed class HouseRoomConstructionService(IConstructionSkillService construction, HouseVisitService visits, HouseScenePreparer scenePreparer)
 {
     internal bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
     {
@@ -50,10 +50,10 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
                 return;
             var placement = new HouseRoomPlacement(context.Destination, room.Key.Value, (byte)option.Rotation, []);
             var next = currentPlan with { Rooms = currentPlan.Rooms.Add(placement) };
-            HouseScene.RoomProjection projection;
+            PreparedHouseRoom projection;
             try
             {
-                projection = visit.Scene.PrepareRoomPlacement(placement, token);
+                projection = await scenePreparer.PrepareRoomPlacementAsync(visit.Scene.Assets, placement, token);
             }
             catch (Exception exception) when (!token.IsCancellationRequested)
             {
@@ -91,8 +91,11 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
         PlayerOwnedHousePlan plan, HouseVisit visit)
     {
         if (action == RemoveRoom)
-            return plan.Rooms.Where(room => CanRemove(plan, room, character, visit))
+        {
+            var removable = visit.Scene.FindRemovableRooms(plan, HouseRoomGeometry.PositionOf(character.Location));
+            return plan.Rooms.Where(room => removable.Contains(room.Position))
                 .Select(room => new HouseRoomOption(room.RoomKey, room.Position.X, room.Position.Y, room.Rotation, visit.Generation)).ToArray();
+        }
 
         if (!TryBuildContext(target, plan, visit, out var context))
             return [];

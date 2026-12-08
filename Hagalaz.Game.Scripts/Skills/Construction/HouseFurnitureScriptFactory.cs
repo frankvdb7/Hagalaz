@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Collections.Generic;
+using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
@@ -28,8 +29,6 @@ public sealed class HouseFurnitureScriptFactory(IConstructionCatalog catalog) : 
             };
             foreach (var id in recipe.PlacedObjectIds())
                 scripts[id] = script;
-            if (recipe.Content is { LitObjectId: > 0 } content)
-                scripts[content.LitObjectId] = typeof(HouseFireplaceObject);
         }
 
         scripts[catalog.HouseContent.EntranceObjectId] = typeof(HouseObject);
@@ -39,5 +38,32 @@ public sealed class HouseFurnitureScriptFactory(IConstructionCatalog catalog) : 
 
         foreach (var (id, script) in scripts)
             yield return (id, script);
+    }
+
+    internal static void Validate(ConstructionKitchenContent kitchen, IReadOnlyList<ConstructionHotspotDefinition> hotspots,
+        IReadOnlyList<ConstructionFurnitureDefinition> furniture)
+    {
+        foreach (var recipe in furniture)
+        {
+            var content = recipe.Content;
+            var fireplace = recipe.HotspotGroup == ConstructionFurnitureGroup.Fireplace;
+            var barrel = recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel;
+            var rug = recipe.HotspotGroup == ConstructionFurnitureGroup.Rug;
+            var stove = recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenStove;
+            if (fireplace != (content.LitObjectId > 0) || barrel != (content.BarrelDrinkId > 0) ||
+                rug != (content.RugCornerObjectId > 0) || content.SupportsKettle && !stove)
+                throw new InvalidOperationException($"The Construction furniture behavior for '{recipe.Key}' is incomplete or incompatible.");
+
+            if (fireplace && (content.LitObjectId == recipe.ObjectId || content.LitObjectId == recipe.CompanionObjectId ||
+                content.LitObjectId == content.RugCornerObjectId))
+                throw new InvalidOperationException($"The Construction fireplace '{recipe.Key}' has a conflicting lit object ID.");
+
+            if (barrel && !kitchen.Drinks.Any(drink => drink.ItemId == content.BarrelDrinkId))
+                throw new InvalidOperationException($"The Construction barrel '{recipe.Key}' has no matching drink definition.");
+        }
+
+        var groups = furniture.Select(recipe => recipe.HotspotGroup).ToHashSet();
+        if (hotspots.Any(hotspot => !groups.Contains(hotspot.FurnitureGroup)))
+            throw new InvalidOperationException("The Construction hotspot catalog references an unsupported furniture behavior.");
     }
 }

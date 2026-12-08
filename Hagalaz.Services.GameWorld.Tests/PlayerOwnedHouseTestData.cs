@@ -44,10 +44,14 @@ namespace Hagalaz.Services.GameWorld.Tests;
 
 internal static class PlayerOwnedHouseTestData
 {
-    public static PlayerOwnedHousePlan StarterPlan { get; } = new(PlayerOwnedHousePlan.CurrentVersion, new HouseRoomPosition(3, 3, 0),
-        [new HouseRoomPlacement(new HouseRoomPosition(3, 3, 0), "Garden", 0, [])]);
+    public static PlayerOwnedHousePlan StarterPlan { get; } = new(PlayerOwnedHousePlan.CurrentVersion,
+        new HouseRoomPosition(ConstructionTestDefinitions.HouseContent.StarterRoomPosition.X,
+            ConstructionTestDefinitions.HouseContent.StarterRoomPosition.Y, ConstructionTestDefinitions.HouseContent.StarterRoomPosition.Floor),
+        [new HouseRoomPlacement(new HouseRoomPosition(ConstructionTestDefinitions.HouseContent.StarterRoomPosition.X,
+            ConstructionTestDefinitions.HouseContent.StarterRoomPosition.Y, ConstructionTestDefinitions.HouseContent.StarterRoomPosition.Floor),
+            ConstructionTestDefinitions.HouseContent.StarterRoomKey.Value, 0, [])]);
 
-    public static Scenario CreatePlayer() => new(Substitute.For<ICharacter, IPlayerOwnedHouseOwner>());
+    public static Scenario CreatePlayer() => new(Substitute.For<ICharacter, IPlayerOwnedHouseOwner, IDehydratable<HydratedItemCollectionDto>>());
 
     public static PlayerOwnedHousePlan ParlourPlan => StarterPlan with
     {
@@ -69,8 +73,10 @@ internal static class PlayerOwnedHouseTestData
         private readonly ServiceProvider _services;
         private readonly CharacterPersistenceState _state = new();
         private readonly ICharacterStore _characters = Substitute.For<ICharacterStore>();
+        private readonly Dictionary<int, ICharacter> _players = [];
         private readonly Scenario _itemScenario = new();
         public readonly List<CharacterPersistenceReceipt> Saves = [];
+        public readonly List<CharacterModel> PersistedSnapshots = [];
         public readonly RsTaskService Scheduler = new(NullLogger<RsTaskService>.Instance);
         private readonly IdleClock Clock = new();
         public readonly CharacterLogoutState Logouts = new();
@@ -108,7 +114,7 @@ internal static class PlayerOwnedHouseTestData
                 .Returns(Task.FromResult(objects));
             var definitions = Substitute.For<IConstructionCatalog>();
             Definitions = definitions;
-            definitions.HouseContent.Returns(ConstructionHouseContent.Revision742);
+            definitions.HouseContent.Returns(ConstructionTestDefinitions.HouseContent);
             definitions.Progression.Returns(new ConstructionProgression(1000, 3, 20,
                 [new(15, 4), new(30, 5), new(45, 6), new(60, 7)],
                 [new(1, 20), new(38, 21), new(44, 22), new(50, 23), new(56, 24), new(62, 25), new(68, 26),
@@ -181,6 +187,7 @@ internal static class PlayerOwnedHouseTestData
                     var receipt = new CharacterPersistenceReceipt(call.Arg<uint>(), Guid.NewGuid(), call.Arg<CharacterModel>().SnapshotRevision);
                     _state.MarkPending(receipt.MasterId, "snapshot", receipt);
                     Saves.Add(receipt);
+                    PersistedSnapshots.Add(call.Arg<CharacterModel>());
                     return Task.FromResult<CharacterPersistenceReceipt?>(receipt);
                 });
             var scripts = Substitute.For<IGameObjectScriptProvider>();
@@ -212,8 +219,10 @@ internal static class PlayerOwnedHouseTestData
                 .AddSingleton(objectService)
                 .AddSingleton(Dehydration)
                 .AddSingleton(persistence)
+                .AddSingleton<ICharacterLogoutService>(CreateWorkerLogoutService())
                 .AddSingleton(_state)
                 .AddScoped<CharacterSnapshotCapture>()
+                .AddSingleton(definitions.HouseContent)
                 .AddSingleton<IConstructionCatalog>(definitions);
             services.Add(ConstructionRegistration.Value);
             _services = services.BuildServiceProvider();
@@ -224,11 +233,12 @@ internal static class PlayerOwnedHouseTestData
             Cleanup = new(Maps, NullLogger<MapRegionBackgroundService>.Instance);
             var scopeFactory = _services.GetRequiredService<IServiceScopeFactory>();
             var snapshots = new CharacterSnapshotCommitter(_state, scopeFactory, NullLogger<CharacterSnapshotCommitter>.Instance);
-            var visits = new HouseVisitService(Maps, Cleanup, builder, definitions, _services.GetRequiredService<IConstructionSkillService>(), _characters, Logouts, scopeFactory,
+            var scenePreparer = new HouseScenePreparer(Maps, definitions, scopeFactory);
+            var visits = new HouseVisitService(Maps, Cleanup, builder, _services.GetRequiredService<IConstructionSkillService>(), _characters, Logouts, scenePreparer,
                 snapshots, NullLogger<HouseVisitService>.Instance);
             Visits = visits;
             Houses = new(_services.GetRequiredService<IConstructionSkillService>(), definitions, snapshots, Scheduler, visits,
-                new HouseRoomConstructionService(_services.GetRequiredService<IConstructionSkillService>(), visits),
+                new HouseRoomConstructionService(_services.GetRequiredService<IConstructionSkillService>(), visits, scenePreparer),
                 new HouseFurnitureConstructionService(_services.GetRequiredService<IConstructionSkillService>(), snapshots, visits));
             var entrance = Location.Create(2951, 3222, 0);
             var region = Maps.GetOrCreateMapRegion(entrance.RegionId, 0);
@@ -250,6 +260,14 @@ internal static class PlayerOwnedHouseTestData
                 Options.Create(new SkillOptions { ExpRate = 1 }), Substitute.For<IHitSplatBuilder>(), new CreatureCombatRules());
             character.Statistics.Returns(statistics);
             character.Inventory.Returns(inventory);
+            if (character is IDehydratable<HydratedItemCollectionDto> hydratedItems)
+            {
+                hydratedItems.Dehydrate().Returns(_ => new HydratedItemCollectionDto
+                {
+                    Inventory = ((IDehydratable<IReadOnlyList<HydratedItemDto>>)inventory).Dehydrate(),
+                    Bank = [], FamiliarInventory = [], Equipment = [], Rewards = [], MoneyPouch = []
+                });
+            }
             var pouch = new MoneyPouchContainer(character, player.Builder);
             character.MoneyPouch.Returns(pouch);
             var bus = new InMemoryEventBus();
@@ -269,6 +287,9 @@ internal static class PlayerOwnedHouseTestData
                 bus.SendEvent(new CreatureLocationChangedEvent(character, previous));
             });
             _characters.FindByMasterId(id).Returns(character);
+            _players[checked((int)id)] = character;
+            _characters.GetSnapshotAsync(Arg.Any<CancellationToken>()).Returns(_ =>
+                new ValueTask<IReadOnlyDictionary<int, ICharacter>>(new Dictionary<int, ICharacter>(_players)));
             _state.InitializeRevision(id, 0);
             if (coins > 0)
                 Give(character, 995, coins);
@@ -320,13 +341,8 @@ internal static class PlayerOwnedHouseTestData
             _state.Acknowledge(receipt.MasterId, receipt.CorrelationId, receipt.SnapshotRevision, CharacterPersistenceOutcome.Committed);
         }
 
-        public void AcknowledgeNextCapture(ICharacter character)
-        {
-            var revision = _state.NextRevision(character.MasterId);
-            var receipt = new CharacterPersistenceReceipt(character.MasterId, Guid.NewGuid(), revision);
-            _state.MarkPending(character.MasterId, "retry", receipt);
-            _state.Acknowledge(receipt.MasterId, receipt.CorrelationId, receipt.SnapshotRevision, CharacterPersistenceOutcome.Committed);
-        }
+        public CharacterDehydrationWorkerService CreateDehydrationWorker() => new(
+            NullLogger<CharacterDehydrationWorkerService>.Instance, _services, _characters, Scheduler);
 
         public async Task TickUntil(Func<bool> done)
         {
@@ -419,6 +435,14 @@ internal static class PlayerOwnedHouseTestData
             Cleanup.Dispose();
             _services.Dispose();
             _itemScenario.Dispose();
+        }
+
+        private static ICharacterLogoutService CreateWorkerLogoutService()
+        {
+            var service = Substitute.For<ICharacterLogoutService>();
+            service.IsPendingLogout(Arg.Any<uint>()).Returns(false);
+            service.RecoverPendingLogoutsAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+            return service;
         }
     }
 

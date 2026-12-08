@@ -12,3 +12,10 @@ public interface IConstructionCatalog
     ConstructionHouseContent HouseContent { get; }
     ConstructionKitchenContent KitchenContent { get; }
 }
+
+public interface IConstructionGameplayContentValidator
+{
+    void Validate(ConstructionHouseContent house, ConstructionKitchenContent kitchen,
+        ImmutableArray<ConstructionRoomDefinition> rooms, ImmutableArray<ConstructionHotspotDefinition> hotspots,
+        ImmutableArray<ConstructionFurnitureDefinition> furniture);
+}

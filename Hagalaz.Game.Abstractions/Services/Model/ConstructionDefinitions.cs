@@ -35,8 +35,6 @@ public readonly record struct ConstructionFurnitureGroup(string Value)
     public override string ToString() => Value;
 }
 
-public sealed record ConstructionRoomTemplate(string DisplayName, int SourceX, int SourceY);
-
 public readonly record struct ConstructionRoomGridPosition(int X, int Y, int Floor);
 
 public readonly record struct ConstructionWorldPosition(int X, int Y, int Z, int Dimension);
@@ -45,11 +43,6 @@ public sealed record ConstructionHouseContent(ConstructionWorldPosition Entrance
     ConstructionWorldPosition ReturnPosition, int ExitPortalObjectId, int GardenCentrepieceObjectId,
     ImmutableArray<int> DoorwayObjectIds, ConstructionRoomKey StarterRoomKey, ConstructionRoomGridPosition StarterRoomPosition)
 {
-    public static ConstructionHouseContent Revision742 { get; } = new(
-        new ConstructionWorldPosition(2951, 3222, 0, 0), 15478,
-        new ConstructionWorldPosition(2953, 3224, 0, 0), 13405, 15361, [15313, 15314],
-        ConstructionRoomKey.Garden, new ConstructionRoomGridPosition(3, 3, 0));
-
     public bool IsDoorwayObject(int objectId) => DoorwayObjectIds.Contains(objectId);
 }
 
@@ -65,12 +58,7 @@ public sealed record ConstructionProgression(int HousePrice, int InitialPlotWidt
         .Select(entry => entry.Limit).DefaultIfEmpty(InitialRoomLimit).Max();
 }
 
-public sealed record ConstructionRoomDefinition(ConstructionRoomKey Key, ConstructionRoomTemplate Template, int RequiredLevel, int CoinCost)
-{
-    public string Name => Template.DisplayName;
-    public int SourceX => Template.SourceX;
-    public int SourceY => Template.SourceY;
-}
+public sealed record ConstructionRoomDefinition(ConstructionRoomKey Key, string Name, int SourceX, int SourceY, int RequiredLevel, int CoinCost);
 
 public sealed record ConstructionHotspotDefinition(ConstructionRoomKey RoomKey, string Key, ConstructionFurnitureGroup FurnitureGroup, int PrimaryMarkerId,
     int? CompanionMarkerId = null, int? CornerMarkerId = null)
@@ -103,97 +91,14 @@ public sealed record ConstructionDrinkDefinition(int ItemId, int EmptyContainerI
 
 public sealed record ConstructionTeapotDefinition(int EmptyItemId, int WithLeavesItemId, ImmutableArray<int> TeaItemIds);
 
-public sealed record ConstructionTeaCupDefinition(int EmptyItemId, int PlainItemId, int MilkyItemId, int ConstructionBoost)
-{
-    public void Validate()
-    {
-        if (EmptyItemId <= 0 || PlainItemId <= 0 || MilkyItemId <= 0 || ConstructionBoost <= 0)
-            throw new InvalidOperationException($"The Construction tea cup definition '{EmptyItemId}' is invalid.");
-    }
-}
+public sealed record ConstructionTeaCupDefinition(int EmptyItemId, int PlainItemId, int MilkyItemId, int ConstructionBoost);
 
 public sealed record ConstructionTeaDefinition(int KettleItemId, int FullKettleItemId, int HotKettleItemId,
     int LeavesItemId, int MilkItemId, int BucketItemId, int CookingLevel, int BrewingExperience, int BoilTicks,
-    ImmutableArray<ConstructionTeapotDefinition> Teapots, ImmutableArray<ConstructionTeaCupDefinition> Cups)
-{
-    public void Validate()
-    {
-        if (KettleItemId <= 0 || FullKettleItemId <= 0 || HotKettleItemId <= 0 || LeavesItemId <= 0 ||
-            MilkItemId <= 0 || BucketItemId <= 0 || CookingLevel is < 1 or > 99 || BrewingExperience <= 0 || BoilTicks <= 0 ||
-            Teapots.IsDefaultOrEmpty || Cups.IsDefaultOrEmpty)
-            throw new InvalidOperationException("The Construction tea definition is invalid.");
-
-        foreach (var pot in Teapots)
-            if (pot.EmptyItemId <= 0 || pot.WithLeavesItemId <= 0 || pot.TeaItemIds.IsDefaultOrEmpty || pot.TeaItemIds.Any(id => id <= 0))
-                throw new InvalidOperationException($"The Construction teapot definition '{pot.EmptyItemId}' is invalid.");
-
-        foreach (var cup in Cups)
-            cup.Validate();
-
-        var itemIds = GetScriptItemIds().ToArray();
-        if (itemIds.Any(id => id <= 0) || itemIds.Distinct().Count() != itemIds.Length ||
-            itemIds.Contains(MilkItemId) || itemIds.Contains(BucketItemId) || MilkItemId == BucketItemId)
-            throw new InvalidOperationException("The Construction tea content contains conflicting item identities.");
-    }
-
-    internal IEnumerable<int> GetScriptItemIds()
-    {
-        yield return KettleItemId;
-        yield return FullKettleItemId;
-        yield return HotKettleItemId;
-        yield return LeavesItemId;
-        foreach (var pot in Teapots)
-        {
-            yield return pot.EmptyItemId;
-            yield return pot.WithLeavesItemId;
-            foreach (var teaItemId in pot.TeaItemIds)
-                yield return teaItemId;
-        }
-
-        foreach (var cup in Cups)
-        {
-            yield return cup.EmptyItemId;
-            yield return cup.PlainItemId;
-            yield return cup.MilkyItemId;
-        }
-    }
-}
+    ImmutableArray<ConstructionTeapotDefinition> Teapots, ImmutableArray<ConstructionTeaCupDefinition> Cups);
 
 public sealed record ConstructionKitchenContent(int BeerGlassItemId, ImmutableArray<ConstructionDrinkDefinition> Drinks,
-    ConstructionTeaDefinition Tea)
-{
-    public void Validate()
-    {
-        if (BeerGlassItemId <= 0 || Drinks.IsDefaultOrEmpty || Tea is null)
-            throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
-
-        Tea.Validate();
-        foreach (var drink in Drinks)
-        {
-            if (drink.ItemId <= 0 || drink.EmptyContainerItemId != BeerGlassItemId ||
-                drink.SkillId < 0 || drink.SkillId >= StatisticsConstants.SkillsCount ||
-                drink.FlatBoost < 0 || drink.PercentBoost < 0 || drink.AttackDrain < 0 || drink.AttackDrainPercent < 0 ||
-                drink.StrengthDrain < 0 || drink.Healing < 0)
-                throw new InvalidOperationException($"The Construction drink definition '{drink.ItemId}' is invalid.");
-        }
-
-        var itemIds = ItemScriptIds;
-        if (itemIds.Distinct().Count() != itemIds.Length ||
-            itemIds.Contains(Tea.MilkItemId) || itemIds.Contains(Tea.BucketItemId))
-            throw new InvalidOperationException("The Construction kitchen content contains conflicting item identities.");
-    }
-
-    public ImmutableArray<int> ItemScriptIds => GetItemScriptIds().Order().ToImmutableArray();
-
-    private IEnumerable<int> GetItemScriptIds()
-    {
-        yield return BeerGlassItemId;
-        foreach (var drink in Drinks)
-            yield return drink.ItemId;
-        foreach (var itemId in Tea.GetScriptItemIds())
-            yield return itemId;
-    }
-}
+    ConstructionTeaDefinition Tea);
 
 public sealed record ConstructionFurnitureDefinition(ConstructionFurnitureKey Key, int ObjectId, int PreviewItemId, int RequiredLevel,
     ImmutableArray<ConstructionIngredient> Ingredients, ImmutableArray<int> NailItemIds, int NailCount, int HammerItemId, int SawItemId,
@@ -222,12 +127,8 @@ public sealed record ConstructionFurnitureDefinition(ConstructionFurnitureKey Ke
         var content = Content;
         if (content.SupplyItemIds.Any(id => id <= 0) || content.SupplyItemIds.Distinct().Count() != content.SupplyItemIds.Length)
             throw new InvalidOperationException($"The supply item IDs for '{Key}' are invalid.");
-        if (content.BarrelDrinkId < 0 || (content.BarrelDrinkId > 0) != (HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel) ||
-            content.LitObjectId < 0 || (content.LitObjectId > 0) != (HotspotGroup == ConstructionFurnitureGroup.Fireplace) ||
-            content.RugCornerObjectId < 0 || (content.RugCornerObjectId > 0) != (HotspotGroup == ConstructionFurnitureGroup.Rug))
-            throw new InvalidOperationException($"The Construction furniture content for '{Key}' does not match its furniture group.");
-        if (content.SupportsKettle && HotspotGroup != ConstructionFurnitureGroup.KitchenStove)
-            throw new InvalidOperationException($"The kettle behavior on '{Key}' requires a kitchen stove.");
+        if (content.BarrelDrinkId < 0 || content.LitObjectId < 0 || content.RugCornerObjectId < 0)
+            throw new InvalidOperationException($"The Construction furniture content for '{Key}' has a negative identity.");
     }
 
     public IEnumerable<int> PlacedObjectIds()
@@ -237,5 +138,7 @@ public sealed record ConstructionFurnitureDefinition(ConstructionFurnitureKey Ke
             yield return CompanionObjectId;
         if (RugCornerObjectId > 0)
             yield return RugCornerObjectId;
+        if (Content.LitObjectId > 0)
+            yield return Content.LitObjectId;
     }
 }

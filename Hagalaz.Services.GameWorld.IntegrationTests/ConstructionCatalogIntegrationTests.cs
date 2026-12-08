@@ -5,6 +5,7 @@ using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Scripts.Skills.Construction;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.GameWorld.Data;
 using Hagalaz.Services.GameWorld.Services;
 using Microsoft.EntityFrameworkCore;
@@ -57,7 +58,7 @@ public sealed class ConstructionCatalogIntegrationTests
         var catalog = await LoadCatalogAsync();
 
         Assert.HasCount(17, catalog.Rooms);
-        Assert.AreEqual(new ConstructionRoomDefinition(new ConstructionRoomKey("Parlour"), new ConstructionRoomTemplate("Parlour", 232, 639), 1, 1000),
+        Assert.AreEqual(new ConstructionRoomDefinition(new ConstructionRoomKey("Parlour"), "Parlour", 232, 639, 1, 1000),
             catalog.Rooms.Single(room => room.Key == new ConstructionRoomKey("Parlour")));
         Assert.HasCount(22, catalog.Hotspots);
         var rugs = catalog.Hotspots.Single(hotspot => hotspot.RoomKey == new ConstructionRoomKey("Parlour") && hotspot.Key == "Rug");
@@ -78,18 +79,17 @@ public sealed class ConstructionCatalogIntegrationTests
         Assert.AreEqual(7742, catalog.KitchenContent.BeerGlassItemId);
         Assert.AreEqual(7754, catalog.Furniture.Single(recipe => recipe.Key == new ConstructionFurnitureKey("ChefsDelightBarrel")).Content!.BarrelDrinkId);
         Assert.AreEqual(52, catalog.KitchenContent.Tea.BrewingExperience);
+        var registrations = new List<(int ItemId, Type ScriptType)>();
+        await foreach (var registration in new HouseKitchenItemScriptFactory(catalog).GetScripts())
+            registrations.Add(registration);
         CollectionAssert.AreEqual(new[]
         {
             7688, 7690, 7691, 7692, 7694, 7696, 7698, 7700, 7702, 7704, 7706, 7708, 7710, 7712, 7714,
             7716, 7718, 7720, 7722, 7724, 7726, 7728, 7730, 7731, 7732, 7733, 7734, 7735, 7736, 7737,
             7738, 7740, 7742, 7744, 7746, 7748, 7752, 7754
-        }, catalog.KitchenContent.ItemScriptIds.ToArray());
+        }, registrations.Select(entry => entry.ItemId).ToArray());
         foreach (var ordinaryItemId in new[] { 1923, 1925, 1927, 1933, 1944, 1957, 1985 })
-            Assert.IsFalse(catalog.KitchenContent.ItemScriptIds.Contains(ordinaryItemId), $"Ordinary item {ordinaryItemId} must not receive the house-kitchen script.");
-        var registrations = new List<(int ItemId, Type ScriptType)>();
-        await foreach (var registration in new HouseKitchenItemScriptFactory(catalog).GetScripts())
-            registrations.Add(registration);
-        CollectionAssert.AreEqual(catalog.KitchenContent.ItemScriptIds.ToArray(), registrations.Select(entry => entry.ItemId).ToArray());
+            Assert.IsFalse(registrations.Any(entry => entry.ItemId == ordinaryItemId), $"Ordinary item {ordinaryItemId} must not receive the house-kitchen script.");
         Assert.IsTrue(registrations.All(entry => entry.ScriptType == typeof(HouseKitchenItem)));
         Assert.AreEqual(1, catalog.KitchenContent.Tea.Cups.Single(cup => cup.EmptyItemId == 7728).ConstructionBoost);
     }
@@ -368,7 +368,6 @@ public sealed class ConstructionCatalogIntegrationTests
             var catalog = await LoadCatalogAsync();
             var barrel = catalog.Furniture.Single(recipe => recipe.Key == new ConstructionFurnitureKey("ChefsDelightBarrel"));
             Assert.AreEqual(addedDrinkId, barrel.Content!.BarrelDrinkId);
-            Assert.IsTrue(catalog.KitchenContent.ItemScriptIds.Contains(addedDrinkId));
             Assert.IsTrue(catalog.KitchenContent.Drinks.Any(drink => drink.ItemId == addedDrinkId));
             var registrations = new List<(int ItemId, Type ScriptType)>();
             await foreach (var registration in new HouseKitchenItemScriptFactory(catalog).GetScripts())
@@ -402,7 +401,8 @@ public sealed class ConstructionCatalogIntegrationTests
                 services.AddScoped<ConstructionDefinitionRepository>();
                 services.AddScoped(_ => gameObjects);
             });
-        var catalog = new ConstructionCatalog(provider.GetRequiredService<IServiceScopeFactory>());
+        var catalog = new ConstructionCatalog(provider.GetRequiredService<IServiceScopeFactory>(), ConstructionRevision742.House,
+            new ConstructionGameplayContentValidator());
         await catalog.LoadAsync();
         return catalog;
     }

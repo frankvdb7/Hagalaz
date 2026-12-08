@@ -15,10 +15,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Hagalaz.Services.GameWorld.Services;
 
-public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : IConstructionCatalog, IStartupService
+public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory, ConstructionHouseContent houseContent,
+    IConstructionGameplayContentValidator gameplayContentValidator) : IConstructionCatalog, IStartupService
 {
     public ConstructionProgression Progression { get; private set; } = null!;
-    public ConstructionHouseContent HouseContent { get; } = ConstructionHouseContent.Revision742;
+    public ConstructionHouseContent HouseContent { get; } = houseContent;
     public ConstructionKitchenContent KitchenContent { get; private set; } = null!;
     public ImmutableArray<ConstructionRoomDefinition> Rooms { get; private set; } = [];
     public ImmutableArray<ConstructionHotspotDefinition> Hotspots { get; private set; } = [];
@@ -40,9 +41,7 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
         var rooms = ParseRooms(roomRows);
         var furniture = ParseFurniture(furnitureRows);
         var placedObjectIds = furniture.SelectMany(recipe => recipe.PlacedObjectIds()).ToArray();
-        var litObjectIds = furniture.Where(recipe => recipe.HotspotGroup == ConstructionFurnitureGroup.Fireplace)
-            .Select(recipe => recipe.Content!.LitObjectId).ToArray();
-        var assetObjectIds = placedObjectIds.Concat(litObjectIds).Distinct().ToArray();
+        var assetObjectIds = placedObjectIds.Distinct().ToArray();
         var objectService = scope.ServiceProvider.GetRequiredService<IGameObjectService>();
         if (assetObjectIds.Length > 0)
         {
@@ -52,28 +51,14 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
                 throw new InvalidOperationException("A Construction furniture definition references an unknown game object.");
         }
 
-        var placedObjectIdSet = placedObjectIds.ToHashSet();
-        if (HasDuplicateIds(litObjectIds) || litObjectIds.Any(placedObjectIdSet.Contains))
-            throw new InvalidOperationException("A Construction fireplace references a conflicting lit object ID.");
-        if (furniture.Where(recipe => recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel)
-            .Any(recipe => !kitchenContent.Drinks.Any(drink => drink.ItemId == recipe.Content!.BarrelDrinkId)))
-            throw new InvalidOperationException("A Construction barrel references an item without a configured house drink effect.");
-        var productItems = furniture.Select(recipe => recipe.PreviewItemId)
-            .Concat(furniture.Select(recipe => recipe.FlatpackItemId).Where(id => id != 0));
-        if (!furniture.Any(recipe => recipe.Key == ConstructionFurnitureKey.CrudeWoodenChair) || HasDuplicateIds(productItems) ||
-            HasDuplicateIds(placedObjectIds))
-            throw new InvalidOperationException("The Construction furniture catalog is missing the starter chair or has duplicate product IDs.");
-
-        foreach (var recipe in furniture.Where(recipe => recipe.PredecessorKey is not null))
-            if (!furniture.Any(previous => previous.Key == recipe.PredecessorKey && previous.HotspotGroup == recipe.HotspotGroup &&
-                previous.RequiredLevel < recipe.RequiredLevel))
-                throw new InvalidOperationException($"The Construction recipe '{recipe.Key}' has an invalid predecessor.");
-
         var hotspots = hotspotRows.Select(row => new ConstructionHotspotDefinition(new ConstructionRoomKey(row.RoomKey), row.HotspotKey,
             new ConstructionFurnitureGroup(row.FurnitureGroup),
             row.PrimaryMarkerId, row.CompanionMarkerId, row.CornerMarkerId)).ToImmutableArray();
         ValidateHotspots(hotspots, rooms, furniture);
-        ValidateObjectRoles(hotspots, placedObjectIds, litObjectIds, HouseContent);
+        ValidateObjectRoles(hotspots, placedObjectIds, HouseContent);
+        if (HasDuplicateIds(placedObjectIds))
+            throw new InvalidOperationException("Construction furniture definitions reuse an object ID.");
+        gameplayContentValidator.Validate(HouseContent, kitchenContent, rooms, hotspots, furniture);
 
         Rooms = rooms;
         Hotspots = hotspots;
@@ -106,12 +91,12 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
     }
 
     private static void ValidateObjectRoles(ImmutableArray<ConstructionHotspotDefinition> hotspots, int[] placedObjectIds,
-        int[] litObjectIds, ConstructionHouseContent house)
+        ConstructionHouseContent house)
     {
         var houseObjects = new[] { house.EntranceObjectId, house.ExitPortalObjectId, house.GardenCentrepieceObjectId }
             .Concat(house.DoorwayObjectIds).ToArray();
         var sceneMarkers = hotspots.SelectMany(hotspot => hotspot.MarkerIds()).ToHashSet();
-        var furnitureObjects = placedObjectIds.Concat(litObjectIds).ToHashSet();
+        var furnitureObjects = placedObjectIds.ToHashSet();
         if (HasDuplicateIds(houseObjects) || houseObjects.Any(furnitureObjects.Contains) || houseObjects.Any(sceneMarkers.Contains) ||
             furnitureObjects.Any(sceneMarkers.Contains))
             throw new InvalidOperationException("Construction object IDs conflict between portals, furniture, and scene markers.");
@@ -195,12 +180,10 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
             if (string.IsNullOrWhiteSpace(row.DisplayName) || row.TemplateSourceX is < 232 or > 239 ||
                 row.TemplateSourceY is < 633 or > 639)
                 throw new InvalidOperationException($"The Construction room template definition '{row.RoomKey}' is invalid.");
-            return new ConstructionRoomDefinition(new ConstructionRoomKey(row.RoomKey),
-                new ConstructionRoomTemplate(row.DisplayName, row.TemplateSourceX!.Value, row.TemplateSourceY!.Value),
-                row.RequiredLevel, row.CoinCost);
+            return new ConstructionRoomDefinition(new ConstructionRoomKey(row.RoomKey), row.DisplayName,
+                row.TemplateSourceX!.Value, row.TemplateSourceY!.Value, row.RequiredLevel, row.CoinCost);
         }).ToImmutableArray();
-        if (rooms.IsEmpty || !rooms.Any(room => room.Key == ConstructionRoomKey.Garden) ||
-            rooms.Select(room => (room.SourceX, room.SourceY)).Distinct().Count() != rooms.Length)
+        if (rooms.IsEmpty || rooms.Select(room => (room.SourceX, room.SourceY)).Distinct().Count() != rooms.Length)
             throw new InvalidOperationException("The Construction room template definitions are invalid.");
 
         return rooms;
@@ -213,7 +196,6 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory) : ICo
     {
         var content = JsonSerializer.Deserialize<ConstructionKitchenContent>(json)
             ?? throw new InvalidOperationException("The Construction kitchen content definition is invalid.");
-        content.Validate();
         return content;
     }
 

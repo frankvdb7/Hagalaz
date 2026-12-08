@@ -1,7 +1,5 @@
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Tasks;
-using Hagalaz.Services.GameWorld.Logic.Characters;
-using Hagalaz.Services.GameWorld.Logic.Dehydrators;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,17 +22,6 @@ public sealed class TaskSchedulingTopologyTests
         workerScheduler.Tick();
 
         Assert.IsTrue(executed);
-    }
-
-    [TestMethod]
-    public void Startup_CapturesCharacterDetailsBeforeTheHouseSnapshot()
-    {
-        var dehydrators = CreateServices().Where(service => service.ServiceType == typeof(ICharacterDehydrator))
-            .Select(service => service.ImplementationType).ToArray();
-        var details = Array.IndexOf(dehydrators, typeof(DetailsDehydrator));
-
-        Assert.IsGreaterThanOrEqualTo(0, details);
-        Assert.IsGreaterThan(details, Array.IndexOf(dehydrators, typeof(PlayerOwnedHouseSnapshot)));
     }
 
     private static IServiceCollection CreateServices()

@@ -17,6 +17,8 @@ internal interface IHouseRoomTopology
 
     bool IsConnected(PlayerOwnedHousePlan plan);
 
+    IReadOnlySet<HouseRoomPosition> FindRemovableRooms(PlayerOwnedHousePlan plan, HouseRoomPosition occupied);
+
     ConstructionRoomDefinition RoomDefinition(HouseRoomPosition position);
 
     void Add(HouseRoomPosition position, ConstructionRoomDefinition definition);
@@ -45,25 +47,67 @@ internal sealed class HouseRoomTopology(IReadOnlyDictionary<int, MapRegionTempla
         if (!placements.ContainsKey(entrance))
             return false;
 
+        return ReachableCount(BuildConnections(placements), entrance, null) == placements.Count;
+    }
+
+    public IReadOnlySet<HouseRoomPosition> FindRemovableRooms(PlayerOwnedHousePlan plan, HouseRoomPosition occupied)
+    {
+        if (plan.Entrance is not { } entrance)
+            return new HashSet<HouseRoomPosition>();
+
+        var placements = plan.Rooms.ToDictionary(room => room.Position);
+        if (!placements.ContainsKey(entrance))
+            return new HashSet<HouseRoomPosition>();
+
+        var connections = BuildConnections(placements);
+        var removable = new HashSet<HouseRoomPosition>();
+        foreach (var position in placements.Keys)
+        {
+            if (position != entrance && position != occupied &&
+                ReachableCount(connections, entrance, position) == placements.Count - 1)
+                removable.Add(position);
+        }
+
+        return removable;
+    }
+
+    private Dictionary<HouseRoomPosition, List<HouseRoomPosition>> BuildConnections(
+        IReadOnlyDictionary<HouseRoomPosition, HouseRoomPlacement> placements)
+    {
+        var connections = placements.Keys.ToDictionary(position => position, _ => new List<HouseRoomPosition>());
+        foreach (var room in placements.Values)
+        {
+            for (var side = 1; side <= 2; side++)
+            {
+                var neighborPosition = HouseRoomGeometry.Adjacent(room.Position, side);
+                if (!placements.TryGetValue(neighborPosition, out var neighbor) ||
+                    !Connects((rooms[room.Position], room.Rotation), (rooms[neighborPosition], neighbor.Rotation), side))
+                    continue;
+
+                connections[room.Position].Add(neighborPosition);
+                connections[neighborPosition].Add(room.Position);
+            }
+        }
+
+        return connections;
+    }
+
+    private static int ReachableCount(IReadOnlyDictionary<HouseRoomPosition, List<HouseRoomPosition>> connections, HouseRoomPosition entrance,
+        HouseRoomPosition? excluded)
+    {
         var reachable = new HashSet<HouseRoomPosition> { entrance };
         var pending = new Queue<HouseRoomPosition>();
         pending.Enqueue(entrance);
         while (pending.TryDequeue(out var position))
         {
-            var room = placements[position];
-            for (var side = 0; side < 4; side++)
+            foreach (var neighbor in connections[position])
             {
-                var next = HouseRoomGeometry.Adjacent(position, side);
-                if (!reachable.Contains(next) && placements.TryGetValue(next, out var neighbor) &&
-                    Connects((rooms[room.Position], room.Rotation), (rooms[neighbor.Position], neighbor.Rotation), side))
-                {
-                    reachable.Add(next);
-                    pending.Enqueue(next);
-                }
+                if (neighbor != excluded && reachable.Add(neighbor))
+                    pending.Enqueue(neighbor);
             }
         }
 
-        return reachable.Count == placements.Count;
+        return reachable.Count;
     }
 
     public ConstructionRoomDefinition RoomDefinition(HouseRoomPosition position) => rooms[position];

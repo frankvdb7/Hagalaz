@@ -193,7 +193,19 @@ public sealed class PlayerOwnedHouseVisitTests
         await fixture.TickUntil(() => character.Inventory.Items.GetCountById(995) == 1000);
         Assert.AreEqual(0, fixture.Saves.Count);
 
-        fixture.AcknowledgeNextCapture(character);
+        var dehydration = new CharacterDehydrationService([new PlayerOwnedHouseSnapshot(), new ItemCollectionDehydrator()]);
+        fixture.Dehydration.Dehydrate(character).Returns(_ => dehydration.Dehydrate(character));
+        var worker = fixture.CreateDehydrationWorker();
+        var flush = worker.FlushAsync(force: false, CancellationToken.None);
+        await fixture.TickUntil(() => fixture.PersistedSnapshots.Count == 1);
+        await flush;
+
+        var snapshot = fixture.PersistedSnapshots.Single();
+        Assert.AreEqual(PlayerOwnedHouseTestData.StarterPlan.Entrance, snapshot.HousePlan?.Entrance);
+        Assert.AreEqual("Garden", snapshot.HousePlan?.Rooms.Single().RoomKey);
+        Assert.AreEqual(1000, snapshot.ItemCollection.Inventory.Single(item => item.ItemId == 995).Count);
+        Assert.IsFalse(fixture.Houses.CanPerformAction(character, fixture.Portal, Enter));
+        fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.AreEqual(1000, character.Inventory.Items.GetCountById(995));
         Assert.IsTrue(fixture.Houses.CanPerformAction(character, fixture.Portal, Enter));
