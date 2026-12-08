@@ -19,6 +19,8 @@ internal interface IHouseRoomTopology
 
     IReadOnlySet<HouseRoomPosition> FindRemovableRooms(PlayerOwnedHousePlan plan, HouseRoomPosition occupied);
 
+    bool CanRemoveRoom(PlayerOwnedHousePlan plan, HouseRoomPosition candidate, HouseRoomPosition occupied);
+
     ConstructionRoomDefinition RoomDefinition(HouseRoomPosition position);
 
     void Add(HouseRoomPosition position, ConstructionRoomDefinition definition);
@@ -60,16 +62,24 @@ internal sealed class HouseRoomTopology(IReadOnlyDictionary<int, MapRegionTempla
             return new HashSet<HouseRoomPosition>();
 
         var connections = BuildConnections(placements);
-        var removable = new HashSet<HouseRoomPosition>();
-        foreach (var position in placements.Keys)
-        {
-            if (position != entrance && position != occupied &&
-                ReachableCount(connections, entrance, position) == placements.Count - 1)
-                removable.Add(position);
-        }
-
-        return removable;
+        return placements.Keys.Where(position => CanRemoveRoom(connections, placements.Count, entrance, position, occupied)).ToHashSet();
     }
+
+    public bool CanRemoveRoom(PlayerOwnedHousePlan plan, HouseRoomPosition candidate, HouseRoomPosition occupied)
+    {
+        if (plan.Entrance is not { } entrance)
+            return false;
+
+        var placements = plan.Rooms.ToDictionary(room => room.Position);
+        if (!placements.ContainsKey(entrance) || !placements.ContainsKey(candidate))
+            return false;
+
+        return CanRemoveRoom(BuildConnections(placements), placements.Count, entrance, candidate, occupied);
+    }
+
+    private static bool CanRemoveRoom(IReadOnlyDictionary<HouseRoomPosition, List<HouseRoomPosition>> connections,
+        int roomCount, HouseRoomPosition entrance, HouseRoomPosition candidate, HouseRoomPosition occupied) =>
+        candidate != entrance && candidate != occupied && ReachableCount(connections, entrance, candidate) == roomCount - 1;
 
     private Dictionary<HouseRoomPosition, List<HouseRoomPosition>> BuildConnections(
         IReadOnlyDictionary<HouseRoomPosition, HouseRoomPlacement> placements)
@@ -100,9 +110,9 @@ internal sealed class HouseRoomTopology(IReadOnlyDictionary<int, MapRegionTempla
         pending.Enqueue(entrance);
         while (pending.TryDequeue(out var position))
         {
-            foreach (var neighbor in connections[position])
+            foreach (var neighbor in connections[position].Where(neighbor => neighbor != excluded))
             {
-                if (neighbor != excluded && reachable.Add(neighbor))
+                if (reachable.Add(neighbor))
                     pending.Enqueue(neighbor);
             }
         }

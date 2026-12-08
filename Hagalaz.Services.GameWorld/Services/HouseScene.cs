@@ -37,10 +37,11 @@ internal sealed class HouseScene(IMapRegion region, HouseSceneAssets assets, IGa
         (ConstructionRoomDefinition Recipe, int Rotation) neighbor, int side) =>
         topology.Connects(room, neighbor, side);
 
-    internal bool IsConnected(PlayerOwnedHousePlan plan) => topology.IsConnected(plan);
-
     internal IReadOnlySet<HouseRoomPosition> FindRemovableRooms(PlayerOwnedHousePlan plan, HouseRoomPosition occupied) =>
         topology.FindRemovableRooms(plan, occupied);
+
+    internal bool CanRemoveRoom(PlayerOwnedHousePlan plan, HouseRoomPosition candidate, HouseRoomPosition occupied) =>
+        topology.CanRemoveRoom(plan, candidate, occupied);
 
     internal ConstructionRoomDefinition RoomDefinition(HouseRoomPosition position) => topology.RoomDefinition(position);
 

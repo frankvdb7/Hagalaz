@@ -143,7 +143,7 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
 
         var room = plan.Rooms.SingleOrDefault(candidate => candidate.Position == new HouseRoomPosition(option.X, option.Y, 0) &&
             candidate.RoomKey == option.RoomKey && candidate.Rotation == option.Rotation);
-        return room is not null && CanRemove(plan, room, character, visit) ? room : null;
+        return room is not null && visit.Scene.CanRemoveRoom(plan, room.Position, HouseRoomGeometry.PositionOf(character.Location)) ? room : null;
     }
 
     private HouseVisit? FindActionVisit(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
@@ -154,10 +154,6 @@ internal sealed class HouseRoomConstructionService(IConstructionSkillService con
 
         return action == RemoveRoom && !visit.Scene.IsExit(target) ? null : visit;
     }
-
-    private bool CanRemove(PlayerOwnedHousePlan plan, HouseRoomPlacement room, ICharacter character, HouseVisit visit) =>
-        room.Position != plan.Entrance && room.Position != HouseRoomGeometry.PositionOf(character.Location) &&
-        visit.Scene.IsConnected(plan with { Rooms = plan.Rooms.Remove(room) });
 
     private readonly record struct RoomBuildContext(HouseRoomPosition Destination, HouseRoomPlacement Source, int Side);
 
