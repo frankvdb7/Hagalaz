@@ -21,10 +21,10 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
             productIds.Distinct().Count() != productIds.Length)
             throw new InvalidOperationException("The Construction furniture catalog is missing the starter chair or has duplicate product IDs.");
 
-        foreach (var recipe in furniture.Where(recipe => recipe.PredecessorKey is not null))
-            if (!furniture.Any(previous => previous.Key == recipe.PredecessorKey && previous.HotspotGroup == recipe.HotspotGroup &&
-                previous.RequiredLevel < recipe.RequiredLevel))
-                throw new InvalidOperationException($"The Construction recipe '{recipe.Key}' has an invalid predecessor.");
+        if (furniture.Any(recipe => recipe.PredecessorKey is not null && !furniture.Any(previous =>
+                previous.Key == recipe.PredecessorKey && previous.HotspotGroup == recipe.HotspotGroup &&
+                previous.RequiredLevel < recipe.RequiredLevel)))
+            throw new InvalidOperationException("A Construction recipe has an invalid predecessor.");
     }
 
     public int HousePrice => catalog.Progression.HousePrice;

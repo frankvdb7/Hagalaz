@@ -42,19 +42,22 @@ public sealed class HouseFurnitureScriptFactory(IConstructionCatalog catalog) : 
 
     internal static void Validate(ConstructionKitchenContent kitchen, IReadOnlyList<ConstructionFurnitureDefinition> furniture)
     {
-        foreach (var recipe in furniture)
-        {
-            var content = recipe.Content;
-            var fireplace = recipe.HotspotGroup == ConstructionFurnitureGroup.Fireplace;
-            var barrel = recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel;
-            var rug = recipe.HotspotGroup == ConstructionFurnitureGroup.Rug;
-            var stove = recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenStove;
-            if (fireplace != (content.LitObjectId > 0) || barrel != (content.BarrelDrinkId > 0) ||
-                rug != (content.RugCornerObjectId > 0) || content.SupportsKettle && !stove)
-                throw new InvalidOperationException($"The Construction furniture behavior for '{recipe.Key}' is incomplete or incompatible.");
+        if (furniture.FirstOrDefault(HasInvalidBehaviorContent) is { } invalidRecipe)
+            throw new InvalidOperationException($"The Construction furniture behavior for '{invalidRecipe.Key}' is incomplete or incompatible.");
 
-            if (barrel && !kitchen.Drinks.Any(drink => drink.ItemId == content.BarrelDrinkId))
-                throw new InvalidOperationException($"The Construction barrel '{recipe.Key}' has no matching drink definition.");
-        }
+        if (furniture.FirstOrDefault(recipe => recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel &&
+                !kitchen.Drinks.Any(drink => drink.ItemId == recipe.Content.BarrelDrinkId)) is { } barrel)
+            throw new InvalidOperationException($"The Construction barrel '{barrel.Key}' has no matching drink definition.");
+    }
+
+    private static bool HasInvalidBehaviorContent(ConstructionFurnitureDefinition recipe)
+    {
+        var content = recipe.Content;
+        var fireplace = recipe.HotspotGroup == ConstructionFurnitureGroup.Fireplace;
+        var barrel = recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel;
+        var rug = recipe.HotspotGroup == ConstructionFurnitureGroup.Rug;
+        var stove = recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenStove;
+        return fireplace != (content.LitObjectId > 0) || barrel != (content.BarrelDrinkId > 0) ||
+            rug != (content.RugCornerObjectId > 0) || content.SupportsKettle && !stove;
     }
 }
