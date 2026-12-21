@@ -282,12 +282,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(8, Objects(13603));
 
-        var exit = fixture.Find(owner, 27, 27, 13405);
-        fixture.MoveNear(owner, exit);
-        fixture.Houses.QueueAction(owner, exit, Leave);
-        await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
-        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        await ReenterBuildingModeAsync(fixture, owner);
         Assert.HasCount(4, Objects(13588));
         Assert.HasCount(8, Objects(13589));
         Assert.HasCount(4, Objects(13590));
@@ -345,12 +340,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         Assert.AreEqual(0, owner.Inventory.Items.GetCountById(8778));
         Assert.AreEqual(186d, owner.Statistics.GetSkillExperience(StatisticsConstants.Construction));
 
-        var exit = fixture.Find(owner, 27, 27, 13405);
-        fixture.MoveNear(owner, exit);
-        fixture.Houses.QueueAction(owner, exit, Leave);
-        await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
-        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        await ReenterBuildingModeAsync(fixture, owner);
 
         var crude = fixture.Find(owner, 34, 28, 13581);
         fixture.MoveNear(owner, crude);
@@ -369,13 +359,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseTestData.StarterPlan);
-        var houseOwner = (IPlayerOwnedHouseOwner)owner;
-        var plan = houseOwner.HousePlan!;
-        houseOwner.HousePlan = plan with
-        {
-            Rooms = plan.Rooms.Add(new HouseRoomPlacement(new HouseRoomPosition(3, 4, 0), "Workshop", 0, []))
-        };
+        var (owner, houseOwner) = AddStarterPlayerWithRooms(fixture, player, new HouseRoomPlacement(new HouseRoomPosition(3, 4, 0), "Workshop", 0, []));
         owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 77);
         fixture.Give(owner, 2347, 1);
         fixture.Give(owner, 8794, 1);
@@ -507,12 +491,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(2, fixture.Saves);
 
-        var exit = fixture.Find(owner, 27, 27, 13405);
-        fixture.MoveNear(owner, exit);
-        fixture.Houses.QueueAction(owner, exit, Leave);
-        await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
-        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        await ReenterBuildingModeAsync(fixture, owner);
 
         var chair = fixture.Find(owner, 34, 28, 13587);
         fixture.MoveNear(owner, chair);
@@ -596,17 +575,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         using var player = CreatePlayer();
         var plan = StarterPlan with { Rooms = StarterPlan.Rooms.Add(new(new(3, 4, 0), "SkillHall", 0, [])) };
         var owner = fixture.AddPlayer(player, 1, 15000, plan);
-        owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 27);
-        owner.Statistics.SetSkillExperience(StatisticsConstants.Construction, StatisticsHelpers.ExperienceForLevel(27));
-        fixture.Give(owner, 8778, 10);
-        fixture.Give(owner, 2353, 4);
-        fixture.Give(owner, 2347, 1);
-        fixture.Give(owner, 8794, 1);
-        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
-        await fixture.TickUntil(() => owner.Location.Dimension != 0);
-
-        var marker = fixture.Find(owner, 27, 35, 15380);
-        fixture.MoveNear(owner, marker);
+        var marker = await EnterWithOakStaircaseMaterialsAsync(fixture, owner, 27);
         fixture.QueueFurnitureAction(owner, marker, BuildFurniture, 8249);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         fixture.Acknowledge();
@@ -631,12 +600,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         fixture.Houses.QueueAction(owner, upper, ClimbStairs);
         await fixture.TickUntil(() => owner.Location.Z == 0);
 
-        var exit = fixture.Find(owner, 27, 27, 13405);
-        fixture.MoveNear(owner, exit);
-        fixture.Houses.QueueAction(owner, exit, Leave);
-        await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
-        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        await ReenterBuildingModeAsync(fixture, owner);
 
         lower = fixture.Find(owner, 27, 35, 13497);
         fixture.MoveNear(owner, lower);
@@ -809,17 +773,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         var plan = StarterPlan with { Rooms = StarterPlan.Rooms.Add(new(new(3, 4, 0), "SkillHall", 0, [])) };
         var owner = fixture.AddPlayer(player, 1, 7500, plan);
         var startingXp = StatisticsHelpers.ExperienceForLevel(70);
-        owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 70);
-        owner.Statistics.SetSkillExperience(StatisticsConstants.Construction, startingXp);
-        fixture.Give(owner, 8778, 10);
-        fixture.Give(owner, 2353, 4);
-        fixture.Give(owner, 2347, 1);
-        fixture.Give(owner, 8794, 1);
-        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
-        await fixture.TickUntil(() => owner.Location.Dimension != 0);
-
-        var marker = fixture.Find(owner, 27, 35, 15380);
-        fixture.MoveNear(owner, marker);
+        var marker = await EnterWithOakStaircaseMaterialsAsync(fixture, owner, 70);
         fixture.Houses.QueueFurnitureChoice(owner, marker, BuildFurniture, new("OakStaircase"), descends: true);
         await fixture.TickUntil(() => fixture.Saves.Count == 1);
         fixture.Acknowledge();
@@ -836,12 +790,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         Assert.AreEqual(0, owner.Inventory.Items.GetCountById(995));
         Assert.AreEqual(startingXp + 680, owner.Statistics.GetSkillExperience(StatisticsConstants.Construction));
 
-        var exit = fixture.Find(owner, 27, 27, 13405);
-        fixture.MoveNear(owner, exit);
-        fixture.Houses.QueueAction(owner, exit, Leave);
-        await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
-        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        await ReenterBuildingModeAsync(fixture, owner);
 
         var groundRegion = owner.Location.RegionId;
         downward = fixture.Find(owner, 27, 35, 13498);
@@ -1216,12 +1165,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
 
-        var exit = fixture.Find(owner, 27, 27, 13405);
-        fixture.MoveNear(owner, exit);
-        fixture.Houses.QueueAction(owner, exit, Leave);
-        await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
-        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        await ReenterBuildingModeAsync(fixture, owner);
         var marker = fixture.Find(owner, 24, 35, 15406);
         fixture.MoveNear(owner, marker);
         fixture.QueueFurnitureAction(owner, marker, BuildFurniture, 8329);
@@ -1815,12 +1759,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         Assert.AreEqual(0d, owner.Statistics.GetSkillExperience(StatisticsConstants.Construction));
         Assert.AreEqual(placed, fixture.Find(owner, x, y, placed).Id);
 
-        var exit = fixture.Find(owner, 27, 27, 13405);
-        fixture.MoveNear(owner, exit);
-        fixture.Houses.QueueAction(owner, exit, Leave);
-        await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
-        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        await ReenterBuildingModeAsync(fixture, owner);
         var furniture = fixture.Find(owner, x, y, placed);
         fixture.MoveNear(owner, furniture);
         Assert.IsTrue(fixture.Houses.CanPerformAction(owner, furniture, RemoveFurniture));
@@ -1831,15 +1770,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseTestData.StarterPlan);
-        var houseOwner = (IPlayerOwnedHouseOwner)owner;
-        var plan = houseOwner.HousePlan!;
-        houseOwner.HousePlan = plan with
-        {
-            Rooms = plan.Rooms
-                .Add(new HouseRoomPlacement(new HouseRoomPosition(3, 4, 0), "Kitchen", 0, []))
-                .Add(new HouseRoomPlacement(new HouseRoomPosition(4, 3, 0), "Workshop", 1, [new HouseFurnishing("Workbench", "WorkbenchWithLathe")]))
-        };
+        var (owner, houseOwner) = AddStarterPlayerWithRooms(fixture, player, new HouseRoomPlacement(new HouseRoomPosition(3, 4, 0), "Kitchen", 0, []), new HouseRoomPlacement(new HouseRoomPosition(4, 3, 0), "Workshop", 1, [new HouseFurnishing("Workbench", "WorkbenchWithLathe")]));
         owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 32);
         fixture.Give(owner, 2347, 1);
         fixture.Give(owner, 8794, 1);
@@ -1908,13 +1839,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
     {
         using var fixture = new Fixture();
         using var player = CreatePlayer();
-        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseTestData.StarterPlan);
-        var houseOwner = (IPlayerOwnedHouseOwner)owner;
-        var plan = houseOwner.HousePlan!;
-        houseOwner.HousePlan = plan with
-        {
-            Rooms = plan.Rooms.Add(new HouseRoomPlacement(new HouseRoomPosition(3, 4, 0), "Kitchen", 0, []))
-        };
+        var (owner, houseOwner) = AddStarterPlayerWithRooms(fixture, player, new HouseRoomPlacement(new HouseRoomPosition(3, 4, 0), "Kitchen", 0, []));
         owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, 67);
         fixture.Give(owner, 2347, 1);
         fixture.Give(owner, 8794, 1);
@@ -1941,12 +1866,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         Assert.AreEqual(13558, fixture.Find(owner, 25, 39, 13558).Id);
         Assert.AreEqual("TeakShelves2", houseOwner.HousePlan!.Rooms.Single(room => room.RoomKey == "Kitchen").Furnishings.Single().RecipeKey);
 
-        var exit = fixture.Find(owner, 27, 27, 13405);
-        fixture.MoveNear(owner, exit);
-        fixture.Houses.QueueAction(owner, exit, Leave);
-        await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
-        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        await ReenterBuildingModeAsync(fixture, owner);
         var shelfPiece = fixture.Find(owner, 25, 39, 13558);
         fixture.MoveNear(owner, shelfPiece);
         Assert.AreEqual(new ConstructionFurnitureKey("TeakShelves2"), fixture.Houses.FindInstalledFurniture(owner, shelfPiece)?.Key);
@@ -2023,12 +1943,7 @@ public sealed class PlayerOwnedHouseFurnitureTests
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.HasCount(8, DiningObjects(13300));
 
-        var exit = fixture.Find(owner, 27, 27, 13405);
-        fixture.MoveNear(owner, exit);
-        fixture.Houses.QueueAction(owner, exit, Leave);
-        await fixture.TickUntil(() => owner.Location.Dimension == 0);
-        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
-        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        await ReenterBuildingModeAsync(fixture, owner);
         Assert.HasCount(1, DiningObjects(13299));
         var rebuilt = DiningObjects(13300);
         Assert.HasCount(8, rebuilt);
@@ -2042,6 +1957,44 @@ public sealed class PlayerOwnedHouseFurnitureTests
         Assert.HasCount(4, DiningObjects(15299));
         Assert.IsEmpty(DiningObjects(15300));
         Assert.AreEqual(3100d, owner.Statistics.GetSkillExperience(StatisticsConstants.Construction));
+    }
+
+    private static async Task ReenterBuildingModeAsync(Fixture fixture, ICharacter owner)
+    {
+        var exit = fixture.Find(owner, 27, 27, 13405);
+        fixture.MoveNear(owner, exit);
+        fixture.Houses.QueueAction(owner, exit, Leave);
+        await fixture.TickUntil(() => owner.Location.Dimension == 0);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+    }
+
+    private static (ICharacter Owner, IPlayerOwnedHouseOwner HouseOwner) AddStarterPlayerWithRooms(Fixture fixture,
+        Scenario player, params HouseRoomPlacement[] rooms)
+    {
+        var owner = fixture.AddPlayer(player, 1, 0, PlayerOwnedHouseTestData.StarterPlan);
+        var houseOwner = (IPlayerOwnedHouseOwner)owner;
+        var plan = houseOwner.HousePlan!;
+        var updated = plan.Rooms;
+        foreach (var room in rooms)
+            updated = updated.Add(room);
+        houseOwner.HousePlan = plan with { Rooms = updated };
+        return (owner, houseOwner);
+    }
+
+    private static async Task<IGameObject> EnterWithOakStaircaseMaterialsAsync(Fixture fixture, ICharacter owner, int level)
+    {
+        owner.Statistics.SetSkillLevel(StatisticsConstants.Construction, level);
+        owner.Statistics.SetSkillExperience(StatisticsConstants.Construction, StatisticsHelpers.ExperienceForLevel(level));
+        fixture.Give(owner, 8778, 10);
+        fixture.Give(owner, 2353, 4);
+        fixture.Give(owner, 2347, 1);
+        fixture.Give(owner, 8794, 1);
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+        var marker = fixture.Find(owner, 27, 35, 15380);
+        fixture.MoveNear(owner, marker);
+        return marker;
     }
 
 }

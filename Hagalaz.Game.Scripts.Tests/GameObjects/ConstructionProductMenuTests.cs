@@ -278,7 +278,7 @@ public sealed class ConstructionProductMenuTests
         products.PerformMakeProductCallback(8014, 1);
         for (var tick = 0; tick < 7; tick++)
             task!.Tick();
-        var tablet = new BonesToBananasTablet(items);
+        var tablet = new BonesConversionTablet(items);
         var result = inventory.Items.Single(item => item != null)!;
         Assert.AreEqual(8014, result.Id);
         tablet.ItemClickedInInventory(ComponentClickType.LeftClick, result, owner);
@@ -421,13 +421,7 @@ public sealed class ConstructionProductMenuTests
         owner.Appearance.GetLook(part).Returns(female ? 45 : part == LookType.BeardLook ? 14 : 0);
         dialogue.PerformDialogueOptionClick(choice);
         styles.PerformDialogueOptionClick("Previous style");
-        owner.Appearance.DidNotReceive().SetColor(Arg.Any<ColorType>(), Arg.Any<int>());
-        owner.Appearance.Received(expected < 0 ? 0 : 1).SetLook(Arg.Any<LookType>(), Arg.Any<int>());
-        if (expected < 0)
-            return;
-        owner.Appearance.Received().SetLook(part, expected);
-        owner.Appearance.Received(1).DrawCharacter();
-        owner.Appearance.Received(1).Refresh();
+        AssertLookChanged(owner, part, expected);
     }
 
     [TestMethod]
@@ -448,6 +442,11 @@ public sealed class ConstructionProductMenuTests
         styles.PerformDialogueOptionClick(choice);
         owner.Appearance.DidNotReceive().SetLook(Arg.Any<LookType>(), Arg.Any<int>());
         cycle.PerformDialogueOptionClick("Next style");
+        AssertLookChanged(owner, part, expected);
+    }
+
+    private static void AssertLookChanged(ICharacter owner, LookType part, int expected)
+    {
         owner.Appearance.DidNotReceive().SetColor(Arg.Any<ColorType>(), Arg.Any<int>());
         owner.Appearance.Received(expected < 0 ? 0 : 1).SetLook(Arg.Any<LookType>(), Arg.Any<int>());
         if (expected < 0)
@@ -556,11 +555,7 @@ public sealed class ConstructionProductMenuTests
     {
         var target = Substitute.For<IGameObject>();
         var owner = Substitute.For<ICharacter>();
-        var (dialogue, accessor, widget) = SetUpDialogue(owner, target);
-        var itemService = Substitute.For<IItemService>();
-        var products = new InteractiveDialogueScript(accessor, itemService, Substitute.For<IWidgetOptionBuilder>());
-        owner.ServiceProvider.GetService(typeof(InteractiveDialogueScript)).Returns(products);
-        owner.Widgets.GetOpenWidget((int)DialogueInterfaces.InteractiveChatBox).Returns(widget);
+        var (dialogue, accessor, widget, itemService, products) = SetUpProductDialogue(owner, target);
         var catalog = Substitute.For<IConstructionCatalog>();
         catalog.Furniture.Returns([
             .. Recipes("Chair", 8309, 7), .. Recipes("KitchenTable", 8246, 3), .. Recipes("KitchenBarrel", 8239, 6),
@@ -676,11 +671,7 @@ public sealed class ConstructionProductMenuTests
     {
         var target = Substitute.For<IGameObject>();
         var owner = Substitute.For<ICharacter>();
-        var (dialogue, accessor, widget) = SetUpDialogue(owner, target);
-        var itemService = Substitute.For<IItemService>();
-        var products = new InteractiveDialogueScript(accessor, itemService, Substitute.For<IWidgetOptionBuilder>());
-        owner.ServiceProvider.GetService(typeof(InteractiveDialogueScript)).Returns(products);
-        owner.Widgets.GetOpenWidget((int)DialogueInterfaces.InteractiveChatBox).Returns(widget);
+        var (dialogue, accessor, widget, itemService, products) = SetUpProductDialogue(owner, target);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = Substitute.For<IConstructionCatalog>();
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), itemService, catalog);
@@ -1003,6 +994,17 @@ public sealed class ConstructionProductMenuTests
         houses.FindInstalledFurniture(owner, target).Returns(feeder);
         petScript.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
         owner.Received(1).SendChatMessage("The pet feeder is clean and ready for your house pets.");
+    }
+
+    private static (DefaultDialogueScript Dialogue, ICharacterContextAccessor Accessor, IWidget Widget, IItemService Items, InteractiveDialogueScript Products) SetUpProductDialogue(
+        ICharacter owner, IGameObject target)
+    {
+        var (dialogue, accessor, widget) = SetUpDialogue(owner, target);
+        var itemService = Substitute.For<IItemService>();
+        var products = new InteractiveDialogueScript(accessor, itemService, Substitute.For<IWidgetOptionBuilder>());
+        owner.ServiceProvider.GetService(typeof(InteractiveDialogueScript)).Returns(products);
+        owner.Widgets.GetOpenWidget((int)DialogueInterfaces.InteractiveChatBox).Returns(widget);
+        return (dialogue, accessor, widget, itemService, products);
     }
 
     private static (DefaultDialogueScript Dialogue, ICharacterContextAccessor Accessor, IWidget Widget) SetUpDialogue(ICharacter owner, IGameObject target)

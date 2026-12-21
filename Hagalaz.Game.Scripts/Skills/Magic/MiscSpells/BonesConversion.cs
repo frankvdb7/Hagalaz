@@ -8,6 +8,15 @@ namespace Hagalaz.Game.Scripts.Skills.Magic.MiscSpells;
 
 internal static class BonesConversion
 {
+    public static bool Cast(ICharacter caster, IItemBuilder itemBuilder, MagicMiscSpellDto definition, int productId)
+    {
+        if (!CheckRequirements(caster, definition))
+            return false;
+
+        RemoveRequirements(caster, definition);
+        return TryConvert(caster, itemBuilder, productId, definition.BaseExperience);
+    }
+
     public static bool CheckRequirements(ICharacter caster, MagicMiscSpellDto definition) =>
         caster.Magic.CheckMagicLevel(definition.RequiredLevel) &&
         caster.Magic.CheckRunes(definition.RequiredRunes.ToArray(), definition.RequiredRuneCounts.ToArray());

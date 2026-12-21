@@ -80,18 +80,12 @@ public sealed class MagicMiscSpellCatalogTests
     }
 
     private static SkillsMagicMiscSpellDefinition[] CreateDefinitions() =>
-    [
-        new() { SpellId = "BonesToBananas", RequiredLevel = 15, BaseExperience = 25m, RequiredRunes = "557,555,561", RequiredRuneCounts = "2,2,1" },
-        new() { SpellId = "BonesToPeaches", RequiredLevel = 60, BaseExperience = 35.5m, RequiredRunes = "561,555,557", RequiredRuneCounts = "2,4,4" },
-        new() { SpellId = "LowLevelAlchemy", RequiredLevel = 21, BaseExperience = 31m, RequiredRunes = "554,561", RequiredRuneCounts = "3,1" },
-        new() { SpellId = "HighLevelAlchemy", RequiredLevel = 55, BaseExperience = 65m, RequiredRunes = "554,561", RequiredRuneCounts = "5,1" },
-        new() { SpellId = "EnchantSapphire", RequiredLevel = 7, BaseExperience = 17.5m, RequiredRunes = "564,555", RequiredRuneCounts = "1,1" },
-        new() { SpellId = "EnchantEmerald", RequiredLevel = 27, BaseExperience = 37m, RequiredRunes = "564,556", RequiredRuneCounts = "1,3" },
-        new() { SpellId = "EnchantRuby", RequiredLevel = 49, BaseExperience = 59m, RequiredRunes = "564,554", RequiredRuneCounts = "1,5" },
-        new() { SpellId = "EnchantDiamond", RequiredLevel = 57, BaseExperience = 67m, RequiredRunes = "564,557", RequiredRuneCounts = "1,10" },
-        new() { SpellId = "EnchantDragonstone", RequiredLevel = 68, BaseExperience = 78m, RequiredRunes = "564,555,557", RequiredRuneCounts = "1,15,15" },
-        new() { SpellId = "EnchantOnyx", RequiredLevel = 87, BaseExperience = 97m, RequiredRunes = "564,557,554", RequiredRuneCounts = "1,20,20" }
-    ];
+        Hagalaz.Database.Migrations.Seeding.MagicMiscSpellDefinitionSeeder.CreateDefinitions()
+            .Select(row => new SkillsMagicMiscSpellDefinition
+            {
+                SpellId = row.SpellId, RequiredLevel = row.RequiredLevel, BaseExperience = row.BaseExperience,
+                RequiredRunes = row.RequiredRunes, RequiredRuneCounts = row.RequiredRuneCounts
+            }).ToArray();
 
     private static void AssertDefinition(MagicMiscSpellDto definition, int level, double experience, RuneType[] runes, int[] counts)
     {

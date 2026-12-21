@@ -26,15 +26,6 @@ namespace Hagalaz.Game.Scripts.Skills.Magic.MiscSpells
         ///     Casts the spell.
         /// </summary>
         /// <returns></returns>
-        public bool Cast()
-        {
-            if (!BonesConversion.CheckRequirements(_caster, _definition))
-            {
-                return false;
-            }
-
-            BonesConversion.RemoveRequirements(_caster, _definition);
-            return BonesConversion.TryConvert(_caster, _itemBuilder, 1963, _definition.BaseExperience);
-        }
+        public bool Cast() => BonesConversion.Cast(_caster, _itemBuilder, _definition, 1963);
     }
 }
