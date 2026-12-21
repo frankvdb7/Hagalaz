@@ -134,7 +134,7 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
     }
 
     private static void OfferPage(ICharacter clicker, IGameObject target, IEnumerable<(string Text, Action Run)> choices,
-        int count, int offset, Action<int> openPage)
+        int count, int offset, Action<int> openPage, string cancel = "Cancel")
     {
         const int pageSize = 3;
         var page = choices.Skip(offset).Take(pageSize).ToList();
@@ -144,7 +144,7 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
             page.Add((next == 0 ? "First page" : "Next page", () => openPage(next)));
         }
 
-        OfferChoices(clicker, target, page);
+        OfferChoices(clicker, target, page, cancel);
     }
 
     private void ShowProducts(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action,
@@ -213,11 +213,18 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
     internal static void OfferChoices(ICharacter clicker, IGameObject target, IEnumerable<(string Text, Action Run)> options,
         string cancel = "Cancel")
     {
+        var choices = options.ToArray();
+        if (choices.Length > 4)
+        {
+            void OpenChoicePage(int offset) => OfferPage(clicker, target, choices, choices.Length, offset, OpenChoicePage, cancel);
+            OpenChoicePage(0);
+            return;
+        }
+
         var dialogue = clicker.ServiceProvider.GetRequiredService<DefaultDialogueScript>();
         if (!clicker.Widgets.OpenDialogue(dialogue, false, target))
             return;
 
-        var choices = options.ToArray();
         var open = true;
         dialogue.AttachDialogueOptionClickHandler(cancel, (_, _) =>
         {

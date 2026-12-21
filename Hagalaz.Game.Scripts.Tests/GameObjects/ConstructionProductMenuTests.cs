@@ -930,7 +930,11 @@ public sealed class ConstructionProductMenuTests
     {
         var target = Substitute.For<IGameObject>();
         var owner = Substitute.For<ICharacter>();
-        var (dialogue, _, _) = SetUpDialogue(owner, target);
+        var (dialogue, accessor, widget) = SetUpDialogue(owner, target);
+        var page2 = new DefaultDialogueScript(accessor);
+        page2.Initialize(widget);
+        owner.ServiceProvider.GetService(typeof(DefaultDialogueScript)).Returns(_ => dialogue, _ => page2);
+        owner.Widgets.OpenDialogue(Arg.Any<DefaultDialogueScript>(), false, target).Returns(true);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var bench = ConstructionTestDefinitions.Furniture("ClockmakingBench4", 13712, 8383, 42, [], [], 0, 2347, 8794, 120,
             "ClockmakingBench", PredecessorKey: "ClockmakingBench3",
@@ -950,7 +954,8 @@ public sealed class ConstructionProductMenuTests
         script.Initialize(target);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
-        dialogue.PerformDialogueOptionClick("Clockwork cat");
+        dialogue.PerformDialogueOptionClick("Next page");
+        page2.PerformDialogueOptionClick("Clockwork cat");
 
         crafting.Received(1).MakeClockworkToy(owner, 7771);
     }
