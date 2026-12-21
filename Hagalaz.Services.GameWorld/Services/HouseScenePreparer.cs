@@ -149,11 +149,7 @@ internal sealed class HouseScenePreparer(MapRegionService maps, IConstructionCat
                  (!stored.IsEmpty && (recipe is null || recipe.Content.StorageCapacity <= 0 || stored.Length > recipe.Content.StorageCapacity ||
                      stored.Any(id => id <= 0) || stored.Distinct().Count() != stored.Length))))
                 throw new InvalidOperationException($"Room '{room.RoomKey}' contains an invalid furniture placement.");
-            var mappedHotspot = room.Position.Floor == 1 && hotspot.FurnitureGroup == ConstructionFurnitureGroup.HallStairsOrRug
-                ? hotspot with { AdditionalMarkerIds = hotspot.AdditionalMarkerIds.Select(id => id + 1).ToImmutableArray() }
-                : room.Position.Floor == 1 && hotspot.FurnitureGroup.Value == "ChapelWindow"
-                    ? hotspot with { PrimaryMarkerId = hotspot.PrimaryMarkerId - 2 }
-                    : hotspot;
+            var mappedHotspot = hotspot.ForFloor(room.Position.Floor);
             var descends = furnishing?.Descends == true;
             if (descends && (recipe is null || !HouseRoomGeometry.CanBuildDescending(recipe, room.Position.Floor)))
                 throw new InvalidOperationException($"Room '{room.RoomKey}' contains a stair in an invalid direction.");

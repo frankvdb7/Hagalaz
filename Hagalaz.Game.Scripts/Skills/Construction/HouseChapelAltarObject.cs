@@ -8,7 +8,7 @@ using Hagalaz.Game.Scripts.GameObjects.Altars;
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
 public sealed class HouseChapelAltarObject(HouseConstructionInteraction construction, IPlayerOwnedHouseService houses,
-    IPrayerService prayer) : HouseFurnitureObject(construction)
+    IHouseFeatureService features, IPrayerService prayer) : HouseFurnitureObject(construction)
 {
     internal const int GildedAltarId = 13197;
 
@@ -28,7 +28,7 @@ public sealed class HouseChapelAltarObject(HouseConstructionInteraction construc
 
     private double OfferingMultiplier(ICharacter character)
     {
-        var multiplier = houses.FindChapelOfferingMultiplier(character, Owner);
+        var multiplier = features.FindChapelOfferingMultiplier(character, Owner);
         if (multiplier > 0 || Owner.Id != GildedAltarId || houses.IsInHouse(character) || Owner.IsDisabled ||
             Owner.Location.Dimension != character.Location.Dimension || Owner.Location.Z != character.Location.Z ||
             !character.Location.WithinDistance(Owner.Location, 3))

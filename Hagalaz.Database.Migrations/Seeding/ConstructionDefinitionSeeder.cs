@@ -1,50 +1,16 @@
 using Hagalaz.Data;
 using Hagalaz.Data.Entities;
+using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 
 namespace Hagalaz.Database.Migrations.Seeding;
 
 public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGameWorldSeeder
 {
-    private sealed record FurnitureContent(int[] SupplyItemIds, int BarrelDrinkId = 0, int LitObjectId = 0,
-        [property: JsonPropertyName("RugCornerObjectId")] int CornerObjectId = 0,
-        bool SupportsKettle = false, bool IsGardenPlant = false,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ToolStorePiece[]? ToolStorePieces = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool BurnsIncense = false,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double PrayerOfferingMultiplier = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int DownstairsObjectId = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsDungeonEntrance = false,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int OpenTrapdoorObjectId = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int OublietteLadderObjectId = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ThroneRoomBenchObjectId = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int FirstDirectedPortalObjectId = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int RequiredRunecraftingLevel = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int OpenObjectId = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int StorageCapacity = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int MaxStaffRuneCost = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int LecternEagleTier = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int LecternDemonTier = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClockworkProduct[]? ClockworkProducts = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int RepairTier = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TeleportDestination[]? TeleportDestinations = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AppearanceOptions? AppearanceOptions = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InteractionMessage = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FailMessage = null);
-
-    private sealed record ClockworkProduct(int ItemId, string Name);
-
-    private sealed record TeleportDestination(string Name, int X, int Y, int Z = 0, int Distance = 2);
-
-    private sealed record AppearanceOptions(int Beards = 0, int MaleHair = 0, int FemaleHair = 0,
-        int HairColours = 0, int FemaleHairColours = 0, int ShoeColours = 0, int TopColours = 0, int LegColours = 0,
-        bool HasHands = false, bool HasSleeves = false, bool HasTops = false, bool HasLegs = false);
-
-    private sealed record ToolStorePiece(int ObjectId, int[] ItemIds);
-
-    private static readonly ToolStorePiece[] ToolStores =
+    private static readonly ConstructionToolStorePiece[] ToolStores =
     [
         new(13699, [8794, 2347, 1755, 1735]),
         new(13700, [1925, 946, 952, 590]),
@@ -53,8 +19,8 @@ public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGa
         new(13703, [5341, 952, 5325, 5343, 5331, 5329])
     ];
 
-    private static readonly IReadOnlyDictionary<string, FurnitureContent> FurnitureContents =
-        new Dictionary<string, FurnitureContent>(StringComparer.Ordinal)
+    private static readonly IReadOnlyDictionary<string, ConstructionFurnitureContent> FurnitureContents =
+        new Dictionary<string, ConstructionFurnitureContent>(StringComparer.Ordinal)
         {
             ["OakStaircase"] = new([], DownstairsObjectId: 13498),
             ["TeakStaircase"] = new([], DownstairsObjectId: 13500),
@@ -826,104 +792,48 @@ public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGa
                 InitialRoomLimit = 20,
                 PlotWidthsJson = JsonSerializer.Serialize(new[] { new { RequiredLevel = 15, Limit = 4 }, new { RequiredLevel = 30, Limit = 5 }, new { RequiredLevel = 45, Limit = 6 }, new { RequiredLevel = 60, Limit = 7 } }),
                 RoomLimitsJson = JsonSerializer.Serialize(new[] { new { RequiredLevel = 1, Limit = 20 }, new { RequiredLevel = 38, Limit = 21 }, new { RequiredLevel = 44, Limit = 22 }, new { RequiredLevel = 50, Limit = 23 }, new { RequiredLevel = 56, Limit = 24 }, new { RequiredLevel = 62, Limit = 25 }, new { RequiredLevel = 68, Limit = 26 }, new { RequiredLevel = 74, Limit = 27 }, new { RequiredLevel = 80, Limit = 28 }, new { RequiredLevel = 86, Limit = 29 }, new { RequiredLevel = 92, Limit = 30 }, new { RequiredLevel = 96, Limit = 31 }, new { RequiredLevel = 99, Limit = 32 } }),
-                HouseContentJson = JsonSerializer.Serialize(new
-                {
-                    Entrance = new { X = 2951, Y = 3222, Z = 0, Dimension = 0 },
-                    EntranceObjectId = 15478,
-                    ReturnPosition = new { X = 2953, Y = 3224, Z = 0, Dimension = 0 },
-                    ExitPortalObjectId = 13405,
-                    GardenCentrepieceObjectId = 15361,
-                    DoorwayObjectIds = new[] { 15307, 15308, 15313, 15314, 15317 },
-                    StarterRoomKey = new { Value = "Garden" },
-                    StarterRoomPosition = new { X = 3, Y = 3, Floor = 0 },
-                    Features = new
-                    {
-                        Fireplace = new { LogItemId = 1511, Experience = 80, BurnTicks = 50 },
-                        ChapelLamp = new { IncenseItemId = 251, BurnTicks = 217 },
-                        Lectern = new
-                        {
-                            SoftClayItemId = 1761,
-                            TeleportTablets = new[]
-                            {
-                                new { SpellButtonId = 40, TabletItemId = 8007, RequiredEagleTier = 0 },
-                                new { SpellButtonId = 43, TabletItemId = 8008, RequiredEagleTier = 1 },
-                                new { SpellButtonId = 46, TabletItemId = 8009, RequiredEagleTier = 1 },
-                                new { SpellButtonId = 51, TabletItemId = 8010, RequiredEagleTier = 2 }
-                            },
-                            EnchantTablets = new[]
-                            {
-                                new { SpellId = 0, TabletItemId = 8014, RequiredDemonTier = 1 },
-                                new { SpellId = 1, TabletItemId = 8015, RequiredDemonTier = 3 },
-                                new { SpellId = 4, TabletItemId = 8016, RequiredDemonTier = 1 },
-                                new { SpellId = 5, TabletItemId = 8017, RequiredDemonTier = 2 },
-                                new { SpellId = 6, TabletItemId = 8018, RequiredDemonTier = 2 },
-                                new { SpellId = 7, TabletItemId = 8019, RequiredDemonTier = 3 },
-                                new { SpellId = 8, TabletItemId = 8020, RequiredDemonTier = 3 },
-                                new { SpellId = 9, TabletItemId = 8021, RequiredDemonTier = 3 }
-                            }
-                        },
-                        StudyCrystal = new
-                        {
-                            Elements = new[]
-                            {
-                                new { Name = "Air", RuneItemId = 556 },
-                                new { Name = "Water", RuneItemId = 555 },
-                                new { Name = "Earth", RuneItemId = 557 },
-                                new { Name = "Fire", RuneItemId = 554 }
-                            },
-                            StaffFamilies = new[]
-                            {
-                                new { RuneCost = 0, StaffItemIds = new[] { 1381, 1383, 1385, 1387 } },
-                                new { RuneCost = 100, StaffItemIds = new[] { 1397, 1395, 1399, 1393 } },
-                                new { RuneCost = 1000, StaffItemIds = new[] { 1405, 1403, 1407, 1401 } }
-                            }
-                        },
-                        JunkRepairs = new[]
-                        {
-                            new
-                            {
-                                DamagedItemId = 687, MinimumRepairTier = 1, SkillId = 9, Experience = 8,
-                                Results = new[] { new { ItemId = 882, UpperRoll = 35 }, new { ItemId = 884, UpperRoll = 77 }, new { ItemId = 886, UpperRoll = 95 }, new { ItemId = 888, UpperRoll = 100 } }
-                            },
-                            new
-                            {
-                                DamagedItemId = 689, MinimumRepairTier = 1, SkillId = 12, Experience = 14,
-                                Results = new[] { new { ItemId = 1379, UpperRoll = 52 }, new { ItemId = 1381, UpperRoll = 64 }, new { ItemId = 1383, UpperRoll = 76 }, new { ItemId = 1385, UpperRoll = 88 }, new { ItemId = 1387, UpperRoll = 100 } }
-                            },
-                            new
-                            {
-                                DamagedItemId = 686, MinimumRepairTier = 2, SkillId = 13, Experience = 25,
-                                Results = new[] { new { ItemId = 1277, UpperRoll = 25 }, new { ItemId = 1279, UpperRoll = 75 }, new { ItemId = 1281, UpperRoll = 87 }, new { ItemId = 1283, UpperRoll = 94 }, new { ItemId = 1285, UpperRoll = 98 }, new { ItemId = 1287, UpperRoll = 99 }, new { ItemId = 1289, UpperRoll = 100 } }
-                            },
-                            new
-                            {
-                                DamagedItemId = 697, MinimumRepairTier = 3, SkillId = 13, Experience = 25,
-                                Results = new[] { new { ItemId = 1117, UpperRoll = 25 }, new { ItemId = 1115, UpperRoll = 75 }, new { ItemId = 1119, UpperRoll = 87 }, new { ItemId = 1125, UpperRoll = 94 }, new { ItemId = 1121, UpperRoll = 98 }, new { ItemId = 1123, UpperRoll = 99 }, new { ItemId = 1127, UpperRoll = 100 } }
-                            }
-                        },
-                        BedroomAppearance = new
-                        {
-                            Beards = new[] { 14, 10, 11, 12, 13, 15, 16, 17 },
-                            MaleHair = new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 },
-                            FemaleHair = new[] { 45, 46, 47, 48, 49, 50, 51, 52, 53, 54 },
-                            MaleHands = new[] { 33, 34 },
-                            FemaleHands = new[] { 67, 68 },
-                            MaleSleeves = new[] { 26, 27, 28, 29, 30, 31 },
-                            FemaleSleeves = new[] { 61, 62, 63, 64, 65 },
-                            MaleTops = new[] { 18, 19, 20, 21, 22, 23, 24 },
-                            FemaleTops = new[] { 56, 57, 58, 59, 60 },
-                            MaleLegs = new[] { 36, 37, 38, 39 },
-                            FemaleLegs = new[] { 70, 71, 72, 73, 74, 75, 76, 77 }
-                        },
-                        PortalDestinations = new[]
-                        {
-                            new { Key = "Varrock", SpellButtonId = 40, ModelOffset = 0 },
-                            new { Key = "Lumbridge", SpellButtonId = 43, ModelOffset = 1 },
-                            new { Key = "Falador", SpellButtonId = 46, ModelOffset = 2 },
-                            new { Key = "Camelot", SpellButtonId = 51, ModelOffset = 3 }
-                        }
-                    }
-                })
+                HouseContentJson = JsonSerializer.Serialize(new ConstructionHouseContent(
+                    new ConstructionWorldPosition(2951, 3222, 0, 0), 15478,
+                    new ConstructionWorldPosition(2953, 3224, 0, 0), 13405, 15361,
+                    [15307, 15308, 15313, 15314, 15317],
+                    ConstructionRoomKey.Garden, new ConstructionRoomGridPosition(3, 3, 0),
+                    new ConstructionFeatureContent(
+                        new ConstructionFireplaceContent(1511, 80, 50),
+                        new ConstructionChapelLampContent(251, 217),
+                        new ConstructionLecternContent(1761,
+                            [new(40, 8007, 0), new(43, 8008, 1), new(46, 8009, 1), new(51, 8010, 2)],
+                            [
+                                new(MagicMiscSpellId.BonesToBananas, 8014, 1),
+                                new(MagicMiscSpellId.BonesToPeaches, 8015, 3),
+                                new(MagicMiscSpellId.EnchantSapphire, 8016, 1),
+                                new(MagicMiscSpellId.EnchantEmerald, 8017, 2),
+                                new(MagicMiscSpellId.EnchantRuby, 8018, 2),
+                                new(MagicMiscSpellId.EnchantDiamond, 8019, 3),
+                                new(MagicMiscSpellId.EnchantDragonstone, 8020, 3),
+                                new(MagicMiscSpellId.EnchantOnyx, 8021, 3)
+                            ]),
+                        new ConstructionStudyCrystalContent(
+                            [new("Air", 556), new("Water", 555), new("Earth", 557), new("Fire", 554)],
+                            [
+                                new(0, [1381, 1383, 1385, 1387]),
+                                new(100, [1397, 1395, 1399, 1393]),
+                                new(1000, [1405, 1403, 1407, 1401])
+                            ]),
+                        [
+                            new(687, 1, StatisticsConstants.Fletching, 8, [new(882, 35), new(884, 77), new(886, 95), new(888, 100)]),
+                            new(689, 1, StatisticsConstants.Crafting, 14, [new(1379, 52), new(1381, 64), new(1383, 76), new(1385, 88), new(1387, 100)]),
+                            new(686, 2, StatisticsConstants.Smithing, 25, [new(1277, 25), new(1279, 75), new(1281, 87), new(1283, 94), new(1285, 98), new(1287, 99), new(1289, 100)]),
+                            new(697, 3, StatisticsConstants.Smithing, 25, [new(1117, 25), new(1115, 75), new(1119, 87), new(1125, 94), new(1121, 98), new(1123, 99), new(1127, 100)])
+                        ],
+                        new ConstructionBedroomAppearanceContent(
+                            [14, 10, 11, 12, 13, 15, 16, 17],
+                            [0, 1, 2, 3, 4, 5, 6, 7, 8],
+                            [45, 46, 47, 48, 49, 50, 51, 52, 53, 54],
+                            [33, 34], [67, 68],
+                            [26, 27, 28, 29, 30, 31], [61, 62, 63, 64, 65],
+                            [18, 19, 20, 21, 22, 23, 24], [56, 57, 58, 59, 60],
+                            [36, 37, 38, 39], [70, 71, 72, 73, 74, 75, 76, 77]),
+                        [new("Varrock", 40, 0), new("Lumbridge", 43, 1), new("Falador", 46, 2), new("Camelot", 51, 3)])))
             });
         }
 
@@ -1024,8 +934,8 @@ public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGa
                 }).ToList(),
                 Experience = experience,
                 ContentJson = JsonSerializer.Serialize(FurnitureContents.GetValueOrDefault(key) ??
-                    new FurnitureContent([], CornerObjectId: corner, IsGardenPlant: isGardenPlant,
-                        ToolStorePieces: toolStoreTier > 0 ? ToolStores[..toolStoreTier] : null,
+                    new ConstructionFurnitureContent([], CornerObjectId: corner, IsGardenPlant: isGardenPlant,
+                        ToolStorePieces: toolStoreTier > 0 ? [.. ToolStores[..toolStoreTier]] : default,
                         OpenObjectId: openObjectId, StorageCapacity: storageCapacity))
             });
         }

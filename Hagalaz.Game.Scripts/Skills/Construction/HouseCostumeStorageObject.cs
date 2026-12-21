@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-public sealed class HouseCostumeStorageObject(HouseConstructionInteraction construction, IPlayerOwnedHouseService houses,
+public sealed class HouseCostumeStorageObject(HouseConstructionInteraction construction, IHouseFeatureService features,
     HouseConstructionMenu menu) : HouseFurnitureObject(construction)
 {
     protected override bool TryHandleFurnitureClick(ICharacter clicker, GameObjectClickType clickType)
@@ -59,7 +59,7 @@ public sealed class HouseCostumeStorageObject(HouseConstructionInteraction const
             return true;
         }
 
-        houses.QueueStoreCostumeItem(character, Owner, used.Id);
+        features.QueueStoreCostumeItem(character, Owner, used.Id);
         return true;
     }
 

@@ -139,7 +139,7 @@ public sealed class HouseFireplaceTests
             var builder = Substitute.For<IItemBuilder>();
             var catalog = ConstructionTestData.CreateCatalog();
             var kitchen = new KitchenSupplies(builder, Substitute.For<IItemService>(), catalog);
-            var interaction = new HouseConstructionInteraction(_houses, new HouseConstructionMenu(_houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+            var interaction = new HouseConstructionInteraction(_houses, new HouseConstructionMenu(_houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen), catalog);
             Script = new HouseFireplaceObject(interaction);
             Script.Initialize(Target);
         }

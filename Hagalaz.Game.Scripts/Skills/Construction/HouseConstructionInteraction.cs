@@ -10,9 +10,10 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-public sealed class HouseConstructionInteraction(IPlayerOwnedHouseService houses, HouseConstructionMenu menu)
+public sealed class HouseConstructionInteraction(IPlayerOwnedHouseService houses, HouseConstructionMenu menu,
+    IConstructionCatalog catalog)
 {
-    internal IConstructionCatalog Catalog => menu.Catalog;
+    internal IConstructionCatalog Catalog => catalog;
     public bool TryHandleClick(ICharacter clicker, IGameObject target, GameObjectClickType clickType)
     {
         var installed = clickType is GameObjectClickType.Option1Click or GameObjectClickType.Option2Click or GameObjectClickType.Option3Click

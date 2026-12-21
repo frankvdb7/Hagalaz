@@ -15,7 +15,7 @@ namespace Hagalaz.Services.GameWorld.Services;
 
 internal sealed class PlayerOwnedHouseService(IConstructionSkillService construction, IConstructionCatalog catalog, CharacterSnapshotCommitter snapshots,
     IRsTaskService scheduler, HouseVisitService visits, HouseRoomConstructionService rooms,
-    HouseFurnitureConstructionService furniture) : IPlayerOwnedHouseService
+    HouseFurnitureConstructionService furniture) : IPlayerOwnedHouseService, IHouseFeatureService
 {
     private readonly HashSet<ICharacter> _pending = new(ReferenceEqualityComparer.Instance);
 

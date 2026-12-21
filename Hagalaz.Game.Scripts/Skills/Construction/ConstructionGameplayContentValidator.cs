@@ -17,7 +17,8 @@ public sealed class ConstructionGameplayContentValidator : IConstructionGameplay
             throw new InvalidOperationException("The configured Construction starter room is unavailable.");
 
         ValidateKitchenContent(kitchen);
-        ValidateFurnitureBehaviorContent(kitchen, furniture);
+        ValidateFeatureContent(house.Features);
+        ValidateFurnitureBehaviorContent(house, kitchen, furniture);
         ValidateFurnitureCatalog(furniture);
         ValidateFurnitureObjects(furniture, house.Features?.PortalDestinations);
     }
@@ -48,10 +49,55 @@ public sealed class ConstructionGameplayContentValidator : IConstructionGameplay
             throw new InvalidOperationException("A Construction drink definition is invalid.");
     }
 
-    private static void ValidateFurnitureBehaviorContent(ConstructionKitchenContent kitchen,
+    private static void ValidateFeatureContent(ConstructionFeatureContent? features)
+    {
+        if (features is null)
+            return;
+
+        if (features.Fireplace.LogItemId <= 0 || features.Fireplace.Experience <= 0 || features.Fireplace.BurnTicks <= 0 ||
+            features.ChapelLamp.IncenseItemId <= 0 || features.ChapelLamp.BurnTicks <= 0 ||
+            features.Lectern.SoftClayItemId <= 0 || features.Lectern.TeleportTablets.IsDefaultOrEmpty ||
+            features.Lectern.EnchantTablets.IsDefaultOrEmpty ||
+            features.Lectern.TeleportTablets.Any(t => t.SpellButtonId <= 0 || t.TabletItemId <= 0 || t.RequiredEagleTier < 0) ||
+            features.Lectern.EnchantTablets.Any(t => !Enum.IsDefined(t.SpellId) || t.TabletItemId <= 0 || t.RequiredDemonTier <= 0) ||
+            features.StudyCrystal.Elements.IsDefaultOrEmpty || features.StudyCrystal.StaffFamilies.IsDefaultOrEmpty ||
+            features.StudyCrystal.Elements.Any(e => string.IsNullOrWhiteSpace(e.Name) || e.RuneItemId <= 0) ||
+            features.StudyCrystal.StaffFamilies.Any(f => f.RuneCost < 0 || f.StaffItemIds.Length != features.StudyCrystal.Elements.Length || f.StaffItemIds.Any(id => id <= 0)) ||
+            features.JunkRepairs.IsDefaultOrEmpty || features.JunkRepairs.Any(IsInvalidJunkRepair) ||
+            features.BedroomAppearance.Beards.IsDefaultOrEmpty || features.BedroomAppearance.MaleHair.IsDefaultOrEmpty ||
+            features.BedroomAppearance.FemaleHair.IsDefaultOrEmpty || features.BedroomAppearance.MaleHands.IsDefaultOrEmpty ||
+            features.BedroomAppearance.FemaleHands.IsDefaultOrEmpty || features.BedroomAppearance.MaleSleeves.IsDefaultOrEmpty ||
+            features.BedroomAppearance.FemaleSleeves.IsDefaultOrEmpty || features.BedroomAppearance.MaleTops.IsDefaultOrEmpty ||
+            features.BedroomAppearance.FemaleTops.IsDefaultOrEmpty || features.BedroomAppearance.MaleLegs.IsDefaultOrEmpty ||
+            features.BedroomAppearance.FemaleLegs.IsDefaultOrEmpty ||
+            features.PortalDestinations.IsDefaultOrEmpty ||
+            features.PortalDestinations.Any(d => string.IsNullOrWhiteSpace(d.Key) || d.SpellButtonId <= 0 || d.ModelOffset < 0) ||
+            features.PortalDestinations.Select(d => d.Key).Distinct().Count() != features.PortalDestinations.Length)
+            throw new InvalidOperationException("The Construction feature content definition is invalid.");
+    }
+
+    private static bool IsInvalidJunkRepair(ConstructionJunkRepairRule rule)
+    {
+        if (rule.DamagedItemId <= 0 || rule.MinimumRepairTier is < 1 or > 3 ||
+            rule.SkillId < 0 || rule.SkillId >= StatisticsConstants.SkillsCount || rule.Experience <= 0 ||
+            rule.Results.IsDefaultOrEmpty)
+            return true;
+
+        var previous = 0;
+        foreach (var result in rule.Results)
+        {
+            if (result.ItemId <= 0 || result.UpperRoll <= previous || result.UpperRoll > 100)
+                return true;
+            previous = result.UpperRoll;
+        }
+
+        return previous != 100;
+    }
+
+    private static void ValidateFurnitureBehaviorContent(ConstructionHouseContent house, ConstructionKitchenContent kitchen,
         ImmutableArray<ConstructionFurnitureDefinition> furniture)
     {
-        if (furniture.FirstOrDefault(HasInvalidBehaviorContent) is { } invalidRecipe)
+        if (furniture.FirstOrDefault(recipe => HasInvalidBehaviorContent(recipe, house.Features)) is { } invalidRecipe)
             throw new InvalidOperationException($"The Construction furniture behavior for '{invalidRecipe.Key}' is incomplete or incompatible.");
 
         if (furniture.FirstOrDefault(recipe => recipe.HotspotGroup == ConstructionFurnitureGroup.KitchenBarrel &&
@@ -59,7 +105,7 @@ public sealed class ConstructionGameplayContentValidator : IConstructionGameplay
             throw new InvalidOperationException($"The Construction barrel '{barrel.Key}' has no matching drink definition.");
     }
 
-    private static bool HasInvalidBehaviorContent(ConstructionFurnitureDefinition recipe)
+    private static bool HasInvalidBehaviorContent(ConstructionFurnitureDefinition recipe, ConstructionFeatureContent? features)
     {
         var content = recipe.Content;
         var requiresLitObject = recipe.HotspotGroup == ConstructionFurnitureGroup.Fireplace ||
@@ -98,8 +144,24 @@ public sealed class ConstructionGameplayContentValidator : IConstructionGameplay
             content.StorageCapacity < 0 || (content.StorageCapacity > 0) != hasStorageCapacity ||
             content.DownstairsObjectId < 0 ||
             content.DownstairsObjectId > 0 && recipe.HotspotGroup != ConstructionFurnitureGroup.HallStairsOrRug ||
+            content.MaxStaffRuneCost < 0 || content.MaxStaffRuneCost > 0 && recipe.HotspotGroup != ConstructionFurnitureGroup.StudyCrystal ||
+            content.LecternEagleTier is < 0 or > 2 || content.LecternDemonTier is < 0 or > 3 ||
+            content.LecternEagleTier > 0 && content.LecternDemonTier > 0 ||
+            (content.LecternEagleTier > 0 || content.LecternDemonTier > 0) && recipe.HotspotGroup != ConstructionFurnitureGroup.StudyLectern ||
+            !content.ClockworkProducts.IsDefaultOrEmpty && (recipe.HotspotGroup != ConstructionFurnitureGroup.ClockmakingBench ||
+                content.ClockworkProducts.Any(p => p.ItemId <= 0 || string.IsNullOrWhiteSpace(p.Name))) ||
+            content.RepairTier is < 0 or > 3 || (content.RepairTier > 0) != (recipe.HotspotGroup == ConstructionFurnitureGroup.WorkshopRepair) ||
+            !content.TeleportDestinations.IsDefaultOrEmpty && content.TeleportDestinations.Any(d => string.IsNullOrWhiteSpace(d.Name) || d.Distance < 0) ||
+            (content.AppearanceOptions is not null) != (recipe.HotspotGroup == ConstructionFurnitureGroup.Wardrobe || recipe.HotspotGroup == ConstructionFurnitureGroup.Dresser) ||
+            content.AppearanceOptions is { } appearance && HasInvalidAppearanceOptions(appearance, features?.BedroomAppearance) ||
             (altar ? content.PrayerOfferingMultiplier is < 1 or > 2.5 : content.PrayerOfferingMultiplier != 0);
     }
+
+    private static bool HasInvalidAppearanceOptions(ConstructionAppearanceOptions options, ConstructionBedroomAppearanceContent? appearance) =>
+        options.Beards < 0 || options.MaleHair < 0 || options.FemaleHair < 0 || options.HairColours < 0 ||
+        options.FemaleHairColours < 0 || options.ShoeColours < 0 || options.TopColours < 0 || options.LegColours < 0 ||
+        appearance is not null && (options.Beards > appearance.Beards.Length ||
+            options.MaleHair > appearance.MaleHair.Length || options.FemaleHair > appearance.FemaleHair.Length);
 
     private static void ValidateFurnitureCatalog(ImmutableArray<ConstructionFurnitureDefinition> furniture)
     {

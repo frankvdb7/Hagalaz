@@ -147,6 +147,17 @@ public sealed record ConstructionHotspotDefinition(ConstructionRoomKey RoomKey, 
         return MarkerIds().All(available.Contains);
     }
 
+    public ConstructionHotspotDefinition ForFloor(int floor) => floor != 1 ? this : FurnitureGroup switch
+    {
+        var group when group == ConstructionFurnitureGroup.HallStairsOrRug =>
+            this with { AdditionalMarkerIds = AdditionalMarkerIds.Select(id => id + 1).ToImmutableArray() },
+        var group when group.Value == "ChapelWindow" =>
+            this with { PrimaryMarkerId = PrimaryMarkerId - 2 },
+        _ => this
+    };
+
+    public IEnumerable<int> AllFloorMarkerIds() => MarkerIds().Concat(ForFloor(1).MarkerIds()).Distinct();
+
     public IEnumerable<int> MarkerIds()
     {
         yield return PrimaryMarkerId;

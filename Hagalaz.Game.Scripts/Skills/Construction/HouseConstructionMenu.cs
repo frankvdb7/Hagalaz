@@ -11,10 +11,9 @@ using static Hagalaz.Game.Abstractions.Services.PlayerOwnedHouseAction;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, IConstructionCatalog catalog,
-    IConstructionSkillService construction, KitchenSupplies kitchen)
+public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, IHouseFeatureService features,
+    IConstructionCatalog catalog, IConstructionSkillService construction, KitchenSupplies kitchen)
 {
-    internal IConstructionCatalog Catalog => catalog;
     public int HousePrice => construction.HousePrice;
 
     public void OfferSupplies(ICharacter clicker, IGameObject target, ConstructionFurnitureDefinition furnishing, int offset = 0)
@@ -37,7 +36,7 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
         if (houses.FindInstalledFurniture(clicker, target)?.Key != furnishing.Key)
             return;
 
-        var stored = houses.FindStoredCostumeItems(clicker, target);
+        var stored = features.FindStoredCostumeItems(clicker, target);
         if (stored.Count == 0)
         {
             clicker.SendChatMessage("There is nothing stored in here.");
@@ -51,7 +50,7 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
             (duplicateNames.Contains(entry.Name) ? $"Withdraw {entry.Name} (#{entry.ItemId})" : $"Withdraw {entry.Name}", (Action)(() =>
             {
                 if (houses.FindInstalledFurniture(clicker, target)?.Key == furnishing.Key)
-                    houses.QueueWithdrawCostumeItem(clicker, target, entry.ItemId);
+                    features.QueueWithdrawCostumeItem(clicker, target, entry.ItemId);
             })));
         OfferPage(clicker, target, options, stored.Count, offset, next => OfferCostumeStorage(clicker, target, furnishing, next));
     }

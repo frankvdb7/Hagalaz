@@ -8,7 +8,7 @@ using Hagalaz.Game.Scripts.Skills.Magic.TeleportSpells;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-public sealed class HousePortalChamberObject(HouseConstructionInteraction construction, IPlayerOwnedHouseService houses,
+public sealed class HousePortalChamberObject(HouseConstructionInteraction construction, IHouseFeatureService features,
     ITeleportSpellCatalog teleports) : HouseFurnitureObject(construction)
 {
     protected override bool TryHandleFurnitureClick(ICharacter clicker, GameObjectClickType clickType)
@@ -17,7 +17,7 @@ public sealed class HousePortalChamberObject(HouseConstructionInteraction constr
             Construction.FindInstalledFurniture(clicker, Owner) is not { HotspotGroup: var group })
             return false;
 
-        if (group == ConstructionFurnitureGroup.PortalFrame && houses.FindPortalArrival(clicker, Owner) is { } spell)
+        if (group == ConstructionFurnitureGroup.PortalFrame && features.FindPortalArrival(clicker, Owner) is { } spell)
         {
             new StandardTeleportScript(spell.SpellBook, spell.CoordX, spell.CoordY, spell.CoordZ, spell.Distance).PerformTeleport(clicker);
             return true;
@@ -26,7 +26,7 @@ public sealed class HousePortalChamberObject(HouseConstructionInteraction constr
         if (group != ConstructionFurnitureGroup.PortalFocus)
             return false;
 
-        var frames = houses.FindPortalFrames(clicker, Owner);
+        var frames = features.FindPortalFrames(clicker, Owner);
         if (frames.Count == 0)
         {
             clicker.SendChatMessage("You need a portal frame in this room before you can direct it.");
@@ -43,7 +43,7 @@ public sealed class HousePortalChamberObject(HouseConstructionInteraction constr
         var destinations = Construction.Catalog.HouseContent.Features!.PortalDestinations
             .Where(destination => destination.FindSpell(teleports) is not null);
         HouseConstructionMenu.OfferChoices(clicker, Owner, destinations.Select(destination =>
-            (destination.Key, (Action)(() => houses.QueuePortalDirection(clicker, Owner, frame, destination.Key)))));
+            (destination.Key, (Action)(() => features.QueuePortalDirection(clicker, Owner, frame, destination.Key)))));
     }
 
     private static string FrameLabel(string hotspotKey) => hotspotKey switch

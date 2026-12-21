@@ -110,9 +110,9 @@ public sealed class ConstructionProductMenuTests
             "ArmourStand", 13715, 8391, 55, [new(8778, 8), new(3420, 1)], [], 0, 2347, 8794, 500, "WorkshopRepair",
             Content: new ConstructionFurnitureContent([], RepairTier: 3)));
         var catalog = ConstructionTestData.CreateCatalog();
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(),
+        var menu = new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(),
             new KitchenSupplies(items, Substitute.For<IItemService>(), catalog));
-        var script = new HouseWorkshopRepairObject(new HouseConstructionInteraction(houses, menu), items, equipment);
+        var script = new HouseWorkshopRepairObject(new HouseConstructionInteraction(houses, menu, catalog), items, equipment);
         script.Initialize(target);
 
         Assert.IsTrue(script.UseItemOnGameObject(brokenHood, owner));
@@ -157,9 +157,9 @@ public sealed class ConstructionProductMenuTests
 
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = ConstructionTestData.CreateCatalog();
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(),
+        var menu = new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(),
             new KitchenSupplies(items, Substitute.For<IItemService>(), catalog));
-        var script = new HouseStudyCrystalObject(new HouseConstructionInteraction(houses, menu), items);
+        var script = new HouseStudyCrystalObject(new HouseConstructionInteraction(houses, menu, catalog), items);
         script.Initialize(target);
         var maxRuneCost = crystalKey switch { "StudyElementalSphere" => 100, "StudyCrystalOfPower" => 1000, _ => 0 };
         houses.FindInstalledFurniture(owner, target).Returns(ConstructionTestDefinitions.Furniture(
@@ -191,28 +191,29 @@ public sealed class ConstructionProductMenuTests
         var frame = Substitute.For<IGameObject>();
         var (dialogue, _, _) = SetUpDialogue(owner, focus);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
+        var features = Substitute.For<IHouseFeatureService>();
         var teleports = Substitute.For<ITeleportSpellCatalog>();
         var arrival = new TeleportSpellDto { ButtonId = 40, SpellBook = MagicBook.StandardBook, CoordX = 3213, CoordY = 3428 };
         teleports.Teleports.Returns([arrival]);
         var catalog = ConstructionTestData.CreateCatalog();
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(),
+        var menu = new HouseConstructionMenu(houses, features, catalog, Substitute.For<IConstructionSkillService>(),
             new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog));
-        var interaction = new HouseConstructionInteraction(houses, menu);
-        var focusScript = new HousePortalChamberObject(interaction, houses, teleports);
+        var interaction = new HouseConstructionInteraction(houses, menu, catalog);
+        var focusScript = new HousePortalChamberObject(interaction, features, teleports);
         focusScript.Initialize(focus);
         houses.FindInstalledFurniture(owner, focus).Returns(ConstructionTestDefinitions.Furniture(
             "TeleportFocus", 13640, 8331, 50, [new(3420, 2)], [], 0, 2347, 8794, 40, "PortalFocus"));
-        houses.FindPortalFrames(owner, focus).Returns([new("PortalWest", frame)]);
+        features.FindPortalFrames(owner, focus).Returns([new("PortalWest", frame)]);
         focusScript.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
         dialogue.PerformDialogueOptionClick("Portal 1");
         dialogue.PerformDialogueOptionClick("Varrock");
-        houses.Received(1).QueuePortalDirection(owner, focus, frame, "Varrock");
+        features.Received(1).QueuePortalDirection(owner, focus, frame, "Varrock");
 
-        var frameScript = new HousePortalChamberObject(interaction, houses, teleports);
+        var frameScript = new HousePortalChamberObject(interaction, features, teleports);
         frameScript.Initialize(frame);
         houses.FindInstalledFurniture(owner, frame).Returns(ConstructionTestDefinitions.Furniture(
             "TeakPortal", 13636, 8328, 50, [new(8780, 3)], [], 0, 2347, 8794, 270, "PortalFrame"));
-        houses.FindPortalArrival(owner, frame).Returns(arrival);
+        features.FindPortalArrival(owner, frame).Returns(arrival);
         owner.Area.Script.CanDoStandardTeleport(owner).Returns(true);
         owner.EventManager.SendEvent(Arg.Any<TeleportAllowEvent>()).Returns(true);
         owner.ServiceProvider.GetService(typeof(IMapRegionService)).Returns(Substitute.For<IMapRegionService>());
@@ -253,7 +254,7 @@ public sealed class ConstructionProductMenuTests
         owner.Statistics.GetSkillLevel(StatisticsConstants.Magic).Returns(15);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = ConstructionTestData.CreateCatalog();
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(),
+        var menu = new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(),
             new KitchenSupplies(items, service, catalog));
         var spells = Substitute.For<IMagicMiscSpellCatalog>();
         spells.GetDefinition(MagicMiscSpellId.BonesToBananas).Returns(new MagicMiscSpellDto
@@ -261,7 +262,7 @@ public sealed class ConstructionProductMenuTests
             RequiredLevel = 15, BaseExperience = 25, RequiredRunes = [RuneType.Earth, RuneType.Water, RuneType.Nature],
             RequiredRuneCounts = [2, 2, 1]
         });
-        var script = new HouseStudyLecternObject(new HouseConstructionInteraction(houses, menu), items,
+        var script = new HouseStudyLecternObject(new HouseConstructionInteraction(houses, menu, catalog), items,
             Substitute.For<ITeleportSpellCatalog>(), spells);
         script.Initialize(target);
         var demonTier = key switch { "MahoganyDemonLectern" => 3, "TeakDemonLectern" => 2, _ => 1 };
@@ -320,7 +321,7 @@ public sealed class ConstructionProductMenuTests
         owner.Statistics.GetSkillLevel(StatisticsConstants.Magic).Returns(45);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = ConstructionTestData.CreateCatalog();
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(),
+        var menu = new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(),
             new KitchenSupplies(items, service, catalog));
         var teleports = Substitute.For<ITeleportSpellCatalog>();
         teleports.Teleports.Returns([
@@ -328,7 +329,7 @@ public sealed class ConstructionProductMenuTests
             new TeleportSpellDto { ButtonId = 51, SpellBook = MagicBook.StandardBook, RequiredLevel = 45,
                 RequiredRunes = [RuneType.Air, RuneType.Law], RequiredRuneCounts = [5, 1], Experience = 55.5 }
         ]);
-        var script = new HouseStudyLecternObject(new HouseConstructionInteraction(houses, menu), items, teleports,
+        var script = new HouseStudyLecternObject(new HouseConstructionInteraction(houses, menu, catalog), items, teleports,
             Substitute.For<IMagicMiscSpellCatalog>());
         script.Initialize(target);
         var eagleTier = key is "TeakEagleLectern" or "MahoganyEagleLectern" ? 2 : 1;
@@ -464,9 +465,9 @@ public sealed class ConstructionProductMenuTests
         var (dialogue, accessor, widget) = SetUpDialogue(owner, target);
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = ConstructionTestData.CreateCatalog();
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(),
+        var menu = new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(),
             new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog));
-        var script = new HouseBedroomAppearanceObject(new HouseConstructionInteraction(houses, menu));
+        var script = new HouseBedroomAppearanceObject(new HouseConstructionInteraction(houses, menu, catalog));
         script.Initialize(target);
         var appearanceOptions = key switch
         {
@@ -510,12 +511,13 @@ public sealed class ConstructionProductMenuTests
         var owner = Substitute.For<ICharacter>();
         var target = Substitute.For<IGameObject>();
         var houses = Substitute.For<IPlayerOwnedHouseService>();
+        var features = Substitute.For<IHouseFeatureService>();
         var catalog = ConstructionTestData.CreateCatalog();
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(),
+        var menu = new HouseConstructionMenu(houses, features, catalog, Substitute.For<IConstructionSkillService>(),
             new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog));
-        var script = new HouseStudyTelescopeObject(new HouseConstructionInteraction(houses, menu), houses);
+        var script = new HouseStudyTelescopeObject(new HouseConstructionInteraction(houses, menu, catalog), features);
         script.Initialize(target);
-        houses.IsTelescopeBlocked(owner, target).Returns(true, false, (bool?)null);
+        features.IsTelescopeBlocked(owner, target).Returns(true, false, (bool?)null);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
         owner.Received(1).SendChatMessage("What's this? A close up of a wall!");
@@ -532,9 +534,9 @@ public sealed class ConstructionProductMenuTests
         var target = Substitute.For<IGameObject>();
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = ConstructionTestData.CreateCatalog();
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(),
+        var menu = new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(),
             new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog));
-        var script = new HouseStudyChartObject(new HouseConstructionInteraction(houses, menu));
+        var script = new HouseStudyChartObject(new HouseConstructionInteraction(houses, menu, catalog));
         script.Initialize(target);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
@@ -568,7 +570,7 @@ public sealed class ConstructionProductMenuTests
         houses.FindFurnitureChoices(owner, target, MakeFlatpack).Returns(choices);
         var builder = Substitute.For<IItemBuilder>();
         var kitchen = new KitchenSupplies(builder, itemService, catalog);
-        var script = new HouseObject(new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen)));
+        var script = new HouseObject(new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen), catalog));
         script.Initialize(target);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option5Click);
@@ -606,8 +608,8 @@ public sealed class ConstructionProductMenuTests
         houses.FindRoomOptions(owner, target, RemoveRoom).Returns([new HouseRoomOption("Parlour", 1, 0, 0, 1)]);
         var catalog = Substitute.For<IConstructionCatalog>();
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog);
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen);
-        var interaction = new HouseConstructionInteraction(houses, menu);
+        var menu = new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen);
+        var interaction = new HouseConstructionInteraction(houses, menu, catalog);
 
         Assert.IsTrue(interaction.TryHandleClick(owner, target, GameObjectClickType.Option1Click));
         dialogue.PerformDialogueOptionClick("Leave your house");
@@ -625,8 +627,8 @@ public sealed class ConstructionProductMenuTests
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = Substitute.For<IConstructionCatalog>();
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog);
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen);
-        var interaction = new HouseConstructionInteraction(houses, menu);
+        var menu = new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen);
+        var interaction = new HouseConstructionInteraction(houses, menu, catalog);
 
         houses.CanPerformAction(owner, target, ClimbStairs, direction).Returns(true);
         var spiral = new ConstructionFurnitureDefinition(new("SpiralStaircase"), 13503, 8258, 67, [], [], 0, 2347, 8794,
@@ -654,8 +656,8 @@ public sealed class ConstructionProductMenuTests
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = Substitute.For<IConstructionCatalog>();
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog);
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen);
-        var interaction = new HouseConstructionInteraction(houses, menu);
+        var menu = new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen);
+        var interaction = new HouseConstructionInteraction(houses, menu, catalog);
 
         houses.FindInstalledFurniture(owner, target).Returns(new ConstructionFurnitureDefinition(new("OakTrapdoor"), 13675, 8367, 68,
             [], [], 0, 2347, 8794, 300, new("ThroneTrapdoor"), new([], OpenTrapdoorObjectId: 13678, OublietteLadderObjectId: 13328)));
@@ -675,7 +677,7 @@ public sealed class ConstructionProductMenuTests
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = Substitute.For<IConstructionCatalog>();
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), itemService, catalog);
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen);
+        var menu = new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen);
         var staircase = new ConstructionFurnitureDefinition(new("OakStaircase"), 13497, 8249, 27, [], [], 0, 2347, 8794,
             680, ConstructionFurnitureGroup.HallStairsOrRug, new([], DownstairsObjectId: 13498));
 
@@ -695,7 +697,7 @@ public sealed class ConstructionProductMenuTests
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = Substitute.For<IConstructionCatalog>();
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog);
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen);
+        var menu = new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen);
 
         menu.OfferFurniture(owner, target, MakeFlatpack, Recipes("Chair", 8309, 11).ToArray());
         dialogue.PerformDialogueOptionClick("Cancel");
@@ -719,7 +721,7 @@ public sealed class ConstructionProductMenuTests
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = Substitute.For<IConstructionCatalog>();
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), items, catalog);
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen);
+        var menu = new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen);
         var recipe = Recipes("Chair", 8309, 1).Single();
 
         menu.OfferFurniture(owner, target, MakeFlatpack, [recipe]);
@@ -751,7 +753,7 @@ public sealed class ConstructionProductMenuTests
         houses.FindInstalledFurniture(owner, target).Returns(larder);
         var builder = Substitute.For<IItemBuilder>();
         var kitchen = new KitchenSupplies(builder, itemService, catalog);
-        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen), catalog);
         var script = new HouseKitchenObject(interaction, new WaterContainerFiller(builder), kitchen,
             new HouseTea(houses, builder, NullLogger<HouseTea>.Instance, catalog));
         script.Initialize(target);
@@ -789,42 +791,43 @@ public sealed class ConstructionProductMenuTests
         var (dialogue, _, _) = SetUpDialogue(owner, target);
         var objectService = Substitute.For<IGameObjectService>();
         objectService.When(service => service.UpdateGameObject(Arg.Any<GameObjectUpdate>()))
-            .Do(call => currentId = call.Arg<GameObjectUpdate>().Id);
+            .Do(call => currentId = call.Arg<GameObjectUpdate>()!.Id);
         owner.ServiceProvider.GetService(typeof(IGameObjectService)).Returns(objectService);
         var itemService = Substitute.For<IItemService>();
         itemService.FindItemDefinitionById(1052).Name.Returns("Cape of legends");
         var catalog = Substitute.For<IConstructionCatalog>();
         var houses = Substitute.For<IPlayerOwnedHouseService>();
+        var features = Substitute.For<IHouseFeatureService>();
         var box = ConstructionTestDefinitions.Furniture("OakFancyDressBox", 18772, 9823, 44, [], [], 0, 2347, 8794, 120,
             "FancyDressBox", Content: new ConstructionFurnitureContent([], OpenObjectId: 18773, StorageCapacity: 2));
         houses.FindInstalledFurniture(owner, target).Returns(box);
-        houses.FindStoredCostumeItems(owner, target).Returns([1052]);
+        features.FindStoredCostumeItems(owner, target).Returns([1052]);
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), itemService, catalog);
-        var menu = new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen);
-        var interaction = new HouseConstructionInteraction(houses, menu);
-        var script = new HouseCostumeStorageObject(interaction, houses, menu);
+        var menu = new HouseConstructionMenu(houses, features, catalog, Substitute.For<IConstructionSkillService>(), kitchen);
+        var interaction = new HouseConstructionInteraction(houses, menu, catalog);
+        var script = new HouseCostumeStorageObject(interaction, features, menu);
         script.Initialize(target);
 
         var cape = Substitute.For<IItem>();
         cape.Id.Returns(1052);
         Assert.IsTrue(script.UseItemOnGameObject(cape, owner));
-        houses.DidNotReceiveWithAnyArgs().QueueStoreCostumeItem(default!, default!, default);
+        features.DidNotReceiveWithAnyArgs().QueueStoreCostumeItem(default!, default!, default);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
         Assert.AreEqual(18773, currentId);
 
         Assert.IsTrue(script.UseItemOnGameObject(cape, owner));
-        houses.Received(1).QueueStoreCostumeItem(owner, target, 1052);
+        features.Received(1).QueueStoreCostumeItem(owner, target, 1052);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
         dialogue.PerformDialogueOptionClick("Withdraw Cape of legends");
-        houses.Received(1).QueueWithdrawCostumeItem(owner, target, 1052);
+        features.Received(1).QueueWithdrawCostumeItem(owner, target, 1052);
 
         itemService.FindItemDefinitionById(1053).Name.Returns("Cape of legends");
-        houses.FindStoredCostumeItems(owner, target).Returns([1052, 1053]);
+        features.FindStoredCostumeItems(owner, target).Returns([1052, 1053]);
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
         dialogue.PerformDialogueOptionClick("Withdraw Cape of legends (#1053)");
-        houses.Received(1).QueueWithdrawCostumeItem(owner, target, 1053);
+        features.Received(1).QueueWithdrawCostumeItem(owner, target, 1053);
 
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option2Click);
         Assert.AreEqual(18772, currentId);
@@ -850,7 +853,7 @@ public sealed class ConstructionProductMenuTests
         houses.FindInstalledFurniture(owner, target).Returns(glory);
         var catalog = Substitute.For<IConstructionCatalog>();
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog);
-        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen), catalog);
         var script = new HouseMountedGloryObject(interaction);
         script.Initialize(target);
 
@@ -874,7 +877,7 @@ public sealed class ConstructionProductMenuTests
         houses.FindInstalledFurniture(owner, target).Returns(obelisk);
         var catalog = Substitute.For<IConstructionCatalog>();
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog);
-        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen), catalog);
         var script = new HouseMenagerieObeliskObject(interaction);
         script.Initialize(target);
 
@@ -897,7 +900,7 @@ public sealed class ConstructionProductMenuTests
         houses.FindInstalledFurniture(owner, target).Returns(organ);
         var catalog = Substitute.For<IConstructionCatalog>();
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog);
-        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen), catalog);
         var script = new HouseChapelMusicalObject(interaction);
         script.Initialize(target);
 
@@ -914,7 +917,7 @@ public sealed class ConstructionProductMenuTests
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = Substitute.For<IConstructionCatalog>();
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog);
-        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen), catalog);
 
         var bookcase = ConstructionTestDefinitions.Furniture("WoodenBookcase", 13597, 8319, 4, [], [], 0, 2347, 8794, 115, "Bookcase");
         houses.FindInstalledFurniture(owner, target).Returns(bookcase);
@@ -954,7 +957,7 @@ public sealed class ConstructionProductMenuTests
         houses.FindInstalledFurniture(owner, target).Returns(bench);
         var catalog = Substitute.For<IConstructionCatalog>();
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog);
-        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen), catalog);
         var crafting = Substitute.For<Hagalaz.Game.Scripts.Skills.Crafting.ICraftingSkillService>();
         var script = new HouseClockmakingBenchObject(interaction, houses, crafting);
         script.Initialize(target);
@@ -977,7 +980,7 @@ public sealed class ConstructionProductMenuTests
         var houses = Substitute.For<IPlayerOwnedHouseService>();
         var catalog = Substitute.For<IConstructionCatalog>();
         var kitchen = new KitchenSupplies(Substitute.For<IItemBuilder>(), Substitute.For<IItemService>(), catalog);
-        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, catalog, Substitute.For<IConstructionSkillService>(), kitchen));
+        var interaction = new HouseConstructionInteraction(houses, new HouseConstructionMenu(houses, Substitute.For<IHouseFeatureService>(), catalog, Substitute.For<IConstructionSkillService>(), kitchen), catalog);
 
         var chest = ConstructionTestDefinitions.Furniture("OakPrizeChest", 13385, 8165, 34, [], [], 0, 2347, 8794, 260, "GamesPrizeChest");
         houses.FindInstalledFurniture(owner, target).Returns(chest);

@@ -4,12 +4,12 @@ using Hagalaz.Game.Abstractions.Services;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-public sealed class HouseStudyTelescopeObject(HouseConstructionInteraction construction, IPlayerOwnedHouseService houses)
+public sealed class HouseStudyTelescopeObject(HouseConstructionInteraction construction, IHouseFeatureService features)
     : HouseFurnitureObject(construction)
 {
     protected override bool TryHandleFurnitureClick(ICharacter clicker, GameObjectClickType clickType)
     {
-        if (clickType != GameObjectClickType.Option1Click || houses.IsTelescopeBlocked(clicker, Owner) is not { } blocked)
+        if (clickType != GameObjectClickType.Option1Click || features.IsTelescopeBlocked(clicker, Owner) is not { } blocked)
             return false;
 
         clicker.SendChatMessage(blocked
