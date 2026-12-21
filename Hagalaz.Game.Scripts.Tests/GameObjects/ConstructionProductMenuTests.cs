@@ -294,6 +294,49 @@ public sealed class ConstructionProductMenuTests
     }
 
     [TestMethod]
+    [DataRow(8016, 1637, 2550)]
+    [DataRow(8017, 1639, 2552)]
+    [DataRow(8018, 1698, 1725)]
+    [DataRow(8019, 1700, 1731)]
+    [DataRow(8020, 1702, 1712)]
+    [DataRow(8021, 6581, 6585)]
+    public void EnchantJewelleryTablet_EnchantsMatchingJewelleryOnUseAndBreak(int tabletId, int sourceId, int productId)
+    {
+        var owner = Substitute.For<ICharacter>();
+        var inventory = new ComposedTestContainer(4);
+        owner.Inventory.Returns(inventory);
+        var stack = Substitute.For<IItemDefinition>();
+        stack.Stackable.Returns(true);
+        var single = Substitute.For<IItemDefinition>();
+        var items = new TestItemBuilder((id, count) => new Item(id, count, id is >= 8016 and <= 8021 ? stack : single,
+            Substitute.For<IEquipmentDefinition>(), Substitute.For<IItemScript>(), Substitute.For<IEquipmentScript>()));
+        var tablet = items.Create().WithId(tabletId).WithCount(2).Build();
+        var wrongItem = items.Create().WithId(526).WithCount(1).Build();
+        inventory.SetItem(0, tablet);
+        inventory.SetItem(1, wrongItem);
+        var script = new EnchantJewelleryTablet(items);
+
+        Assert.IsTrue(script.UseItemOnItem(tablet, wrongItem, owner));
+        Assert.AreEqual(2, inventory.Items.GetCountById(tabletId));
+        script.ItemClickedInInventory(ComponentClickType.LeftClick, tablet, owner);
+        Assert.AreEqual(2, inventory.Items.GetCountById(tabletId));
+
+        var first = items.Create().WithId(sourceId).WithCount(1).Build();
+        var second = items.Create().WithId(sourceId).WithCount(1).Build();
+        inventory.SetItem(2, first);
+        inventory.SetItem(3, second);
+
+        Assert.IsTrue(script.UseItemOnItem(first, tablet, owner));
+        Assert.AreEqual(productId, inventory.Items[2]?.Id);
+        Assert.AreEqual(1, inventory.Items.GetCountById(tabletId));
+
+        script.ItemClickedInInventory(ComponentClickType.LeftClick, inventory.Items[0]!, owner);
+        Assert.AreEqual(productId, inventory.Items[3]?.Id);
+        Assert.AreEqual(0, inventory.Items.GetCountById(tabletId));
+        owner.Statistics.DidNotReceive().AddExperience(StatisticsConstants.Magic, Arg.Any<double>());
+    }
+
+    [TestMethod]
     [DataRow("TeakEagleLectern", "finish", 10, 2)]
     [DataRow("TeakEagleLectern", "remove", 10, 1)]
     [DataRow("TeakEagleLectern", "interrupt", 10, 1)]
