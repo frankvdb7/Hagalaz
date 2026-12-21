@@ -67,6 +67,13 @@ The detailed guidance below was moved from `docs/agents/` without changing its r
 - Keep cancellation semantics explicit, especially after a state transition has committed. Do not allow best-effort cleanup to undo a successful primary operation.
 - Keep unrelated formatting, generated files, solution changes, CI changes, and dependency churn out of focused changes unless they are required.
 
+### Hagalaz data, migration, and UI invariants
+
+- **EF Core 10 model/migration parity**: Whenever changing `HagalazDbContext`, entities, or migrations, verify `dotnet ef migrations has-pending-model-changes` passes. Startup calls `Database.MigrateAsync`, which fails on `PendingModelChangesWarning` if `HagalazDbContext`, the migration, and `HagalazDbContextModelSnapshot` disagree (including column defaults).
+- **DB-backed game content and shared seeder DTOs**: Store game content (recipes, messages, tier tables, furniture/feature options) in MySQL and load it via catalogs rather than hardcoding it in scripts. Seeders in `Hagalaz.Database.Migrations` should serialize shared DTOs and enums from `Hagalaz.Game.Abstractions` rather than private mirror records or raw ordinals, and every new DB-backed content field should be validated at startup by its content validator.
+- **Dialogue option limits**: `StandardOptionDialogue` displays at most 5 options. Paginate any dynamic choice list with more than 4 entries so `Cancel` is never hidden.
+- **Segregated feature boundaries**: Keep room- or feature-specific operations on focused interfaces (e.g. `IHouseFeatureService`) rather than bloating core lifecycle interfaces, and keep cross-layer rules (such as floor-dependent marker remapping) on one authoritative domain owner.
+
 ### Review checkpoints
 
 - Before implementation: provide a minimal design and identify what existing code is reused.
