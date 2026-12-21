@@ -56,21 +56,97 @@ public sealed class ConstructionCatalogIntegrationTests
     {
         var catalog = await LoadCatalogAsync();
 
-        Assert.HasCount(17, catalog.Rooms);
+        Assert.HasCount(22, catalog.Rooms);
         Assert.AreEqual(new ConstructionRoomDefinition(new ConstructionRoomKey("Parlour"), "Parlour", 232, 639, 1, 1000),
             catalog.Rooms.Single(room => room.Key == new ConstructionRoomKey("Parlour")));
-        Assert.HasCount(22, catalog.Hotspots);
+        Assert.HasCount(133, catalog.Hotspots);
         var rugs = catalog.Hotspots.Single(hotspot => hotspot.RoomKey == new ConstructionRoomKey("Parlour") && hotspot.Key == "Rug");
         Assert.AreEqual(new ConstructionFurnitureGroup("Rug"), rugs.FurnitureGroup);
         CollectionAssert.AreEqual(new[] { 15413, 15414, 15415 }, rugs.MarkerIds().ToArray());
-        Assert.HasCount(73, catalog.Furniture);
+        var bedroomHotspots = catalog.Hotspots.Where(hotspot => hotspot.RoomKey == new ConstructionRoomKey("Bedroom")).ToArray();
+        var bedroomRug = bedroomHotspots.Single(hotspot => hotspot.Key == "Rug");
+        Assert.AreEqual(rugs.FurnitureGroup, bedroomRug.FurnitureGroup);
+        CollectionAssert.AreEqual(new[] { 15264, 15265, 15266 }, bedroomRug.MarkerIds().ToArray());
+        var bedroomCurtains = bedroomHotspots.Single(hotspot => hotspot.Key == "Curtains");
+        Assert.AreEqual(new ConstructionFurnitureGroup("Curtain"), bedroomCurtains.FurnitureGroup);
+        CollectionAssert.AreEqual(new[] { 15263 }, bedroomCurtains.MarkerIds().ToArray());
+        Assert.HasCount(394, catalog.Furniture);
+        var garden = catalog.Hotspots.Where(hotspot => hotspot.RoomKey == new ConstructionRoomKey("Garden")).ToArray();
+        Assert.HasCount(7, garden);
+        foreach (var hotspot in garden.Where(hotspot => hotspot.Key.Contains("Plant", StringComparison.Ordinal)))
+        {
+            var choices = catalog.Furniture.Where(recipe => recipe.HotspotGroup == hotspot.FurnitureGroup)
+                .OrderBy(recipe => recipe.RequiredLevel).ToArray();
+            CollectionAssert.AreEqual(new[] { 8431, 8433, 8435 }, choices.Select(recipe => recipe.Ingredients.Single().ItemId).ToArray());
+            Assert.IsTrue(choices.All(recipe => recipe.Content.IsGardenPlant && recipe.FlatpackItemId == 0));
+        }
+        var tree = garden.Single(hotspot => hotspot.Key == "Tree");
+        var bigTree = garden.Single(hotspot => hotspot.Key == "BigTree");
+        var treeChoices = catalog.Furniture.Where(recipe => recipe.HotspotGroup == tree.FurnitureGroup).OrderBy(recipe => recipe.RequiredLevel).ToArray();
+        var bigTreeChoices = catalog.Furniture.Where(recipe => recipe.HotspotGroup == bigTree.FurnitureGroup).OrderBy(recipe => recipe.RequiredLevel).ToArray();
+        CollectionAssert.AreEqual(Enumerable.Range(8173, 7).ToArray(), treeChoices.Select(recipe => recipe.PreviewItemId).ToArray());
+        CollectionAssert.AreEqual(treeChoices.Select(recipe => recipe.PreviewItemId).ToArray(), bigTreeChoices.Select(recipe => recipe.PreviewItemId).ToArray());
+        Assert.AreEqual(13423, treeChoices[4].ObjectId);
+        Assert.AreEqual(13415, bigTreeChoices[4].ObjectId);
+        var formalGarden = catalog.Hotspots.Where(hotspot => hotspot.RoomKey == new ConstructionRoomKey("FormalGarden")).ToArray();
+        Assert.HasCount(7, formalGarden);
+        foreach (var hotspot in formalGarden.Where(hotspot => hotspot.Key.Contains("Plant", StringComparison.Ordinal)))
+        {
+            var choices = catalog.Furniture.Where(recipe => recipe.HotspotGroup == hotspot.FurnitureGroup)
+                .OrderBy(recipe => recipe.RequiredLevel).ToArray();
+            CollectionAssert.AreEqual(new[] { 66, 71, 76 }, choices.Select(recipe => recipe.RequiredLevel).ToArray());
+            Assert.IsTrue(choices.All(recipe => recipe.Content.IsGardenPlant && recipe.FlatpackItemId == 0));
+        }
+        var fence = formalGarden.Single(hotspot => hotspot.Key == "Fence");
+        var fences = catalog.Furniture.Where(recipe => recipe.HotspotGroup == fence.FurnitureGroup).OrderBy(recipe => recipe.RequiredLevel).ToArray();
+        Assert.HasCount(7, fences);
+        Assert.AreEqual((960, 10, 0), (fences[1].Ingredients.Single().ItemId, fences[1].Ingredients.Single().Count, fences[1].NailCount));
+        var hedge = formalGarden.Single(hotspot => hotspot.Key == "Hedge");
+        var hedges = catalog.Furniture.Where(recipe => recipe.HotspotGroup == hedge.FurnitureGroup).OrderBy(recipe => recipe.RequiredLevel).ToArray();
+        Assert.HasCount(7, hedges);
+        CollectionAssert.AreEqual(new[] { 13474, 13476, 13475 }, hedge.MarkerIds().Select(marker => hedges[^1].PlacedObjectIdFor(hedge, marker)).ToArray());
+        var bedHotspot = bedroomHotspots.Single(hotspot => hotspot.Key == "Bed");
+        CollectionAssert.AreEqual(new[] { 15260 }, bedHotspot.MarkerIds().ToArray());
+        var beds = catalog.Furniture.Where(recipe => recipe.HotspotGroup == bedHotspot.FurnitureGroup).OrderBy(recipe => recipe.RequiredLevel);
+        CollectionAssert.AreEqual(new[] { 8576, 8578, 8580, 8582, 8584, 8586, 8588 }, beds.Select(recipe => recipe.FlatpackItemId).ToArray());
         var rug = catalog.Furniture.Single(recipe => recipe.Key == new ConstructionFurnitureKey("BrownRug"));
-        Assert.AreEqual((13588, 13589, 13590), (rug.RugCornerObjectId, rug.CompanionObjectId, rug.ObjectId));
+        Assert.AreEqual((13588, 13589, 13590), (rug.CornerObjectId, rug.CompanionObjectId, rug.ObjectId));
+        var chapelRug = catalog.Hotspots.Single(hotspot => hotspot.RoomKey == new ConstructionRoomKey("Chapel") && hotspot.Key == "Rug");
+        var chapelRugs = catalog.Furniture.Where(recipe => recipe.HotspotGroup == chapelRug.FurnitureGroup).OrderBy(recipe => recipe.RequiredLevel).ToArray();
+        CollectionAssert.AreEqual(new[] { 8316, 8317, 8318 }, chapelRugs.Select(recipe => recipe.PreviewItemId).ToArray());
+        CollectionAssert.AreEqual(new[] { 13589, 13588 }, chapelRug.MarkerIds().Select(marker => chapelRugs[0].PlacedObjectIdFor(chapelRug, marker)).ToArray());
+        var window = catalog.Hotspots.Single(hotspot => hotspot.RoomKey == new ConstructionRoomKey("Chapel") && hotspot.Key == "Window");
+        var windows = catalog.Furniture.Where(recipe => recipe.HotspotGroup == window.FurnitureGroup).ToArray();
+        Assert.HasCount(3, windows);
+        var shutters = windows.Single(recipe => recipe.Key == new ConstructionFurnitureKey("ChapelShutteredWindow"));
+        Assert.AreEqual((13730, 13253, 49, 8, 8, 228d),
+            (window.PrimaryMarkerId, shutters.ObjectId, shutters.RequiredLevel, shutters.Ingredients.Single().Count, shutters.NailCount, shutters.BaseExperience));
+        foreach (var room in new[] { "SkillHall", "QuestHall" })
+        {
+            var hall = catalog.Hotspots.Single(hotspot => hotspot.RoomKey == new ConstructionRoomKey(room) && hotspot.Key == "StairsOrRug");
+            var previews = catalog.Furniture.Where(recipe => recipe.HotspotGroup == hall.FurnitureGroup).OrderBy(recipe => recipe.RequiredLevel)
+                .Select(recipe => recipe.PreviewItemId).ToArray();
+            CollectionAssert.AreEqual(new[] { 8317, 8249, 8252, 8318, 8258, 8255, 8259 }, previews);
+        }
         CollectionAssert.AreEqual(new[] { 8510, 8512, 8514 }, catalog.Furniture.Where(recipe => recipe.HotspotGroup == new ConstructionFurnitureGroup("Bookcase"))
             .OrderBy(recipe => recipe.RequiredLevel).Select(recipe => recipe.FlatpackItemId).ToArray());
+        var spiral = catalog.Furniture.Single(recipe => recipe.IsSpiralStaircase && recipe.PreviewItemId == 8258);
+        CollectionAssert.AreEqual(new[] { (8780, 10), (3420, 7) }, spiral.Ingredients
+            .Select(ingredient => (ingredient.ItemId, ingredient.Count)).ToArray());
         var lathe = catalog.Furniture.Single(recipe => recipe.Key == new ConstructionFurnitureKey("WorkbenchWithLathe"));
         Assert.AreEqual((new ConstructionFurnitureGroup("Workbench"), 13708, 8379, 77, 2353, 1, new ConstructionFurnitureKey("WorkbenchWithVice")),
             (lathe.HotspotGroup, lathe.ObjectId, lathe.PreviewItemId, lathe.RequiredLevel, lathe.Ingredients[1].ItemId, lathe.Ingredients[1].Count, lathe.PredecessorKey));
+        var toolStore = catalog.Hotspots.Single(hotspot => hotspot.Key == "ToolStore");
+        var toolStoreTiers = catalog.Furniture.Where(recipe => recipe.HotspotGroup == toolStore.FurnitureGroup)
+            .OrderBy(recipe => recipe.RequiredLevel).ToArray();
+        Assert.HasCount(5, toolStoreTiers);
+        CollectionAssert.AreEqual(new[] { 13699, 13700, 0, 0, 0 },
+            toolStore.MarkerIds().Select(marker => toolStoreTiers[1].PlacedObjectIdFor(toolStore, marker)).ToArray());
+        CollectionAssert.AreEqual(new[] { 13699, 13700, 13701, 13702, 13703 },
+            toolStore.MarkerIds().Select(marker => toolStoreTiers[^1].PlacedObjectIdFor(toolStore, marker)).ToArray());
+        Assert.AreEqual("ToolStore4", toolStoreTiers[^1].PredecessorKey?.Value);
+        CollectionAssert.AreEqual(new[] { 5341, 952, 5325, 5343, 5331, 5329 },
+            toolStoreTiers[^1].FindToolStorePiece(13703)!.ItemIds.ToArray());
         var chair = catalog.Furniture.Single(chair => chair.Key == ConstructionFurnitureKey.CrudeWoodenChair);
         Assert.AreEqual((1, 960, 2, 2, 2347, 8794, 66d),
             (chair.RequiredLevel, chair.Ingredients.Single().ItemId, chair.Ingredients.Single().Count, chair.NailCount, chair.HammerItemId, chair.SawItemId, chair.BaseExperience));
@@ -244,6 +320,7 @@ public sealed class ConstructionCatalogIntegrationTests
     [DataRow(999999, true)]
     [DataRow(15478, false)]
     [DataRow(15410, false)]
+    [DataRow(13405, false)]
     public async Task LoadAsync_RejectsUnknownPrimaryObjectsAndConflictingObjectRoles(int objectId, bool unknownObject)
     {
         await using var context = GameWorldTestDatabase.CreateContext(_database!);
@@ -400,7 +477,7 @@ public sealed class ConstructionCatalogIntegrationTests
                 services.AddScoped<ConstructionDefinitionRepository>();
                 services.AddScoped(_ => gameObjects);
             });
-        var catalog = new ConstructionCatalog(provider.GetRequiredService<IServiceScopeFactory>(), ConstructionRevision742.House,
+        var catalog = new ConstructionCatalog(provider.GetRequiredService<IServiceScopeFactory>(),
             new ConstructionGameplayContentValidator());
         await catalog.LoadAsync();
         return catalog;

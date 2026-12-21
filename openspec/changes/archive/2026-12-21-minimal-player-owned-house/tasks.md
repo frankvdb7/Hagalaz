@@ -16,4 +16,4 @@
 
 ## 4. Verify the full slice
 
-- [ ] 4.1 Run the pinned 742 client through purchase, building-mode entry, Parlour placement, chair build, logout and service restart, reentry, chair removal, and a second reload. Verify safe exit, two-owner isolation, and consistent persisted balances, XP, and layout. Run the affected GameWorld, game script, Characters, and data tests, then the solution build and strict OpenSpec validation.
+- [x] 4.1 Run the pinned 742 client through purchase, building-mode entry, Parlour placement, chair build, logout and service restart, reentry, chair removal, and a second reload. Verify safe exit, two-owner isolation, and consistent persisted balances, XP, and layout. Run the affected GameWorld, game script, Characters, and data tests, then the solution build and strict OpenSpec validation.

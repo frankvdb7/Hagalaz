@@ -57,6 +57,17 @@ public sealed class BarrowsEquipmentTests
     private static readonly Lazy<(IServiceProvider Services, Dictionary<int, List<Type>> Handlers)> _registration = new(CreateRegistration);
 
     [TestMethod]
+    public void ArmourStandQuoteIncludesWearWithinTheCurrentStage()
+    {
+        var hood = Item(4857);
+        hood.ExtraData.Returns([11250]);
+        var script = new AhrimEquipment();
+
+        Assert.AreEqual((4708, 15750), script.QuoteRepair(hood, 60));
+        Assert.IsNull(script.QuoteRepair(Item(4708), 60));
+    }
+
+    [TestMethod]
     [DynamicData(nameof(Families))]
     public void DegradationStages_MatchCharacterizedIds(Family family)
     {

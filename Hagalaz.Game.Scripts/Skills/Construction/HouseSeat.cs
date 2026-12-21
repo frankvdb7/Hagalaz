@@ -9,7 +9,7 @@ using Hagalaz.Game.Common.Events.Character;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-internal sealed class DiningBenchSeat(IGameObject bench) : IStateLifecycle
+internal sealed class HouseSeat(IGameObject seat) : IStateLifecycle
 {
     private const int SeatedRender = 1489;
 
@@ -20,23 +20,23 @@ internal sealed class DiningBenchSeat(IGameObject bench) : IStateLifecycle
 
     public void Sit(ICharacter character)
     {
-        character.RemoveState<DiningBenchSeat>();
+        character.RemoveState<HouseSeat>();
         character.AddState(this);
         _interrupted = character.RegisterEventHandler(new EventHappened<CreatureInterruptedEvent>(_ => Stand(character)));
         _detaching = character.RegisterEventHandler(new EventHappened<CharacterDetachingEvent>(_ => Stand(character)));
         _moved = character.RegisterEventHandler(new EventHappened<CreatureLocationChangedEvent>(_ =>
         {
-            if (!bench.Location.Equals(character.Location) || bench.IsDisabled)
+            if (!seat.Location.Equals(character.Location) || seat.IsDisabled)
                 return Stand(character);
 
             ApplyPose(character);
             return false;
         }));
 
-        if (bench.Location.Equals(character.Location))
+        if (seat.Location.Equals(character.Location))
             ApplyPose(character);
         else
-            character.Movement.Teleport(Teleport.Create(bench.Location));
+            character.Movement.Teleport(Teleport.Create(seat.Location));
     }
 
     private void ApplyPose(ICharacter character)
@@ -44,21 +44,21 @@ internal sealed class DiningBenchSeat(IGameObject bench) : IStateLifecycle
         if (_seated)
             return;
 
-        var (x, y) = bench.Rotation switch
+        var (x, y) = seat.Rotation switch
         {
             0 => (0, -1),
             1 => (-1, 0),
             2 => (0, 1),
             _ => (1, 0)
         };
-        character.FaceLocation(bench.Location.Translate(x, y, 0));
+        character.FaceLocation(seat.Location.Translate(x, y, 0));
         character.Appearance.RenderId = SeatedRender;
         _seated = true;
     }
 
     private static bool Stand(ICharacter character)
     {
-        character.RemoveState<DiningBenchSeat>();
+        character.RemoveState<HouseSeat>();
         return false;
     }
 

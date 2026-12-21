@@ -12,13 +12,14 @@ public sealed class KitchenSupplies(IItemBuilder items, IItemService itemDefinit
 {
     public int BeerGlassItemId => catalog.KitchenContent.BeerGlassItemId;
 
-    public IReadOnlyList<int> GetItems(ConstructionFurnitureDefinition furnishing) => furnishing.Content?.SupplyItemIds ?? [];
+    public IReadOnlyList<int> GetItems(ConstructionFurnitureDefinition furnishing, int objectId = 0) =>
+        furnishing.FindToolStorePiece(objectId)?.ItemIds ?? furnishing.Content?.SupplyItemIds ?? [];
 
     public string ItemName(int itemId) => itemDefinitions.FindItemDefinitionById(itemId).Name;
 
-    public void Take(ICharacter character, ConstructionFurnitureDefinition furnishing, int itemId)
+    public void Take(ICharacter character, ConstructionFurnitureDefinition furnishing, int itemId, int objectId = 0)
     {
-        if (GetItems(furnishing).Contains(itemId) && !character.Inventory.AddItem(items.Create().WithId(itemId).Build()))
+        if (GetItems(furnishing, objectId).Contains(itemId) && !character.Inventory.AddItem(items.Create().WithId(itemId).Build()))
             character.SendChatMessage("You don't have enough room in your inventory.");
     }
 

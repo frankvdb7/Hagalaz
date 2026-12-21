@@ -6,6 +6,7 @@ using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Game.Abstractions.Model.Widgets;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Scripts.Model.Items;
+using Hagalaz.Game.Scripts.Skills.Construction;
 using Hagalaz.Game.Abstractions.Features.States.Effects;
 
 namespace Hagalaz.Game.Scripts.Skills.Prayer
@@ -26,7 +27,9 @@ namespace Hagalaz.Game.Scripts.Skills.Prayer
         /// <param name="usedOn">The used on.</param>
         /// <param name="character">The character.</param>
         /// <returns></returns>
-        public override bool UseItemOnGameObject(IItem used, IGameObject usedOn, ICharacter character) => usedOn.Id == 13197 && Prayer.UseOnAltar(character, used, usedOn, _prayerService);
+        public override bool UseItemOnGameObject(IItem used, IGameObject usedOn, ICharacter character) =>
+            usedOn.Id == HouseChapelAltarObject.GildedAltarId && usedOn.Script is not HouseChapelAltarObject &&
+            Prayer.UseOnAltar(character, used, usedOn, _prayerService);
 
         /// <summary>
         ///     Items the clicked in inventory.

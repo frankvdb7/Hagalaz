@@ -1,5 +1,6 @@
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
+using Hagalaz.Testing;
 using NSubstitute;
 
 namespace Hagalaz.Game.Scripts.Tests;
@@ -22,6 +23,7 @@ internal static class ConstructionTestData
     public static IConstructionCatalog CreateCatalog()
     {
         var catalog = Substitute.For<IConstructionCatalog>();
+        catalog.HouseContent.Returns(ConstructionTestDefinitions.HouseContent);
         catalog.KitchenContent.Returns(KitchenContent);
         return catalog;
     }

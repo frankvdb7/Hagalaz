@@ -29,7 +29,8 @@ namespace Hagalaz.Game.Scripts.Skills.Prayer
             return slot == -1 ? null : (definition, slot);
         }
 
-        public static bool UseOnAltar(ICharacter character, IItem item, IGameObject altar, IPrayerService prayerService)
+        public static bool UseOnAltar(ICharacter character, IItem item, IGameObject altar, IPrayerService prayerService,
+            System.Func<double>? offeringMultiplier = null)
         {
             if (character.HasState<BuryingBonesState>())
             {
@@ -51,11 +52,13 @@ namespace Hagalaz.Game.Scripts.Skills.Prayer
             dialogue.ProductIds = [dto.ItemId];
             dialogue.Options = InteractiveDialogueOptions.Offer;
             dialogue.Info = "Choose how many you wish to offer, <br>then click on the item to begin.";
-            dialogue.PerformMakeProductCallback = (_, currentCount) =>
+            var confirmed = false;
+            dialogue.PerformMakeProductCallback = (productId, currentCount) =>
             {
-                if (currentCount > 0)
+                if (!confirmed && productId == dto.ItemId && currentCount > 0)
                 {
-                    character.QueueTask(new OfferTask(character, altar, dto, currentCount, 3));
+                    confirmed = true;
+                    character.QueueTask(new OfferTask(character, altar, dto, currentCount, 3, offeringMultiplier));
                 }
 
                 return true;

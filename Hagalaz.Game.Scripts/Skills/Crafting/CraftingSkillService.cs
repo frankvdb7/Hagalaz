@@ -17,6 +17,56 @@ namespace Hagalaz.Game.Scripts.Skills.Crafting
     {
         private readonly IItemBuilder _itemBuilder;
 
+        public void MakeClockwork(ICharacter character)
+        {
+            const int steelBar = 2353;
+            const int clockwork = 8792;
+
+            if (character.Statistics.GetSkillLevel(StatisticsConstants.Crafting) < 8)
+            {
+                character.SendChatMessage("You need level 8 Crafting to make clockwork.");
+                return;
+            }
+
+            var ingredient = character.Inventory.Items.GetById(steelBar);
+            if (ingredient is null)
+            {
+                character.SendChatMessage("You need a steel bar to make clockwork.");
+                return;
+            }
+
+            var slot = character.Inventory.Items.GetInstanceSlot(ingredient);
+            character.Inventory.ReplaceItem(slot, _itemBuilder.Create().WithId(clockwork).Build());
+            character.Statistics.AddExperience(StatisticsConstants.Crafting, 15);
+        }
+
+        public void MakeClockworkToy(ICharacter character, int productId)
+        {
+            const int plank = 960;
+            const int clockwork = 8792;
+
+            if (character.Statistics.GetSkillLevel(StatisticsConstants.Crafting) < 8)
+            {
+                character.SendChatMessage("You need level 8 Crafting to make clockwork toys.");
+                return;
+            }
+
+            if (character.Inventory.Items.GetCountById(plank) < 1 || character.Inventory.Items.GetCountById(clockwork) < 1)
+            {
+                character.SendChatMessage("You need a plank and a clockwork to make that toy.");
+                return;
+            }
+
+            using var transaction = ItemContainerTransaction.Begin(character.Inventory);
+            if (!character.Inventory.TryRemoveItemExact(_itemBuilder.Create().WithId(plank).WithCount(1).Build()) ||
+                !character.Inventory.TryRemoveItemExact(_itemBuilder.Create().WithId(clockwork).WithCount(1).Build()) ||
+                !character.Inventory.AddItem(_itemBuilder.Create().WithId(productId).WithCount(1).Build()))
+                return;
+
+            transaction.Commit();
+            character.Statistics.AddExperience(StatisticsConstants.Crafting, 15);
+        }
+
         /// <summary>
         ///     The gold bar.
         /// </summary>

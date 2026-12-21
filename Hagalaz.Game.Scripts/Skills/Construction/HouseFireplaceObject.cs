@@ -14,9 +14,7 @@ namespace Hagalaz.Game.Scripts.Skills.Construction;
 
 public sealed class HouseFireplaceObject(HouseConstructionInteraction construction) : HouseFurnitureObject(construction)
 {
-    private const int FireplaceLog = 1511;
-    private const int FireplaceExperience = 80;
-    private const int FireplaceBurnTicks = 50;
+    private ConstructionFireplaceContent Config => Construction.Catalog.HouseContent.Features!.Fireplace;
     private RsTask? _fireplaceBurnout;
 
     public override void OnDestroy() => _fireplaceBurnout?.Cancel();
@@ -30,8 +28,8 @@ public sealed class HouseFireplaceObject(HouseConstructionInteraction constructi
     public override bool UseItemOnGameObject(IItem used, ICharacter character)
     {
         if (Construction.FindInstalledFireplace(character, Owner) is { } fireplace &&
-            (used.Id == FireplaceLog || used.Id == FiremakingConstants.Tinderbox))
-            return TryLightFireplace(character, fireplace, used.Id == FireplaceLog ? used : null);
+            (used.Id == Config.LogItemId || used.Id == FiremakingConstants.Tinderbox))
+            return TryLightFireplace(character, fireplace, used.Id == Config.LogItemId ? used : null);
 
         return base.UseItemOnGameObject(used, character);
     }
@@ -48,7 +46,7 @@ public sealed class HouseFireplaceObject(HouseConstructionInteraction constructi
             return true;
         }
 
-        var log = selectedLog ?? inventory.Items.GetById(FireplaceLog);
+        var log = selectedLog ?? inventory.Items.GetById(Config.LogItemId);
         if (log is null)
         {
             character.SendChatMessage("You need regular logs to light the fireplace.");
@@ -67,9 +65,9 @@ public sealed class HouseFireplaceObject(HouseConstructionInteraction constructi
         {
             _fireplaceBurnout = null;
             SetFireplaceObject(furnishing.ObjectId);
-        }, FireplaceBurnTicks);
+        }, Config.BurnTicks);
         scheduler.Schedule(_fireplaceBurnout);
-        character.Statistics.AddExperience(StatisticsConstants.Firemaking, FireplaceExperience);
+        character.Statistics.AddExperience(StatisticsConstants.Firemaking, Config.Experience);
         character.SendChatMessage("You light the fireplace.");
         return true;
 

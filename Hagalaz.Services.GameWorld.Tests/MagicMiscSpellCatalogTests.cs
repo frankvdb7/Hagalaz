@@ -19,6 +19,8 @@ public sealed class MagicMiscSpellCatalogTests
         AssertDefinition(definitions[MagicMiscSpellId.BonesToPeaches], 60, 35.5, [RuneType.Nature, RuneType.Water, RuneType.Earth], [2, 4, 4]);
         AssertDefinition(definitions[MagicMiscSpellId.LowLevelAlchemy], 21, 31, [RuneType.Fire, RuneType.Nature], [3, 1]);
         AssertDefinition(definitions[MagicMiscSpellId.HighLevelAlchemy], 55, 65, [RuneType.Fire, RuneType.Nature], [5, 1]);
+        AssertDefinition(definitions[MagicMiscSpellId.EnchantSapphire], 7, 17.5, [RuneType.Cosmic, RuneType.Water], [1, 1]);
+        AssertDefinition(definitions[MagicMiscSpellId.EnchantOnyx], 87, 97, [RuneType.Cosmic, RuneType.Earth, RuneType.Fire], [1, 20, 20]);
     }
 
     [TestMethod]
@@ -82,7 +84,13 @@ public sealed class MagicMiscSpellCatalogTests
         new() { SpellId = "BonesToBananas", RequiredLevel = 15, BaseExperience = 25m, RequiredRunes = "557,555,561", RequiredRuneCounts = "2,2,1" },
         new() { SpellId = "BonesToPeaches", RequiredLevel = 60, BaseExperience = 35.5m, RequiredRunes = "561,555,557", RequiredRuneCounts = "2,4,4" },
         new() { SpellId = "LowLevelAlchemy", RequiredLevel = 21, BaseExperience = 31m, RequiredRunes = "554,561", RequiredRuneCounts = "3,1" },
-        new() { SpellId = "HighLevelAlchemy", RequiredLevel = 55, BaseExperience = 65m, RequiredRunes = "554,561", RequiredRuneCounts = "5,1" }
+        new() { SpellId = "HighLevelAlchemy", RequiredLevel = 55, BaseExperience = 65m, RequiredRunes = "554,561", RequiredRuneCounts = "5,1" },
+        new() { SpellId = "EnchantSapphire", RequiredLevel = 7, BaseExperience = 17.5m, RequiredRunes = "564,555", RequiredRuneCounts = "1,1" },
+        new() { SpellId = "EnchantEmerald", RequiredLevel = 27, BaseExperience = 37m, RequiredRunes = "564,556", RequiredRuneCounts = "1,3" },
+        new() { SpellId = "EnchantRuby", RequiredLevel = 49, BaseExperience = 59m, RequiredRunes = "564,554", RequiredRuneCounts = "1,5" },
+        new() { SpellId = "EnchantDiamond", RequiredLevel = 57, BaseExperience = 67m, RequiredRunes = "564,557", RequiredRuneCounts = "1,10" },
+        new() { SpellId = "EnchantDragonstone", RequiredLevel = 68, BaseExperience = 78m, RequiredRunes = "564,555,557", RequiredRuneCounts = "1,15,15" },
+        new() { SpellId = "EnchantOnyx", RequiredLevel = 87, BaseExperience = 97m, RequiredRunes = "564,557,554", RequiredRuneCounts = "1,20,20" }
     ];
 
     private static void AssertDefinition(MagicMiscSpellDto definition, int level, double experience, RuneType[] runes, int[] counts)

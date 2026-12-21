@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -455,6 +455,18 @@ namespace Hagalaz.Services.GameWorld.Services
                 }
 
                 GameWorldMetrics.IdleRegionLeft();
+                return true;
+            }
+        }
+
+        internal bool TryResumeMapRegion(IMapRegion expectedRegion)
+        {
+            lock (_residencyGate)
+            {
+                if (!IsCanonicalRegion(expectedRegion))
+                    return false;
+
+                ResolveActiveRegionForMutation(_dimensions[expectedRegion.BaseLocation.Dimension]!, expectedRegion.Id);
                 return true;
             }
         }

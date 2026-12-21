@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace Hagalaz.Characters.Messages.Model;
 
@@ -13,7 +14,9 @@ public readonly record struct HouseRoomPosition(int X, int Y, int Floor)
 
 public sealed record HousePortalConfiguration(string DestinationKey);
 
-public sealed record HouseFurnishing(string HotspotKey, string RecipeKey, HousePortalConfiguration? Portal = null);
+public sealed record HouseFurnishing(string HotspotKey, string? RecipeKey, HousePortalConfiguration? Portal = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Descends = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? StoredItemIds = null);
 
 public sealed record HouseRoomPlacement(HouseRoomPosition Position, string RoomKey, byte Rotation, ImmutableArray<HouseFurnishing> Furnishings);
 

@@ -3559,9 +3559,7 @@ namespace Hagalaz.Data.Migrations
                 {
                     b.Property<string>("ContentJson")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("json")
-                        .HasDefaultValue("{}")
                         .HasColumnName("content");
 
                     b.Property<string>("FurnitureKey")
@@ -3676,6 +3674,10 @@ namespace Hagalaz.Data.Migrations
                         .HasColumnType("varchar(32)")
                         .HasColumnName("hotspot_key");
 
+                    b.Property<string>("AdditionalMarkerIdsJson")
+                        .HasColumnType("json")
+                        .HasColumnName("additional_marker_ids");
+
                     b.Property<int?>("CompanionMarkerId")
                         .HasColumnType("int")
                         .HasColumnName("companion_marker_id");
@@ -3738,7 +3740,7 @@ namespace Hagalaz.Data.Migrations
                 {
                     b.Property<byte>("Id")
                         .ValueGeneratedNever()
-                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnType("tinyint unsigned")
                         .HasColumnName("id");
 
                     b.Property<int>("HousePrice").HasColumnType("int").HasColumnName("house_price");
@@ -3746,6 +3748,7 @@ namespace Hagalaz.Data.Migrations
                     b.Property<byte>("InitialRoomLimit").HasColumnType("tinyint(3) unsigned").HasColumnName("initial_room_limit");
                     b.Property<string>("PlotWidthsJson").IsRequired().HasColumnType("json").HasColumnName("plot_widths");
                     b.Property<string>("RoomLimitsJson").IsRequired().HasColumnType("json").HasColumnName("room_limits");
+                    b.Property<string>("HouseContentJson").IsRequired().HasColumnType("json").HasColumnName("house_content");
                     b.HasKey("Id").HasName("PRIMARY");
                     b.ToTable("skills_construction_progression", (string)null);
                 });
@@ -3754,7 +3757,7 @@ namespace Hagalaz.Data.Migrations
                 {
                     b.Property<byte>("Id")
                         .ValueGeneratedNever()
-                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnType("tinyint unsigned")
                         .HasColumnName("id");
 
                     b.Property<string>("ContentJson")

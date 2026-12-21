@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Hagalaz.Game.Abstractions.Builders.Item;
+using Hagalaz.Game.Abstractions.Collections;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Game.Abstractions.Services.Model;
+using Hagalaz.Game.Scripts.Skills.Farming;
 using Microsoft.Extensions.Logging;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
@@ -59,7 +61,7 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
             return [];
 
         var level = character.Statistics.GetSkillLevel(StatisticsConstants.Construction);
-        return catalog.Furniture.Where(recipe => IsFurnitureAvailable(recipe, hotspot, installed, action, level)).ToArray();
+        return catalog.Furniture.Where(recipe => IsFurnitureAvailable(character, recipe, hotspot, installed, action, level)).ToArray();
     }
 
     public ConstructionFurnitureDefinition? FindFurnitureChoice(ICharacter character, ConstructionHotspotDefinition hotspot,
@@ -69,7 +71,7 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
             return null;
 
         var level = character.Statistics.GetSkillLevel(StatisticsConstants.Construction);
-        return catalog.Furniture.FirstOrDefault(recipe => recipe.Key == key && IsFurnitureAvailable(recipe, hotspot, installed, action, level));
+        return catalog.Furniture.FirstOrDefault(recipe => recipe.Key == key && IsFurnitureAvailable(character, recipe, hotspot, installed, action, level));
     }
 
     private static bool CanSelectFurniture(ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action) => action switch
@@ -83,21 +85,86 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
     private static bool IsMaterialPlacement(PlayerOwnedHouseAction action) =>
         action is PlayerOwnedHouseAction.BuildFurniture or PlayerOwnedHouseAction.UpgradeFurniture;
 
-    private static bool IsFurnitureAvailable(ConstructionFurnitureDefinition recipe, ConstructionHotspotDefinition hotspot,
+    private static bool IsFurnitureAvailable(ICharacter character, ConstructionFurnitureDefinition recipe, ConstructionHotspotDefinition hotspot,
         ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action, int level)
     {
         if (action == PlayerOwnedHouseAction.MakeFlatpack)
             return recipe.FlatpackItemId != 0 && recipe.RequiredLevel <= installed!.FlatpackLevelLimit && recipe.RequiredLevel <= level;
 
-        if (recipe.HotspotGroup != hotspot.FurnitureGroup || recipe.PredecessorKey != installed?.Key)
+        if (!recipe.FitsHotspot(hotspot) || recipe.PredecessorKey != installed?.Key)
             return false;
 
         return action == PlayerOwnedHouseAction.InstallFlatpack
             ? recipe.FlatpackItemId != 0
-            : IsMaterialPlacement(action) && recipe.RequiredLevel <= level;
+            : IsMaterialPlacement(action) && recipe.RequiredLevel <= level && MeetsRunecraftingRequirement(character, recipe);
     }
 
     public bool TryBuyHouse(ICharacter character) => TryPurchaseWithCoins(character, 1, HousePrice);
+
+    public bool TryPayForPortalDirection(ICharacter character, TeleportSpellDto spell)
+    {
+        if (!character.Magic.CheckMagicLevel(spell.RequiredLevel))
+            return false;
+
+        using var transaction = ItemContainerTransaction.Begin(character.Inventory);
+        foreach (var (rune, count) in spell.RequiredRunes.Zip(spell.RequiredRuneCounts))
+        {
+            if (!character.Inventory.TryRemoveItemExact(items.Create().WithId((int)rune).WithCount(checked(count * 100)).Build()))
+            {
+                character.SendChatMessage("You don't have enough runes to direct this portal.");
+                return false;
+            }
+        }
+
+        Commit(transaction, character);
+        return true;
+    }
+
+    public void CompletePortalDirection(ICharacter character, TeleportSpellDto spell) =>
+        AwardExperience(character, StatisticsConstants.Magic, spell.Experience * 5, "portal direction");
+
+    public bool TryStoreCostumeItem(ICharacter character, ConstructionFurnitureGroup group, int itemId)
+    {
+        var item = character.Inventory.Items.GetById(itemId);
+        if (item is null || item.ItemDefinition.Noted || item.ItemDefinition.Stackable || !IsEligibleForCostumeStorage(group, item))
+        {
+            character.SendChatMessage("You can't store that item here.");
+            return false;
+        }
+
+        using var transaction = ItemContainerTransaction.Begin(character.Inventory);
+        if (!character.Inventory.TryRemoveItemExact(items.Create().WithId(itemId).WithCount(1).Build()))
+            return false;
+
+        Commit(transaction, character);
+        return true;
+    }
+
+    public bool TryWithdrawCostumeItem(ICharacter character, int itemId)
+    {
+        if (character.Inventory.Items.FreeSlots <= 0)
+        {
+            character.SendChatMessage("Not enough space in your inventory.");
+            return false;
+        }
+
+        using var transaction = ItemContainerTransaction.Begin(character.Inventory);
+        if (!character.Inventory.AddItem(items.Create().WithId(itemId).WithCount(1).Build()))
+            return false;
+
+        Commit(transaction, character);
+        return true;
+    }
+
+    private static bool IsEligibleForCostumeStorage(ConstructionFurnitureGroup group, IItem item) => group switch
+    {
+        var value when value == ConstructionFurnitureGroup.CapeRack => item.EquipmentDefinition.Slot == EquipmentSlot.Cape,
+        var value when value == ConstructionFurnitureGroup.ToyBox => item.EquipmentDefinition.Slot != EquipmentSlot.NoSlot || !item.ItemDefinition.Tradeable,
+        var value when value == ConstructionFurnitureGroup.FancyDressBox || value == ConstructionFurnitureGroup.ArmourCase ||
+            value == ConstructionFurnitureGroup.MagicWardrobe || value == ConstructionFurnitureGroup.TreasureChest =>
+            item.EquipmentDefinition.Slot != EquipmentSlot.NoSlot,
+        _ => false
+    };
 
     public void RemoveHouseSupplies(ICharacter character)
     {
@@ -112,12 +179,12 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
         Commit(transaction, character);
     }
 
-    public bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room) =>
-        TryPurchaseWithCoins(character, room.RequiredLevel, room.CoinCost);
+    public bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room, ConstructionFurnitureDefinition? staircase = null) =>
+        TryPurchaseWithCoins(character, room.RequiredLevel, room.CoinCost, staircase);
 
-    private bool TryPurchaseWithCoins(ICharacter character, int requiredLevel, int cost)
+    private bool TryPurchaseWithCoins(ICharacter character, int requiredLevel, int cost, ConstructionFurnitureDefinition? staircase = null)
     {
-        if (TrySpendCoins(character, requiredLevel, cost))
+        if (TrySpendCoins(character, requiredLevel, cost, staircase))
             return true;
         ReportRequirementsNotMet(character);
         return false;
@@ -147,8 +214,14 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
 
     public void CompleteFurniturePlacement(ICharacter character, ConstructionFurnitureDefinition recipe, PlayerOwnedHouseAction action)
     {
-        if (IsMaterialPlacement(action))
-            AwardFurnitureExperience(character, recipe);
+        if (!IsMaterialPlacement(action))
+            return;
+
+        AwardFurnitureExperience(character, recipe);
+        if (recipe.Content.IsGardenPlant)
+            AwardFurnitureExperience(character, recipe, StatisticsConstants.Farming);
+        if (recipe.Content.RequiredRunecraftingLevel > 0)
+            AwardExperience(character, StatisticsConstants.Runecrafting, 25, recipe.Key.Value);
     }
 
     private bool TryConsumeFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe)
@@ -164,16 +237,19 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
         return true;
     }
 
-    private void AwardFurnitureExperience(ICharacter character, ConstructionFurnitureDefinition recipe)
+    private void AwardFurnitureExperience(ICharacter character, ConstructionFurnitureDefinition recipe, int skill = StatisticsConstants.Construction) =>
+        AwardExperience(character, skill, recipe.BaseExperience, recipe.Key.Value);
+
+    private void AwardExperience(ICharacter character, int skill, double experience, string source)
     {
         try
         {
-            character.Statistics.AddExperience(StatisticsConstants.Construction, recipe.BaseExperience);
+            character.Statistics.AddExperience(skill, experience);
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Construction committed but the experience update failed for {MasterId} and recipe {RecipeKey}",
-                character.MasterId, recipe.Key);
+            logger.LogWarning(exception, "Construction committed but the experience update failed for {MasterId}, source {Source}, and skill {Skill}",
+                character.MasterId, source, skill);
         }
     }
 
@@ -182,13 +258,26 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
 
     private bool TryCraft(ICharacter character, ConstructionFurnitureDefinition recipe, int? outputItemId)
     {
-        if (!HasLevel(character, recipe.RequiredLevel) ||
+        using var transaction = ItemContainerTransaction.Begin(character.Inventory);
+        if (!TryConsumeFurnitureMaterials(character, recipe) ||
+            outputItemId is { } itemId && !character.Inventory.AddItem(items.Create().WithId(itemId).WithCount(1).Build()))
+            return false;
+
+        Commit(transaction, character);
+        return true;
+    }
+
+    private bool TryConsumeFurnitureMaterials(ICharacter character, ConstructionFurnitureDefinition recipe)
+    {
+        if (!HasLevel(character, recipe.RequiredLevel) || !MeetsRunecraftingRequirement(character, recipe) ||
             (recipe.RequiredCookingLevel > 0 && character.Statistics.GetSkillLevel(StatisticsConstants.Cooking) < recipe.RequiredCookingLevel))
             return false;
 
-        using var transaction = ItemContainerTransaction.Begin(character.Inventory);
         var inventory = character.Inventory.Items;
-        if (!inventory.Contains(recipe.HammerItemId) || !inventory.Contains(recipe.SawItemId))
+        var toolsReady = recipe.Content.IsGardenPlant
+            ? TryWaterGardenPlant(character)
+            : inventory.Contains(recipe.HammerItemId) && inventory.Contains(recipe.SawItemId);
+        if (!toolsReady)
             return false;
 
         foreach (var ingredient in recipe.Ingredients)
@@ -205,23 +294,30 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
             if (nailsRemaining == 0)
                 break;
         }
-        if (nailsRemaining != 0)
+        return nailsRemaining == 0;
+    }
+
+    private bool TryWaterGardenPlant(ICharacter character)
+    {
+        var inventory = character.Inventory.Items;
+        if (inventory.Contains(WateringCan.Magic))
+            return true;
+
+        var can = inventory.FirstOrDefault(item => item?.Id is >= WateringCan.FirstCharged and <= WateringCan.Full);
+        if (can is null)
             return false;
 
-        if (outputItemId is { } itemId && !character.Inventory.AddItem(items.Create().WithId(itemId).WithCount(1).Build()))
-            return false;
-
-        Commit(transaction, character);
+        character.Inventory.ReplaceItem(inventory.GetInstanceSlot(can), items.Create().WithId(WateringCan.AfterWatering(can.Id)).Build());
         return true;
     }
 
-    private bool TrySpendCoins(ICharacter character, int requiredLevel, int cost)
+    private bool TrySpendCoins(ICharacter character, int requiredLevel, int cost, ConstructionFurnitureDefinition? staircase)
     {
         if (!HasLevel(character, requiredLevel))
             return false;
 
         using var transaction = ItemContainerTransaction.Begin(character.Inventory, character.MoneyPouch);
-        if (!character.MoneyPouch.TryRemoveExact(cost))
+        if (!character.MoneyPouch.TryRemoveExact(cost) || staircase is not null && !TryConsumeFurnitureMaterials(character, staircase))
             return false;
 
         Commit(transaction, character);
@@ -230,6 +326,10 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
 
     private static bool HasLevel(ICharacter character, int requiredLevel) =>
         character.Statistics.GetSkillLevel(StatisticsConstants.Construction) >= requiredLevel;
+
+    private static bool MeetsRunecraftingRequirement(ICharacter character, ConstructionFurnitureDefinition recipe) =>
+        recipe.Content.RequiredRunecraftingLevel == 0 ||
+        character.Statistics.GetSkillLevel(StatisticsConstants.Runecrafting) >= recipe.Content.RequiredRunecraftingLevel;
 
     private void Commit(ItemContainerTransaction transaction, ICharacter character)
     {

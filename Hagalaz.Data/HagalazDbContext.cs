@@ -3027,6 +3027,7 @@ namespace Hagalaz.Data
                 entity.Property(e => e.InitialRoomLimit).HasColumnType("tinyint(3) unsigned").HasColumnName("initial_room_limit");
                 entity.Property(e => e.PlotWidthsJson).HasColumnType("json").HasColumnName("plot_widths");
                 entity.Property(e => e.RoomLimitsJson).HasColumnType("json").HasColumnName("room_limits");
+                entity.Property(e => e.HouseContentJson).HasColumnType("json").HasColumnName("house_content");
             });
 
             modelBuilder.Entity<SkillsConstructionKitchenContentDefinition>(entity =>
@@ -3047,6 +3048,7 @@ namespace Hagalaz.Data
                 entity.Property(e => e.PrimaryMarkerId).HasColumnName("primary_marker_id");
                 entity.Property(e => e.CompanionMarkerId).HasColumnName("companion_marker_id");
                 entity.Property(e => e.CornerMarkerId).HasColumnName("corner_marker_id");
+                entity.Property(e => e.AdditionalMarkerIdsJson).HasColumnType("json").HasColumnName("additional_marker_ids");
                 entity.HasOne<SkillsConstructionRoomDefinition>().WithMany().HasForeignKey(e => e.RoomKey)
                     .HasConstraintName("fk_construction_hotspot_room");
             });

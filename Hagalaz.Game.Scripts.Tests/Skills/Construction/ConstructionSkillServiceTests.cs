@@ -129,6 +129,36 @@ public sealed class ConstructionSkillServiceTests
     }
 
     [TestMethod]
+    [DataRow(5331, true, false, 5331)]
+    [DataRow(5333, false, false, 5333)]
+    [DataRow(5333, true, true, 5331)]
+    [DataRow(5340, true, true, 5339)]
+    [DataRow(18682, true, true, 18682)]
+    public void GardenPlanting_ConsumesOneBagAndWaterChargeAndRewardsBothSkills(int wateringCan, bool hasPlant, bool paid, int resultingCan)
+    {
+        var (service, character, inventory, statistics, _, builder) = CreateMaterialBuild();
+        var recipe = ConstructionTestDefinitions.Furniture("GardenPlant", 13431, 8180, 1, [new(8431, 1)], [], 0,
+            0, 0, 31, "GardenSmallPlant1", Content: new ConstructionFurnitureContent([], IsGardenPlant: true));
+        Give(inventory, builder, wateringCan, 1);
+        if (hasPlant)
+            Give(inventory, builder, 8431, 1);
+
+        Assert.AreEqual(paid, service.TryPayForFurniturePlacement(character, recipe, BuildFurniture));
+        Assert.AreEqual(1, inventory.Items.GetCountById(resultingCan));
+        if (resultingCan != wateringCan)
+            Assert.AreEqual(0, inventory.Items.GetCountById(wateringCan));
+        Assert.AreEqual(hasPlant && !paid ? 1 : 0, inventory.Items.GetCountById(8431));
+        statistics.DidNotReceive().AddExperience(Arg.Any<int>(), Arg.Any<double>());
+
+        if (paid)
+        {
+            service.CompleteFurniturePlacement(character, recipe, BuildFurniture);
+            statistics.Received(1).AddExperience(StatisticsConstants.Construction, 31);
+            statistics.Received(1).AddExperience(StatisticsConstants.Farming, 31);
+        }
+    }
+
+    [TestMethod]
     public void KitchenFurniture_RequiresCookingLevelAndEveryIngredientBeforeCommitting()
     {
         var (service, character, inventory, _, _, builder) = CreateMaterialBuild();
@@ -181,6 +211,49 @@ public sealed class ConstructionSkillServiceTests
 
         Assert.AreEqual(0, inventory.Items.GetCountById(recipe.FlatpackItemId));
         statistics.DidNotReceive().AddExperience(Arg.Any<int>(), Arg.Any<double>());
+    }
+
+    [TestMethod]
+    public void FlatpackWithoutOutputSpaceRestoresMaterialsAndAwardsNoExperience()
+    {
+        var (service, character, inventory, statistics, recipe, builder) = CreateMaterialBuild(flatpackItemId: 3001);
+        inventory.SetItem(0, builder.Create().WithId(960).WithCount(10).Build());
+        inventory.SetItem(1, builder.Create().WithId(1539).WithCount(10).Build());
+        inventory.SetItem(2, builder.Create().WithId(recipe.HammerItemId).Build());
+        inventory.SetItem(3, builder.Create().WithId(recipe.SawItemId).Build());
+        for (var slot = 4; slot < 28; slot++)
+            inventory.SetItem(slot, builder.Create().WithId(4000 + slot).Build());
+        var updates = inventory.UpdateCount;
+
+        Assert.IsFalse(service.TryMakeFlatpack(character, recipe));
+
+        Assert.AreEqual(0, inventory.Items.FreeSlots);
+        Assert.AreEqual(10, inventory.Items.GetCountById(960));
+        Assert.AreEqual(10, inventory.Items.GetCountById(1539));
+        Assert.AreEqual(0, inventory.Items.GetCountById(recipe.FlatpackItemId));
+        Assert.AreEqual(updates, inventory.UpdateCount);
+        statistics.DidNotReceive().AddExperience(Arg.Any<int>(), Arg.Any<double>());
+    }
+
+    [TestMethod]
+    [DataRow(20, 20, true)]
+    [DataRow(20, 21, false)]
+    [DataRow(99, 99, true)]
+    public void FlatpackSelectionEnforcesWorkbenchLimit(int benchLimit, int productLevel, bool available)
+    {
+        var catalog = Substitute.For<IConstructionCatalog>();
+        var product = ConstructionTestDefinitions.Furniture("Chair", 1001, 2001, productLevel,
+            [new(960, 2)], [], 0, 2347, 8794, 66, "Chair", FlatpackItemId: 3001);
+        var bench = ConstructionTestDefinitions.Furniture("Bench", 1002, 2002, 17,
+            [new(960, 5)], [], 0, 2347, 8794, 143, "Workbench", FlatpackLevelLimit: benchLimit);
+        catalog.Furniture.Returns([product, bench]);
+        var character = Substitute.For<ICharacter>();
+        character.Statistics.GetSkillLevel(StatisticsConstants.Construction).Returns(99);
+        var service = new ConstructionSkillService(Substitute.For<IItemBuilder>(), NullLogger<ConstructionSkillService>.Instance, catalog);
+        var hotspot = ConstructionTestDefinitions.Hotspot("Workshop", "Workbench", "Workbench", 15440);
+
+        Assert.AreEqual(available, service.FindFurnitureChoices(character, hotspot, bench, MakeFlatpack).Contains(product));
+        Assert.AreEqual(available, service.FindFurnitureChoice(character, hotspot, bench, MakeFlatpack, product.Key) is not null);
     }
 
     private static (ConstructionSkillService Service, ICharacter Character, ComposedTestContainer Inventory,

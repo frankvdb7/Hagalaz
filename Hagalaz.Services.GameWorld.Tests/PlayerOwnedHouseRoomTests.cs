@@ -123,6 +123,8 @@ public sealed class PlayerOwnedHouseRoomTests
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
 
         var door = fixture.Find(owner, 27, 31, 15314);
+        var region = fixture.Maps.FindMapRegion(owner.Location.RegionId, owner.Location.Dimension)!;
+        Assert.IsTrue(region.GetCollision(27, 31, 0).HasFlag(CollisionFlag.WallNorth));
         fixture.MoveNear(owner, door);
         Assert.IsFalse(fixture.Houses.FindRoomOptions(owner, door, BuildRoom).Any(option => option.RoomKey == "Kitchen"));
         owner.Statistics.AddExperience(StatisticsConstants.Construction, StatisticsHelpers.ExperienceForLevel(5));
@@ -134,8 +136,9 @@ public sealed class PlayerOwnedHouseRoomTests
         Assert.AreSame(door, fixture.Find(owner, 27, 31, 15314));
         fixture.Acknowledge();
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
-        var region = fixture.Maps.FindMapRegion(owner.Location.RegionId, owner.Location.Dimension)!;
         Assert.AreEqual(3, region.FindRegionPartByLocalPart(3, 4, 0)!.Rotation);
+        Assert.IsFalse(region.GetCollision(27, 31, 0).HasFlag(CollisionFlag.WallNorth));
+        Assert.IsFalse(region.GetCollision(27, 32, 0).HasFlag(CollisionFlag.WallSouth));
         Assert.IsFalse(region.FindGameObjects(27, 31, 0).Any(obj => obj.Id == 15314));
         Assert.IsFalse(region.FindGameObjects(27, 32, 0).Any(obj => obj.ShapeType == ShapeType.Wall));
 
@@ -170,6 +173,7 @@ public sealed class PlayerOwnedHouseRoomTests
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
 
         Assert.IsFalse(region.FindRegionPartByLocalPart(3, 4, 0)!.HasDrawSource);
+        Assert.IsTrue(region.GetCollision(27, 31, 0).HasFlag(CollisionFlag.WallNorth));
         Assert.AreEqual(15314, fixture.Find(owner, 27, 31, 15314).Id);
         Assert.AreEqual(1000, owner.Inventory.Items.GetCountById(995));
         exit = fixture.Find(owner, 27, 27, 13405);
@@ -348,6 +352,42 @@ public sealed class PlayerOwnedHouseRoomTests
         await fixture.TickUntil(() => owner.Location.Dimension != 0);
         Assert.AreEqual(13581, fixture.Find(owner, 36, 27, 13581).Id);
         Assert.HasCount(1, fixture.Saves);
+    }
+
+    [TestMethod]
+    public async Task UpperFloor_AllowsSupportedIndoorRoomsAndExcludesGardens()
+    {
+        using var fixture = new Fixture(includeStairs: true);
+        using var player = CreatePlayer();
+        var stairs = new HouseFurnishing("StairsOrRug", "OakStaircase");
+        var plan = PlayerOwnedHouseTestData.StarterPlan with
+        {
+            Rooms = PlayerOwnedHouseTestData.StarterPlan.Rooms
+                .Add(new(new(4, 3, 0), "SkillHall", 0, [stairs]))
+                .Add(new(new(4, 3, 1), "SkillHall", 0, [stairs]))
+        };
+        var owner = fixture.AddPlayer(player, 1, 2000, plan);
+        owner.Statistics.AddExperience(StatisticsConstants.Construction, StatisticsHelpers.ExperienceForLevel(60));
+        fixture.Houses.QueueAction(owner, fixture.Portal, EnterBuildingMode);
+        await fixture.TickUntil(() => owner.Location.Dimension != 0);
+
+        var supportedDoor = fixture.Find(owner, 32, 28, 15307, floor: 1);
+        fixture.MoveNear(owner, supportedDoor);
+        var supportedOptions = fixture.Houses.FindRoomOptions(owner, supportedDoor, BuildRoom);
+        Assert.IsTrue(supportedOptions.Any(option => option.RoomKey == "Parlour" && option.Floor == 1));
+        Assert.IsFalse(supportedOptions.Any(option => option.RoomKey is "Garden" or "FormalGarden"));
+
+        var unsupportedDoor = fixture.Find(owner, 39, 27, 15307, floor: 1);
+        fixture.MoveNear(owner, unsupportedDoor);
+        Assert.IsEmpty(fixture.Houses.FindRoomOptions(owner, unsupportedDoor, BuildRoom));
+
+        fixture.MoveNear(owner, supportedDoor);
+        fixture.BuildRoom(owner, supportedDoor, "Parlour", 2);
+        await fixture.TickUntil(() => fixture.Saves.Count == 1);
+        fixture.Acknowledge();
+        await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
+        Assert.AreEqual(1000, owner.Inventory.Items.GetCountById(995));
+        Assert.AreEqual(15412, fixture.Find(owner, 27, 28, 15412, floor: 1).Id);
     }
 
 }

@@ -185,6 +185,21 @@ public sealed class CharacterStatePersistenceTests
     }
 
     [TestMethod]
+    public void Appearance_RestoresBeardIndependentlyOfHair()
+    {
+        CharacterAppearance CreateAppearance() => new(Substitute.For<ICharacter>(), Substitute.For<INpcService>(),
+            Substitute.For<IBodyDataRepository>(), Substitute.For<ICharacterNpcScriptProvider>(),
+            Substitute.For<ICharacterNpcScriptActivator>(), Substitute.For<IItemPartFactory>());
+        var original = CreateAppearance();
+        original.SetLook(LookType.HairLook, 5);
+        original.SetLook(LookType.BeardLook, 14);
+        var restored = CreateAppearance();
+        restored.Hydrate(original.Dehydrate());
+        Assert.AreEqual(14, restored.GetLook(LookType.BeardLook));
+        Assert.AreEqual(5, restored.GetLook(LookType.HairLook));
+    }
+
+    [TestMethod]
     public void ItemAppearanceCollectionHydrator_HydratesNestedCharacterAppearance()
     {
         const int itemId = 1337;

@@ -6,6 +6,8 @@ namespace Hagalaz.Game.Scripts.Skills.Crafting
 {
     public interface ICraftingSkillService
     {
+        void MakeClockwork(ICharacter character);
+        void MakeClockworkToy(ICharacter character, int productId);
         Task TryBakePottery(ICharacter character, System.Threading.CancellationToken cancellationToken = default);
         Task<bool> TryCraftLeather(ICharacter character, IItem resource);
         Task<bool> TryCutGem(ICharacter character, IItem uncut);

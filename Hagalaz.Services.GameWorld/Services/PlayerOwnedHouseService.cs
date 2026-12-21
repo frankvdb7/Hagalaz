@@ -19,7 +19,8 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
 {
     private readonly HashSet<ICharacter> _pending = new(ReferenceEqualityComparer.Instance);
 
-    public bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
+    public bool CanPerformAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action,
+        HouseStairDirection direction = HouseStairDirection.Automatic)
     {
         if (action == Leave)
             return visits.CanPerformLeaveAction(character, target, action);
@@ -29,7 +30,8 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
         return action switch
         {
             BuyHouse or Enter or EnterBuildingMode => visits.FindPortalPlan(character, target, action) is not null,
-            BuildRoom or RemoveRoom => rooms.CanPerformAction(character, target, action),
+            BuildRoom or RemoveRoom => rooms.CanPerformAction(character, target, action, direction),
+            ClimbStairs => visits.FindStairArrival(character, target, direction) is not null,
             RemoveFurniture => furniture.CanPerformAction(character, target, action),
             _ => false
         };
@@ -38,7 +40,8 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
     public IReadOnlyList<ConstructionFurnitureDefinition> FindFurnitureChoices(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
         _pending.Contains(character) ? [] : furniture.FindChoices(character, target, action);
 
-    public void QueueAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action)
+    public void QueueAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action,
+        HouseStairDirection direction = HouseStairDirection.Automatic)
     {
         switch (action)
         {
@@ -49,6 +52,13 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
                 break;
             case Leave:
                 scheduler.Schedule(new RsTask(() => ExecuteLeave(character, target), 1));
+                break;
+            case ClimbStairs:
+                scheduler.Schedule(new RsTask(() =>
+                {
+                    if (!_pending.Contains(character) && visits.FindStairArrival(character, target, direction) is { } destination)
+                        character.Movement.Teleport(Teleport.Create(destination));
+                }, 1));
                 break;
             case RemoveFurniture:
                 SchedulePending(character, token => furniture.ExecuteRemoveAsync(character, target, token));
@@ -62,21 +72,46 @@ internal sealed class PlayerOwnedHouseService(IConstructionSkillService construc
             SchedulePending(character, token => rooms.ExecuteAsync(character, target, action, option, token));
     }
 
-    public void QueueFurnitureChoice(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, ConstructionFurnitureKey recipeKey)
+    public void QueueFurnitureChoice(ICharacter character, IGameObject target, PlayerOwnedHouseAction action, ConstructionFurnitureKey recipeKey, bool descends = false)
     {
         if (action is BuildFurniture or UpgradeFurniture or MakeFlatpack or InstallFlatpack)
-            SchedulePending(character, token => furniture.ExecuteChoiceAsync(character, target, action, recipeKey, token));
+            SchedulePending(character, token => furniture.ExecuteChoiceAsync(character, target, action, recipeKey, descends, token));
     }
 
-    public IReadOnlyList<HouseRoomOption> FindRoomOptions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
-        _pending.Contains(character) ? [] : rooms.FindOptions(character, target, action);
+    public IReadOnlyList<HouseRoomOption> FindRoomOptions(ICharacter character, IGameObject target, PlayerOwnedHouseAction action,
+        HouseStairDirection direction = HouseStairDirection.Automatic) =>
+        _pending.Contains(character) ? [] : rooms.FindOptions(character, target, action, direction);
 
     public bool IsInHouse(ICharacter character) => visits.IsInHouse(character);
+
+    public IReadOnlyList<HousePortalFrameOption> FindPortalFrames(ICharacter character, IGameObject focus) =>
+        _pending.Contains(character) ? [] : furniture.FindPortalFrames(character, focus);
+
+    public TeleportSpellDto? FindPortalArrival(ICharacter character, IGameObject frame) =>
+        _pending.Contains(character) ? null : furniture.FindPortalArrival(character, frame);
+
+    public void QueuePortalDirection(ICharacter character, IGameObject focus, IGameObject frame, string destinationKey) =>
+        SchedulePending(character, token => furniture.ExecutePortalDirectionAsync(character, focus, frame, destinationKey, token));
+
+    public IReadOnlyList<int> FindStoredCostumeItems(ICharacter character, IGameObject target) =>
+        _pending.Contains(character) ? [] : furniture.FindStoredCostumeItems(character, target);
+
+    public void QueueStoreCostumeItem(ICharacter character, IGameObject target, int itemId) =>
+        SchedulePending(character, token => furniture.ExecuteStoreCostumeItemAsync(character, target, itemId, token));
+
+    public void QueueWithdrawCostumeItem(ICharacter character, IGameObject target, int itemId) =>
+        SchedulePending(character, token => furniture.ExecuteWithdrawCostumeItemAsync(character, target, itemId, token));
 
     public ConstructionFurnitureDefinition? FindInstalledFurniture(ICharacter character, IGameObject target)
     {
         return visits.FindActiveVisitForTarget(character, target)?.Scene.FindFurnitureTarget(target)?.Recipe;
     }
+
+    public bool? IsTelescopeBlocked(ICharacter character, IGameObject telescope) =>
+        visits.FindActiveVisitForTarget(character, telescope)?.Scene.IsTelescopeBlocked(telescope);
+
+    public double FindChapelOfferingMultiplier(ICharacter character, IGameObject altar) =>
+        visits.FindActiveVisitForTarget(character, altar)?.Scene.FindChapelOfferingMultiplier(altar) ?? 0;
 
     private async Task ExecutePortalActionAsync(ICharacter character, IGameObject target, PlayerOwnedHouseAction action,
         CancellationToken token)

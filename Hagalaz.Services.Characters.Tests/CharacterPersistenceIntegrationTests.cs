@@ -95,7 +95,14 @@ public sealed class CharacterPersistenceIntegrationTests
             {
                 baseline.Rooms[1] with { Position = new HouseRoomPosition(3, 4, 0), Rotation = 1 },
                 new HouseRoomPlacement(new HouseRoomPosition(4, 4, 0), "PortalChamber", 2,
-                    [new HouseFurnishing("PortalEast", "TeakPortal", new HousePortalConfiguration("Varrock"))])
+                    [new HouseFurnishing("PortalEast", "TeakPortal", new HousePortalConfiguration("Varrock")),
+                        new HouseFurnishing("PortalWest", null, new HousePortalConfiguration("Falador"))]),
+                new HouseRoomPlacement(new HouseRoomPosition(3, 2, 0), "SkillHall", 0,
+                    [new HouseFurnishing("StairsOrRug", "OakStaircase", Descends: true)]),
+                new HouseRoomPlacement(new HouseRoomPosition(3, 2, -1), "DungeonStairs", 0,
+                    [new HouseFurnishing("StairsOrRug", "OakStaircase")]),
+                new HouseRoomPlacement(new HouseRoomPosition(2, 3, 0), "CostumeRoom", 0,
+                    [new HouseFurnishing("CapeRack", "MagicalCapeRack", StoredItemIds: [1052])])
             })
         };
         var originalSnapshot = new UpdateCharacterRequest(original.CorrelationId, masterId, original.Appearance, original.Details,

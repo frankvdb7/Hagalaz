@@ -256,7 +256,7 @@ namespace Hagalaz.Game.Scripts.Dialogues.Generic
         {
             if (_currentCount + amount >= _maxCount) amount = _maxCount - _currentCount;
             if (amount < 0) amount = 0;
-            SetCurrentCount(amount, refresh);
+            SetCurrentCount(_currentCount + amount, refresh);
         }
 
         /// <summary>

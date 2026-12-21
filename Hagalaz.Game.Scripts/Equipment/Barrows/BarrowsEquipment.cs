@@ -12,6 +12,7 @@ namespace Hagalaz.Game.Scripts.Equipment.Barrows
     {
         private const int StagesPerPart = 5;
         private const int DegradedTicks = 22500; // 1/4 of 90.000
+        private static ReadOnlySpan<int> FullRepairCosts => [60000, 100000, 90000, 80000];
 
         /// <summary>
         ///     The set's 20 item IDs, ordered hat, weapon, chest, legs. Each part lists its original
@@ -49,6 +50,26 @@ namespace Hagalaz.Game.Scripts.Equipment.Barrows
         /// <param name="item">The current.</param>
         /// <returns></returns>
         public sealed override int GetDegradedItemID(IItem item) => IsOriginalPiece(item.Id) ? ItemIds[ItemIds.IndexOf(item.Id) + 1] : item.Id + 1;
+
+        internal (int ItemId, int Cost)? QuoteRepair(IItem item, int smithingLevel)
+        {
+            var index = ItemIds.IndexOf(item.Id);
+            var broken = index < 0;
+            if (broken)
+                index = ItemIds.IndexOf(item.Id - 1);
+
+            var stage = index % StagesPerPart;
+            if (index < 0 || stage == 0 || (broken && stage != StagesPerPart - 1))
+                return null;
+
+            var ticks = broken ? 0 : item.ExtraData is [var first, ..] ? first : -1;
+            var remainingInStage = ticks == -1 ? DegradedTicks : Math.Clamp(ticks, 0, DegradedTicks);
+            var remaining = (StagesPerPart - stage - 1) * DegradedTicks + remainingInStage;
+            var wear = 1 - remaining / ((StagesPerPart - 1m) * DegradedTicks);
+            var discount = 1 - Math.Clamp(smithingLevel, 1, 99) / 200m;
+            var cost = (int)(FullRepairCosts[index / StagesPerPart] * wear * discount);
+            return (ItemIds[index - stage], Math.Max(cost, 1));
+        }
 
         private bool IsSetPiece(IItem? item) => item != null && ItemIds.Contains(item.Id);
 

@@ -7,7 +7,7 @@ namespace Hagalaz.Game.Scripts.GameObjects.Altars
 {
     /// <summary>
     /// </summary>
-    [GameObjectScriptMetaData([13197, 13198, 13199])]
+    [GameObjectScriptMetaData([13198, 13199])]
     public class GildedAltar : GameObjectScript
     {
         /// <summary>
@@ -22,20 +22,24 @@ namespace Hagalaz.Game.Scripts.GameObjects.Altars
         {
             if (clickType == GameObjectClickType.Option1Click)
             {
-                if (clicker.Statistics.HealPrayerPoints(990) != 0)
-                {
-                    clicker.QueueAnimation(Animation.Create(645));
-                    clicker.SendChatMessage("You prayed to the gods and they restored your prayer points.");
-                }
-                else
-                {
-                    clicker.SendChatMessage("You cannot restore any more prayer points.");
-                }
-
+                RestorePrayer(clicker);
                 return;
             }
 
             base.OnCharacterClickPerform(clicker, clickType);
+        }
+
+        internal static void RestorePrayer(ICharacter clicker)
+        {
+            if (clicker.Statistics.HealPrayerPoints(990) != 0)
+            {
+                clicker.QueueAnimation(Animation.Create(645));
+                clicker.SendChatMessage("You prayed to the gods and they restored your prayer points.");
+            }
+            else
+            {
+                clicker.SendChatMessage("You cannot restore any more prayer points.");
+            }
         }
 
         /// <summary>

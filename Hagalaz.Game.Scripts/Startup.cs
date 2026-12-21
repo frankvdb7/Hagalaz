@@ -66,7 +66,6 @@ namespace Hagalaz.Game.Scripts
             services.AddSingleton<IWoodcuttingSkillService, WoodcuttingSkillService>();
             services.AddSingleton<ICraftingSkillService, CraftingSkillService>();
             services.AddSingleton<IConstructionSkillService, ConstructionSkillService>();
-            services.AddSingleton(ConstructionRevision742.House);
             services.AddSingleton<IConstructionGameplayContentValidator, ConstructionGameplayContentValidator>();
             services.AddSingleton<IFarmingSkillService, FarmingSkillService>();
             services.AddSingleton<IFletchingSkillService, FletchingSkillService>();

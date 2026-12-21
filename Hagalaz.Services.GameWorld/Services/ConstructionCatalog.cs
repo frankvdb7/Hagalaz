@@ -15,11 +15,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Hagalaz.Services.GameWorld.Services;
 
-public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory, ConstructionHouseContent houseContent,
+public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory,
     IConstructionGameplayContentValidator gameplayContentValidator) : IConstructionCatalog, IStartupService
 {
     public ConstructionProgression Progression { get; private set; } = null!;
-    public ConstructionHouseContent HouseContent { get; } = houseContent;
+    public ConstructionHouseContent HouseContent { get; private set; } = null!;
     public ConstructionKitchenContent KitchenContent { get; private set; } = null!;
     public ImmutableArray<ConstructionRoomDefinition> Rooms { get; private set; } = [];
     public ImmutableArray<ConstructionHotspotDefinition> Hotspots { get; private set; } = [];
@@ -37,11 +37,11 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory, Const
         var kitchenContentRow = await repository.FindKitchenContentAsync(cancellationToken)
             ?? throw new InvalidOperationException("The Construction kitchen content definition is missing.");
         var progression = ParseProgression(progressionRow);
+        var houseContent = ParseHouseContent(progressionRow.HouseContentJson);
         var kitchenContent = ParseKitchenContent(kitchenContentRow.ContentJson);
         var rooms = ParseRooms(roomRows);
         var furniture = ParseFurniture(furnitureRows);
-        var placedObjectIds = furniture.SelectMany(recipe => recipe.PlacedObjectIds()).ToArray();
-        var assetObjectIds = placedObjectIds.Distinct().ToArray();
+        var assetObjectIds = furniture.SelectMany(recipe => recipe.PlacedObjectIds(houseContent.Features?.PortalDestinations)).Distinct().ToArray();
         var objectService = scope.ServiceProvider.GetRequiredService<IGameObjectService>();
         if (assetObjectIds.Length > 0)
         {
@@ -53,17 +53,17 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory, Const
 
         var hotspots = hotspotRows.Select(row => new ConstructionHotspotDefinition(new ConstructionRoomKey(row.RoomKey), row.HotspotKey,
             new ConstructionFurnitureGroup(row.FurnitureGroup),
-            row.PrimaryMarkerId, row.CompanionMarkerId, row.CornerMarkerId)).ToImmutableArray();
+            row.PrimaryMarkerId, row.CompanionMarkerId, row.CornerMarkerId,
+            row.AdditionalMarkerIdsJson is { } markers ? JsonSerializer.Deserialize<ImmutableArray<int>>(markers) : [])).ToImmutableArray();
         ValidateHotspots(hotspots, rooms, furniture);
-        ValidateObjectRoles(hotspots, placedObjectIds, HouseContent);
-        if (HasDuplicateIds(placedObjectIds))
-            throw new InvalidOperationException("Construction furniture definitions reuse an object ID.");
-        gameplayContentValidator.Validate(HouseContent, kitchenContent, rooms, furniture);
+        ValidateObjectRoles(hotspots, furniture, assetObjectIds, houseContent);
+        gameplayContentValidator.Validate(houseContent, kitchenContent, rooms, furniture);
 
         Rooms = rooms;
         Hotspots = hotspots;
         Furniture = furniture;
         Progression = progression;
+        HouseContent = houseContent;
         KitchenContent = kitchenContent;
     }
 
@@ -78,10 +78,15 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory, Const
                 !recipes.Contains(hotspot.FurnitureGroup) || hotspot.MarkerIds().Any(id => id <= 0))
                 throw new InvalidOperationException($"Construction hotspot '{hotspot.RoomKey}/{hotspot.Key}' is invalid.");
 
-            var group = recipes[hotspot.FurnitureGroup];
+            var group = recipes[hotspot.FurnitureGroup].Where(recipe => recipe.FitsHotspot(hotspot)).ToArray();
+            if (group.Length == 0)
+                throw new InvalidOperationException($"Construction hotspot '{hotspot.RoomKey}/{hotspot.Key}' has no compatible furniture.");
             var missingCompanion = hotspot.CompanionMarkerId is null && group.Any(recipe => recipe.CompanionObjectId > 0);
-            var invalidCorner = (hotspot.CornerMarkerId is not null) != group.Any(recipe => recipe.RugCornerObjectId > 0);
-            if (missingCompanion || invalidCorner)
+            var invalidCorner = (hotspot.CornerMarkerId is not null) != group.Any(recipe => recipe.CornerObjectId > 0);
+            var additionalMarkerCount = hotspot.AdditionalMarkerIds.IsDefault ? 0 : hotspot.AdditionalMarkerIds.Length;
+            var requiredAdditionalMarkers = group.Max(recipe => recipe.Content.DownstairsObjectId > 0 ? 1 :
+                recipe.Content.ToolStorePieces.IsDefaultOrEmpty ? 0 : recipe.Content.ToolStorePieces.Length - 1);
+            if (missingCompanion || invalidCorner || additionalMarkerCount != requiredAdditionalMarkers)
                 throw new InvalidOperationException($"Construction hotspot '{hotspot.RoomKey}/{hotspot.Key}' has invalid companion markers.");
         }
 
@@ -90,15 +95,22 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory, Const
             throw new InvalidOperationException("The Construction hotspot catalog is empty or reuses a marker in the same room.");
     }
 
-    private static void ValidateObjectRoles(ImmutableArray<ConstructionHotspotDefinition> hotspots, int[] placedObjectIds,
-        ConstructionHouseContent house)
+    private static void ValidateObjectRoles(ImmutableArray<ConstructionHotspotDefinition> hotspots,
+        ImmutableArray<ConstructionFurnitureDefinition> furniture, int[] placedObjectIds, ConstructionHouseContent house)
     {
-        var houseObjects = new[] { house.EntranceObjectId, house.ExitPortalObjectId, house.GardenCentrepieceObjectId }
-            .Concat(house.DoorwayObjectIds).ToArray();
+        var reservedObjects = house.DoorwayObjectIds.Append(house.EntranceObjectId).ToArray();
+        var houseObjects = reservedObjects.Append(house.ExitPortalObjectId).Append(house.GardenCentrepieceObjectId);
         var sceneMarkers = hotspots.SelectMany(hotspot => hotspot.MarkerIds()).ToHashSet();
         var furnitureObjects = placedObjectIds.ToHashSet();
-        if (HasDuplicateIds(houseObjects) || houseObjects.Any(furnitureObjects.Contains) || houseObjects.Any(sceneMarkers.Contains) ||
-            furnitureObjects.Any(sceneMarkers.Contains))
+        var invalidCentrepieceMarker = hotspots.Any(hotspot => hotspot.MatchesMarker(house.GardenCentrepieceObjectId) &&
+            (hotspot.RoomKey != house.StarterRoomKey || hotspot.FurnitureGroup != ConstructionFurnitureGroup.GardenCentrepiece ||
+             hotspot.PrimaryMarkerId != house.GardenCentrepieceObjectId));
+        var invalidExitFurniture = furniture.Any(recipe => recipe.PlacedObjectIds(house.Features?.PortalDestinations).Contains(house.ExitPortalObjectId) &&
+            (recipe.ObjectId != house.ExitPortalObjectId || (recipe.HotspotGroup != ConstructionFurnitureGroup.GardenCentrepiece &&
+             recipe.HotspotGroup != ConstructionFurnitureGroup.FormalGardenCentrepiece)));
+        if (HasDuplicateIds(houseObjects) || reservedObjects.Any(furnitureObjects.Contains) || reservedObjects.Any(sceneMarkers.Contains) ||
+            furnitureObjects.Any(sceneMarkers.Contains) || furnitureObjects.Contains(house.GardenCentrepieceObjectId) ||
+            sceneMarkers.Contains(house.ExitPortalObjectId) || invalidCentrepieceMarker || invalidExitFurniture)
             throw new InvalidOperationException("Construction object IDs conflict between portals, furniture, and scene markers.");
     }
 
@@ -191,6 +203,18 @@ public sealed class ConstructionCatalog(IServiceScopeFactory scopeFactory, Const
 
     private static ImmutableArray<ConstructionFurnitureDefinition> ParseFurniture(
         IEnumerable<Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition> rows) => rows.Select(CreateFurniture).ToImmutableArray();
+
+    private static ConstructionHouseContent ParseHouseContent(string json)
+    {
+        var content = JsonSerializer.Deserialize<ConstructionHouseContent>(json)
+            ?? throw new InvalidOperationException("The Construction house content definition is invalid.");
+        if (content.DoorwayObjectIds.IsDefaultOrEmpty || string.IsNullOrWhiteSpace(content.StarterRoomKey.Value) ||
+            content.Features is not { } features || features.Fireplace is null || features.ChapelLamp is null ||
+            features.Lectern is null || features.StudyCrystal is null || features.JunkRepairs.IsDefaultOrEmpty ||
+            features.BedroomAppearance is null || features.PortalDestinations.IsDefaultOrEmpty)
+            throw new InvalidOperationException("The Construction house content definition is incomplete.");
+        return content;
+    }
 
     private static ConstructionKitchenContent ParseKitchenContent(string json)
     {

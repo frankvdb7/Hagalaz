@@ -3,14 +3,15 @@ using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Game.Abstractions.Services.Model;
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
-public sealed class HouseDiningBenchObject(HouseConstructionInteraction construction) : HouseFurnitureObject(construction)
+public sealed class HouseSeatObject(HouseConstructionInteraction construction) : HouseFurnitureObject(construction)
 {
     protected override bool TryHandleFurnitureClick(ICharacter clicker, GameObjectClickType clickType)
     {
         if (clickType == GameObjectClickType.Option1Click && Construction.FindInstalledFurniture(clicker, Owner) is
-            { HotspotGroup: var group } && group == ConstructionFurnitureGroup.DiningBench)
+            { HotspotGroup: var group } &&
+            (group == ConstructionFurnitureGroup.DiningBench || group == ConstructionFurnitureGroup.Throne))
         {
-            new DiningBenchSeat(Owner).Sit(clicker);
+            new HouseSeat(Owner).Sit(clicker);
             return true;
         }
 

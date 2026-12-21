@@ -8,4 +8,5 @@ public class SkillsConstructionHotspotDefinition
     public virtual int PrimaryMarkerId { get; set; }
     public virtual int? CompanionMarkerId { get; set; }
     public virtual int? CornerMarkerId { get; set; }
+    public virtual string? AdditionalMarkerIdsJson { get; set; }
 }

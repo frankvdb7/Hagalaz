@@ -65,6 +65,22 @@ public sealed class KitchenSupplyTests
     }
 
     [TestMethod]
+    public void WorkshopToolsCanBeTakenOnlyFromTheRackThatSuppliesThem()
+    {
+        var (owner, inventory) = CreateInventory();
+        var knife = NewItem(946);
+        var supplies = new KitchenSupplies(BuilderFor(knife), Substitute.For<IItemService>(), ConstructionTestData.CreateCatalog());
+        var store = Recipe("ToolStore2", 13699, "ToolStore", new ConstructionFurnitureContent([],
+            ToolStorePieces: [new(13699, [8794, 2347]), new(13700, [946, 1925])]));
+
+        supplies.Take(owner, store, knife.Id, 13699);
+        inventory.DidNotReceive().AddItem(Arg.Any<IItem>());
+        supplies.Take(owner, store, knife.Id, 13700);
+
+        inventory.Received(1).AddItem(knife);
+    }
+
+    [TestMethod]
     public void DrinkingChefsDelightInTheHouseBoostsCookingAndReturnsTheGlass()
     {
         var (owner, inventory) = CreateInventory();

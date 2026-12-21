@@ -14,6 +14,7 @@ namespace Hagalaz.Game.Scripts.Skills.Construction;
 public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, IConstructionCatalog catalog,
     IConstructionSkillService construction, KitchenSupplies kitchen)
 {
+    internal IConstructionCatalog Catalog => catalog;
     public int HousePrice => construction.HousePrice;
 
     public void OfferSupplies(ICharacter clicker, IGameObject target, ConstructionFurnitureDefinition furnishing, int offset = 0)
@@ -21,14 +22,35 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
         if (houses.FindInstalledFurniture(clicker, target)?.Key != furnishing.Key)
             return;
 
-        var supplies = kitchen.GetItems(furnishing);
+        var supplies = kitchen.GetItems(furnishing, target.Id);
         var options = supplies.Select(itemId =>
             ($"Take {kitchen.ItemName(itemId)}", (Action)(() =>
             {
                 if (houses.FindInstalledFurniture(clicker, target)?.Key == furnishing.Key)
-                    kitchen.Take(clicker, furnishing, itemId);
+                    kitchen.Take(clicker, furnishing, itemId, target.Id);
             })));
         OfferPage(clicker, target, options, supplies.Count, offset, next => OfferSupplies(clicker, target, furnishing, next));
+    }
+
+    public void OfferCostumeStorage(ICharacter clicker, IGameObject target, ConstructionFurnitureDefinition furnishing, int offset = 0)
+    {
+        if (houses.FindInstalledFurniture(clicker, target)?.Key != furnishing.Key)
+            return;
+
+        var stored = houses.FindStoredCostumeItems(clicker, target);
+        if (stored.Count == 0)
+        {
+            clicker.SendChatMessage("There is nothing stored in here.");
+            return;
+        }
+
+        var options = stored.Select(itemId =>
+            ($"Withdraw {kitchen.ItemName(itemId)}", (Action)(() =>
+            {
+                if (houses.FindInstalledFurniture(clicker, target)?.Key == furnishing.Key)
+                    houses.QueueWithdrawCostumeItem(clicker, target, itemId);
+            })));
+        OfferPage(clicker, target, options, stored.Count, offset, next => OfferCostumeStorage(clicker, target, furnishing, next));
     }
 
     public void OfferRooms(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action, IReadOnlyList<HouseRoomOption> rooms, int offset = 0)
@@ -39,15 +61,24 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
             return;
         }
 
-        var choices = rooms.Select(room => (Label(room, action), (Action)(() => houses.QueueRoomAction(clicker, target, action, room))));
+        var needsStairMaterials = action == BuildRoom && houses.FindInstalledFurniture(clicker, target)?.IsSpiralStaircase == true;
+        var choices = rooms.Select(room => (Label(room, action, needsStairMaterials),
+            (Action)(() => houses.QueueRoomAction(clicker, target, action, room))));
         OfferPage(clicker, target, choices, rooms.Count, offset, next => OfferRooms(clicker, target, action, rooms, next));
     }
 
-    private string Label(HouseRoomOption option, PlayerOwnedHouseAction action)
+    private string Label(HouseRoomOption option, PlayerOwnedHouseAction action, bool needsStairMaterials)
     {
         var room = catalog.Rooms.Single(room => room.Key == new ConstructionRoomKey(option.RoomKey));
-        return action == RemoveRoom ? $"{room.Name} ({option.X}, {option.Y})" :
-            $"{room.Name}, {option.Rotation * 90}° (level {room.RequiredLevel}, {room.CoinCost} coins)";
+        var name = option.Floor switch
+        {
+            1 => $"{room.Name} upstairs",
+            -1 => $"{room.Name} downstairs",
+            _ => room.Name
+        };
+        var materials = needsStairMaterials ? " + staircase materials" : "";
+        return action == RemoveRoom ? $"{name} ({option.X}, {option.Y})" :
+            $"{name}, {option.Rotation * 90}° (level {room.RequiredLevel}, {room.CoinCost} coins{materials})";
     }
 
     public void OfferFurniture(ICharacter clicker, IGameObject target, PlayerOwnedHouseAction action,
@@ -81,6 +112,15 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
         var value when value == ConstructionFurnitureGroup.DiningTable => "Dining tables",
         var value when value == ConstructionFurnitureGroup.DiningBench => "Dining benches",
         var value when value == ConstructionFurnitureGroup.Bookcase => "Bookcases",
+        var value when value == ConstructionFurnitureGroup.CapeRack => "Cape racks",
+        var value when value == ConstructionFurnitureGroup.FancyDressBox => "Fancy dress boxes",
+        var value when value == ConstructionFurnitureGroup.ArmourCase => "Armour cases",
+        var value when value == ConstructionFurnitureGroup.MagicWardrobe => "Magic wardrobes",
+        var value when value == ConstructionFurnitureGroup.ToyBox => "Toy boxes",
+        var value when value == ConstructionFurnitureGroup.TreasureChest => "Treasure chests",
+        var value when value == ConstructionFurnitureGroup.Wardrobe => "Wardrobes",
+        var value when value == ConstructionFurnitureGroup.Dresser => "Dressers",
+        var value when value == ConstructionFurnitureGroup.Clock => "Clocks",
         _ => group.Value
     };
 
@@ -136,7 +176,16 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
             if (!accepted && count == 1 && selectedRecipe is not null)
             {
                 accepted = true;
-                houses.QueueFurnitureChoice(clicker, target, action, selectedRecipe.Key);
+                if (action == BuildFurniture && selectedRecipe.Content.DownstairsObjectId > 0 && !selectedRecipe.IsSpiralStaircase)
+                {
+                    OfferChoices(clicker, target,
+                    [
+                        ("Build stairs up", () => houses.QueueFurnitureChoice(clicker, target, action, selectedRecipe.Key)),
+                        ("Build stairs down", () => houses.QueueFurnitureChoice(clicker, target, action, selectedRecipe.Key, descends: true))
+                    ]);
+                }
+                else
+                    houses.QueueFurnitureChoice(clicker, target, action, selectedRecipe.Key);
             }
             return true;
         };
@@ -161,14 +210,14 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
             ("Remove a room", () => OfferRooms(clicker, target, RemoveRoom, roomOptions))]);
     }
 
-    private static void OfferChoices(ICharacter clicker, IGameObject target, IEnumerable<(string Text, Action Run)> options)
+    internal static void OfferChoices(ICharacter clicker, IGameObject target, IEnumerable<(string Text, Action Run)> options,
+        string cancel = "Cancel")
     {
         var dialogue = clicker.ServiceProvider.GetRequiredService<DefaultDialogueScript>();
         if (!clicker.Widgets.OpenDialogue(dialogue, false, target))
             return;
 
         var choices = options.ToArray();
-        const string cancel = "Cancel";
         var open = true;
         dialogue.AttachDialogueOptionClickHandler(cancel, (_, _) =>
         {

@@ -33,6 +33,12 @@ public sealed class MagicMiscSpellDefinitionSeederTests
     [DataRow("BonesToPeaches", (byte)60, 35.5, "561,555,557", "2,4,4")]
     [DataRow("LowLevelAlchemy", (byte)21, 31.0, "554,561", "3,1")]
     [DataRow("HighLevelAlchemy", (byte)55, 65.0, "554,561", "5,1")]
+    [DataRow("EnchantSapphire", (byte)7, 17.5, "564,555", "1,1")]
+    [DataRow("EnchantEmerald", (byte)27, 37.0, "564,556", "1,3")]
+    [DataRow("EnchantRuby", (byte)49, 59.0, "564,554", "1,5")]
+    [DataRow("EnchantDiamond", (byte)57, 67.0, "564,557", "1,10")]
+    [DataRow("EnchantDragonstone", (byte)68, 78.0, "564,555,557", "1,15,15")]
+    [DataRow("EnchantOnyx", (byte)87, 97.0, "564,557,554", "1,20,20")]
     public async Task Seed_PersistsTheOriginalRequirementsAndExperience(string spellId, byte level, double experience, string runes, string runeCounts)
     {
         await SeedAsync();
@@ -62,7 +68,7 @@ public sealed class MagicMiscSpellDefinitionSeederTests
         await SeedAsync();
 
         await using var verify = CreateContext();
-        Assert.AreEqual(4, await verify.SkillsMagicMiscSpellDefinitions.CountAsync());
+        Assert.AreEqual(10, await verify.SkillsMagicMiscSpellDefinitions.CountAsync());
         var preserved = await verify.SkillsMagicMiscSpellDefinitions.AsNoTracking().SingleAsync(row => row.SpellId == "LowLevelAlchemy");
         Assert.AreEqual((byte)1, preserved.RequiredLevel);
         Assert.AreEqual(999m, preserved.BaseExperience);

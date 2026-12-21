@@ -85,7 +85,8 @@ namespace Hagalaz.Data.Migrations
                     initial_plot_width = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
                     initial_room_limit = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
                     plot_widths = table.Column<string>(type: "json", nullable: false),
-                    room_limits = table.Column<string>(type: "json", nullable: false)
+                    room_limits = table.Column<string>(type: "json", nullable: false),
+                    house_content = table.Column<string>(type: "json", nullable: false)
                 },
                 constraints: table => table.PrimaryKey("PRIMARY", x => x.id))
                 .Annotation("MySQL:Charset", "utf8mb4")
@@ -111,7 +112,8 @@ namespace Hagalaz.Data.Migrations
                     furniture_group = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false),
                     primary_marker_id = table.Column<int>(type: "int", nullable: false),
                     companion_marker_id = table.Column<int>(type: "int", nullable: true),
-                    corner_marker_id = table.Column<int>(type: "int", nullable: true)
+                    corner_marker_id = table.Column<int>(type: "int", nullable: true),
+                    additional_marker_ids = table.Column<string>(type: "json", nullable: true)
                 },
                 constraints: table =>
                 {

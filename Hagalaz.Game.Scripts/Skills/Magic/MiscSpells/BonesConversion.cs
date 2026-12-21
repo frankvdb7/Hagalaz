@@ -28,7 +28,8 @@ internal static class BonesConversion
         caster.QueueAnimation(Animation.Create(722));
         caster.QueueGraphic(Graphic.Create(141, 0, 100));
         caster.Inventory.AddItem(itemBuilder.Create().WithId(productId).WithCount(removed).Build());
-        caster.Statistics.AddExperience(StatisticsConstants.Magic, experiencePerItem * removed);
+        if (experiencePerItem > 0)
+            caster.Statistics.AddExperience(StatisticsConstants.Magic, experiencePerItem * removed);
         return true;
     }
 }

@@ -17,8 +17,12 @@ public interface IConstructionSkillService
         ConstructionFurnitureDefinition? installed, PlayerOwnedHouseAction action, ConstructionFurnitureKey key);
 
     bool TryBuyHouse(ICharacter character);
+    bool TryPayForPortalDirection(ICharacter character, TeleportSpellDto spell);
+    void CompletePortalDirection(ICharacter character, TeleportSpellDto spell);
+    bool TryStoreCostumeItem(ICharacter character, ConstructionFurnitureGroup group, int itemId);
+    bool TryWithdrawCostumeItem(ICharacter character, int itemId);
     void RemoveHouseSupplies(ICharacter character);
-    bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room);
+    bool TryBuildRoom(ICharacter character, ConstructionRoomDefinition room, ConstructionFurnitureDefinition? staircase = null);
     bool TryMakeFlatpack(ICharacter character, ConstructionFurnitureDefinition recipe);
     bool TryPayForFurniturePlacement(ICharacter character, ConstructionFurnitureDefinition recipe, PlayerOwnedHouseAction action);
     void CompleteFurniturePlacement(ICharacter character, ConstructionFurnitureDefinition recipe, PlayerOwnedHouseAction action);

@@ -464,8 +464,10 @@ namespace Hagalaz.Services.Characters.Consumers
                 var hotspots = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var furnishing in room.Furnishings)
                 {
-                    if (furnishing is null || string.IsNullOrWhiteSpace(furnishing.RecipeKey) || string.IsNullOrWhiteSpace(furnishing.HotspotKey) ||
-                        !hotspots.Add(furnishing.HotspotKey) || furnishing.Portal is { } portal && string.IsNullOrWhiteSpace(portal.DestinationKey))
+                    if (furnishing is null || string.IsNullOrWhiteSpace(furnishing.HotspotKey) ||
+                        (furnishing.RecipeKey is null ? furnishing.Portal is null || furnishing.Descends || furnishing.StoredItemIds is not null : string.IsNullOrWhiteSpace(furnishing.RecipeKey)) ||
+                        !hotspots.Add(furnishing.HotspotKey) || furnishing.Portal is { } portal && string.IsNullOrWhiteSpace(portal.DestinationKey) ||
+                        furnishing.StoredItemIds is { } stored && (stored.IsDefaultOrEmpty || stored.Any(id => id <= 0) || stored.Distinct().Count() != stored.Length))
                         return false;
                 }
             }

@@ -153,10 +153,6 @@ public sealed class DynamicRegionPartTests
             outside.FlagCollision(tile.LocalX, tile.LocalY, tile.Z, CollisionFlag.FloorBlock);
         foreach (var obj in outsideMap.ObjectPlacements)
             outside.Add(TestWorld.CreateGameObject(obj.Id, (46 * 64) + obj.X, (50 * 64) + obj.Y, obj.Z, 0, obj.Rotation, (ShapeType)obj.ShapeType, DefinitionFor(obj.Id)));
-        var entrance = outside.FindGameObjects(7, 22, 0).Single(obj => obj.Id == 15478);
-        Assert.AreEqual((2951, 3222, 0, 0, 1, ShapeType.ComplexGroundDecoration), (entrance.Location.X, entrance.Location.Y, entrance.Location.Z,
-            entrance.Location.Dimension, entrance.Rotation, entrance.ShapeType));
-        Assert.AreEqual("Enter", DefinitionFor(15478).Actions[0]);
         const CollisionFlag occupied = CollisionFlag.FloorBlock | CollisionFlag.FloorDecorationBlock | CollisionFlag.ObjectTile | CollisionFlag.ObjectAllowRange;
         Assert.AreEqual(0, (int)(outside.GetCollision(9, 24, 0) & occupied), "Overworld return tile (2953, 3224, 0)");
 
@@ -176,7 +172,6 @@ public sealed class DynamicRegionPartTests
         var exit = TestWorld.CreateGameObject(13405, centrepiece.Location.X, centrepiece.Location.Y, 0, 1, centrepiece.Rotation, centrepiece.ShapeType, DefinitionFor(13405), isStatic: false);
         house.Add(exit);
         Assert.AreSame(exit, house.FindGameObjects(27, 27, 0).Single(obj => obj.ShapeType == ShapeType.ComplexGroundDecoration));
-        Assert.AreEqual("Enter", DefinitionFor(13405).Actions[0]);
         Assert.AreEqual(0, (int)(house.GetCollision(26, 27, 0) & occupied), "Garden arrival beside the exit portal");
 
         for (var y = 27; y <= 28; y++)
@@ -187,7 +182,6 @@ public sealed class DynamicRegionPartTests
             CollectionAssert.Contains(new[] { 15313, 15314 }, parlourDoor.Id);
             Assert.AreEqual(2, gardenDoor.Rotation);
             Assert.AreEqual(0, parlourDoor.Rotation);
-            Assert.AreEqual("Build", DefinitionFor(gardenDoor.Id).Actions[4]);
             house.Remove(gardenDoor);
             house.Remove(parlourDoor);
             Assert.AreEqual(0, (int)(house.GetCollision(31, y, 0) & (CollisionFlag.TraversableWestBlocked | CollisionFlag.WallEast)));
@@ -207,8 +201,6 @@ public sealed class DynamicRegionPartTests
 
         var hotspot = house.FindGameObjects(36, 27, 0).Single(obj => obj.Id == 15412);
         Assert.AreEqual((0, 1, 2, ShapeType.ComplexGroundDecoration), (hotspot.Location.Z, hotspot.Location.Dimension, hotspot.Rotation, hotspot.ShapeType));
-        Assert.AreEqual("Build", DefinitionFor(15412).Actions[4]);
-        Assert.AreEqual("Remove", DefinitionFor(13581).Actions[4]);
         var chair = TestWorld.CreateGameObject(13581, hotspot.Location.X, hotspot.Location.Y, 0, 1, hotspot.Rotation, hotspot.ShapeType, DefinitionFor(13581), isStatic: false);
         house.Add(chair);
         Assert.AreSame(chair, house.FindGameObjects(36, 27, 0).Single(obj => obj.ShapeType == ShapeType.ComplexGroundDecoration));

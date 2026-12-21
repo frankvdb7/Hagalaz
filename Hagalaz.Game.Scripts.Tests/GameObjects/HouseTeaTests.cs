@@ -90,6 +90,23 @@ public sealed class HouseTeaTests
     }
 
     [TestMethod]
+    [DataRow("ChapelWindow", 2002)]
+    [DataRow("DiningBench", 2001)]
+    public void GameplayValidatorRejectsSharedFurnitureObjectWithDifferentPreviewOrScript(string group, int previewItemId)
+    {
+        var chair = StarterChair();
+        var other = chair with
+        {
+            Key = new ConstructionFurnitureKey("OtherFurniture"),
+            HotspotGroup = new ConstructionFurnitureGroup(group),
+            PreviewItemId = previewItemId
+        };
+
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            ValidateGameplayContent(ConstructionTestData.KitchenContent, chair, other));
+    }
+
+    [TestMethod]
     public void GameplayValidatorRejectsMissingFurniturePredecessor()
     {
         var chair = StarterChair() with

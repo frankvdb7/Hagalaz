@@ -25,6 +25,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     IConstructionSkillService construction, ICharacterStore characters, CharacterLogoutState logouts,
     HouseScenePreparer scenePreparer, CharacterSnapshotCommitter snapshots, ILogger<HouseVisitService> logger)
 {
+    internal ConstructionHouseContent HouseContent => scenePreparer.HouseContent;
     private ILocation ReturnTile => Location.Create(scenePreparer.HouseContent.ReturnPosition.X, scenePreparer.HouseContent.ReturnPosition.Y,
         scenePreparer.HouseContent.ReturnPosition.Z, scenePreparer.HouseContent.ReturnPosition.Dimension);
     private readonly Dictionary<ICharacter, HouseVisit> _activeVisits = new(ReferenceEqualityComparer.Instance);
@@ -34,7 +35,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     internal HouseVisit? FindActiveVisitForTarget(ICharacter character, IGameObject target)
     {
         if (!_activeVisits.TryGetValue(character, out var visit) || visit.Leaving ||
-            visit.Scene.Region.BaseLocation.Dimension != target.Location.Dimension || visit.Scene.Region.Id != target.Location.RegionId ||
+            visit.Scene.RegionAt(target.Location) is null ||
             !IsCurrentTarget(character, target))
             return null;
 
@@ -47,6 +48,39 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     internal bool CanPerformLeaveAction(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
         action == Leave && FindActiveVisitForTarget(character, target)?.Scene.IsExit(target) == true;
 
+    internal ILocation? FindStairArrival(ICharacter character, IGameObject target, HouseStairDirection direction)
+    {
+        var visit = FindActiveVisitForTarget(character, target);
+        if (visit is null ||
+            visit.Scene.FindFurnitureTarget(target)?.Recipe is { Content.OpenTrapdoorObjectId: > 0 } trapdoor && target.Id == trapdoor.ObjectId ||
+            visit.Scene.FindOppositeStaircase(target, direction) is not { } stairs ||
+            visit.Scene.RegionAt(stairs.Location) is not { } landingRegion || !maps.TryResumeMapRegion(landingRegion))
+            return null;
+
+        if (visit.Scene.FindFurnitureTarget(stairs)?.Recipe is { Content.OublietteLadderObjectId: > 0 } access)
+        {
+            // The trapdoor faces north and the ladder south in their source templates.
+            var rotation = stairs.Id == access.Content.OublietteLadderObjectId ? stairs.Rotation : (stairs.Rotation + 2) & 3;
+            var (dx, dy) = rotation switch { 0 => (0, 1), 1 => (1, 0), 2 => (0, -1), _ => (-1, 0) };
+            var step = stairs.Location.Translate(dx, dy, 0);
+            return maps.IsAccessible(step) ? step : null;
+        }
+
+        var (x, y, acrossX, acrossY) = stairs.Rotation switch
+        {
+            0 => (0, 2, 1, 0),
+            1 => (2, 0, 0, 1),
+            2 => (0, -1, 1, 0),
+            _ => (-1, 0, 0, 1)
+        };
+        var landing = stairs.Location.Translate(x, y, 0);
+        if (maps.IsAccessible(landing))
+            return landing;
+
+        var alternate = landing.Translate(acrossX, acrossY, 0);
+        return maps.IsAccessible(alternate) ? alternate : null;
+    }
+
     internal PlayerOwnedHousePlan? FindPortalPlan(ICharacter character, IGameObject target, PlayerOwnedHouseAction action) =>
         (action is BuyHouse or Enter or EnterBuildingMode) && construction.IsHousePortal(target) && IsCurrentTarget(character, target, 6) &&
         character is IPlayerOwnedHouseOwner { HousePlan: { } plan } &&
@@ -54,7 +88,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
 
     public bool IsInHouse(ICharacter character) =>
         _activeVisits.TryGetValue(character, out var visit) && !visit.Leaving && !logouts.IsPending(character) &&
-        character.Location.Dimension == visit.Scene.Region.BaseLocation.Dimension && character.Location.RegionId == visit.Scene.Region.Id;
+        visit.Scene.RegionAt(character.Location) is not null;
 
     public ILocation? SnapshotReturnTile(ICharacter character) =>
         _activeVisits.TryGetValue(character, out var visit) && character.Location.Dimension == visit.Scene.Region.BaseLocation.Dimension
@@ -72,7 +106,8 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
 
     public bool IsCurrent(HouseVisit visit) =>
         !visit.Leaving && _activeVisits.TryGetValue(visit.Owner, out var current) && ReferenceEquals(current, visit) &&
-        maps.IsCurrentMapRegion(visit.Scene.Region.Id, visit.Scene.Region.BaseLocation.Dimension, visit.Scene.Region);
+        visit.Scene.RegionAt(visit.Owner.Location) is { } region &&
+        maps.IsCurrentMapRegion(region.Id, visit.Dimension.Id, region);
 
     internal async Task CommitPlanChangeAsync(HouseVisit visit, Action project, CancellationToken token)
     {
@@ -216,14 +251,15 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
     {
         var destination = Location.Create(15360, 15360, 0, dimension.Id);
         IMapRegion? region = null;
+        HouseScene? scene = null;
         try
         {
             region = maps.CreateMappedRegion(dimension, destination, prepared.Mappings, prepared.Assets.Templates, token);
-            var scene = new HouseScene(region, prepared.Assets, objects);
+            scene = new HouseScene(region, prepared.Assets, objects, maps, dimension);
             if (FindPortalPlan(character, target, action) != plan)
                 return;
 
-            scene.Load(plan, prepared.Projections);
+            scene.Load(plan, prepared, token);
             var visit = new HouseVisit(character, dimension, scene, action == EnterBuildingMode);
             _activeVisits.Add(character, visit);
             RegisterHandlers(visit);
@@ -241,6 +277,7 @@ internal sealed class HouseVisitService(MapRegionService maps, MapRegionBackgrou
             {
                 if (_activeVisits.TryGetValue(character, out var visit))
                     Release(visit);
+                scene?.DiscardBasement();
                 maps.DiscardDynamicRegion(destination, region);
             }
             maps.TryRemoveEmptyDimension(dimension);
