@@ -375,7 +375,7 @@ public sealed class PlayerOwnedHouseRoomTests
         fixture.MoveNear(owner, supportedDoor);
         var supportedOptions = fixture.Houses.FindRoomOptions(owner, supportedDoor, BuildRoom);
         Assert.IsTrue(supportedOptions.Any(option => option.RoomKey == "Parlour" && option.Floor == 1));
-        Assert.IsFalse(supportedOptions.Any(option => option.RoomKey is "Garden" or "FormalGarden"));
+        Assert.IsFalse(supportedOptions.Any(option => option.RoomKey is "Garden" or "FormalGarden" or "ThroneRoom"));
 
         var unsupportedDoor = fixture.Find(owner, 39, 27, 15307, floor: 1);
         fixture.MoveNear(owner, unsupportedDoor);

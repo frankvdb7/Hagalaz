@@ -174,7 +174,8 @@ public sealed record ConstructionFurnitureContent(ImmutableArray<int> SupplyItem
     int RepairTier = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<ConstructionTeleportDestination> TeleportDestinations = default,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConstructionAppearanceOptions? AppearanceOptions = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InteractionMessage = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InteractionMessage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FailMessage = null);
 
 public sealed record ConstructionToolStorePiece(int ObjectId, ImmutableArray<int> ItemIds);
 

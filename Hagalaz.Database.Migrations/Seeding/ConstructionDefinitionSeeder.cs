@@ -31,7 +31,8 @@ public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGa
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int RepairTier = 0,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TeleportDestination[]? TeleportDestinations = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AppearanceOptions? AppearanceOptions = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InteractionMessage = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InteractionMessage = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FailMessage = null);
 
     private sealed record ClockworkProduct(int ItemId, string Name);
 
@@ -125,6 +126,9 @@ public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGa
             ["StudyAlchemicalChart"] = new([], InteractionMessage: "You look for a pattern in the alchemical formulae."),
             ["StudyAstronomicalChart"] = new([], InteractionMessage: "You trace the positions of stars on the chart."),
             ["StudyInfernalChart"] = new([], InteractionMessage: "You compare the sketches of different demons."),
+            ["HoopAndStick"] = new([], InteractionMessage: "You toss the hoop neatly onto the stick!", FailMessage: "The hoop bounces off the stick."),
+            ["Dartboard"] = new([], InteractionMessage: "Your dart strikes the bullseye!", FailMessage: "Your dart misses the centre of the board."),
+            ["ArcheryTarget"] = new([], InteractionMessage: "Your arrow lands squarely on the archery target!", FailMessage: "Your shot strays wide of the target."),
             ["RepairBench"] = new([], RepairTier: 1),
             ["Whetstone"] = new([], RepairTier: 2),
             ["ArmourStand"] = new([], RepairTier: 3),

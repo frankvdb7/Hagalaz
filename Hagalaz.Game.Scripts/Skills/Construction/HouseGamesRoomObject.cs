@@ -18,12 +18,9 @@ public sealed class HouseGamesRoomObject(HouseConstructionInteraction constructi
             {
                 var ranged = Math.Clamp(clicker.Statistics.GetSkillLevel(StatisticsConstants.Ranged), 1, 99);
                 var hit = Random.Shared.Next(100) < 35 + 60 * (ranged - 1) / 98;
-                var message = furnishing.ObjectId switch
-                {
-                    13398 => hit ? "You toss the hoop neatly onto the stick!" : "The hoop bounces off the stick.",
-                    13400 => hit ? "Your dart strikes the bullseye!" : "Your dart misses the centre of the board.",
-                    _ => hit ? "Your arrow lands squarely on the archery target!" : "Your shot strays wide of the target."
-                };
+                var message = hit
+                    ? furnishing.Content.InteractionMessage ?? "Your shot hits the target!"
+                    : furnishing.Content.FailMessage ?? "Your shot misses the target.";
                 clicker.SendChatMessage(message);
                 return true;
             }

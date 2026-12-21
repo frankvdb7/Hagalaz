@@ -13,8 +13,13 @@ public sealed class HouseFurnitureScriptFactory(IConstructionCatalog catalog) : 
     {
         await Task.CompletedTask;
         var scripts = new Dictionary<int, Type>();
-        foreach (var id in catalog.Hotspots.SelectMany(hotspot => hotspot.MarkerIds()).Distinct())
-            scripts.TryAdd(id, typeof(HouseObject));
+        foreach (var hotspot in catalog.Hotspots)
+        {
+            foreach (var id in hotspot.MarkerIds())
+                scripts.TryAdd(id, typeof(HouseObject));
+            if (hotspot.FurnitureGroup.Value == "ChapelWindow")
+                scripts.TryAdd(hotspot.PrimaryMarkerId - 2, typeof(HouseObject));
+        }
 
         foreach (var recipe in catalog.Furniture)
         {

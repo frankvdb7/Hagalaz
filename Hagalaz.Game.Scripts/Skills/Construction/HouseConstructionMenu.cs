@@ -44,11 +44,14 @@ public sealed class HouseConstructionMenu(IPlayerOwnedHouseService houses, ICons
             return;
         }
 
-        var options = stored.Select(itemId =>
-            ($"Withdraw {kitchen.ItemName(itemId)}", (Action)(() =>
+        var names = stored.Select(itemId => (ItemId: itemId, Name: kitchen.ItemName(itemId))).ToArray();
+        var duplicateNames = names.GroupBy(entry => entry.Name, StringComparer.Ordinal).Where(group => group.Count() > 1)
+            .Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+        var options = names.Select(entry =>
+            (duplicateNames.Contains(entry.Name) ? $"Withdraw {entry.Name} (#{entry.ItemId})" : $"Withdraw {entry.Name}", (Action)(() =>
             {
                 if (houses.FindInstalledFurniture(clicker, target)?.Key == furnishing.Key)
-                    houses.QueueWithdrawCostumeItem(clicker, target, itemId);
+                    houses.QueueWithdrawCostumeItem(clicker, target, entry.ItemId);
             })));
         OfferPage(clicker, target, options, stored.Count, offset, next => OfferCostumeStorage(clicker, target, furnishing, next));
     }

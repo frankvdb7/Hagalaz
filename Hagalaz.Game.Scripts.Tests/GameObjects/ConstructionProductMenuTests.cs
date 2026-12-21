@@ -820,6 +820,12 @@ public sealed class ConstructionProductMenuTests
         dialogue.PerformDialogueOptionClick("Withdraw Cape of legends");
         houses.Received(1).QueueWithdrawCostumeItem(owner, target, 1052);
 
+        itemService.FindItemDefinitionById(1053).Name.Returns("Cape of legends");
+        houses.FindStoredCostumeItems(owner, target).Returns([1052, 1053]);
+        script.OnCharacterClickPerform(owner, GameObjectClickType.Option1Click);
+        dialogue.PerformDialogueOptionClick("Withdraw Cape of legends (#1053)");
+        houses.Received(1).QueueWithdrawCostumeItem(owner, target, 1053);
+
         script.OnCharacterClickPerform(owner, GameObjectClickType.Option2Click);
         Assert.AreEqual(18772, currentId);
     }

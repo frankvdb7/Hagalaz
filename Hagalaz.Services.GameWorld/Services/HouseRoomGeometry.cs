@@ -32,7 +32,7 @@ internal static class HouseRoomGeometry
     {
         Basement => IsDungeonRoom(key),
         0 => !IsDungeonRoom(key),
-        1 => !IsDungeonRoom(key) && key.Value is not ("Garden" or "FormalGarden" or "Menagerie"),
+        1 => !IsDungeonRoom(key) && key.Value is not ("Garden" or "FormalGarden" or "Menagerie" or "ThroneRoom"),
         _ => false
     };
 
