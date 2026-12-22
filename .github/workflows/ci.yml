@@ -85,7 +85,7 @@ jobs:
         run: npx --yes @fission-ai/openspec@2.1.0 validate --archived --no-interactive
 
   duplication:
-    name: C# Duplication
+    name: C# Code Quality
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
