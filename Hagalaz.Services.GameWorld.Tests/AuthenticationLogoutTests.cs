@@ -512,17 +512,8 @@ public sealed class AuthenticationLogoutTests
         var persistenceService = Substitute.For<ICharacterPersistenceService>();
         persistenceService.WaitForAcknowledgementAsync(receipt, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(CharacterPersistenceOutcome.Duplicate));
-        var gameSessionService = Substitute.For<IGameSessionService>();
-        gameSessionService.RemoveSession(session, CancellationToken.None).Returns(Task.FromResult(true));
-        var logout = new CharacterLogoutService(
-            logoutState,
-            characterService,
-            new ImmediateTaskScheduler(),
-            Substitute.For<IGameMediator>(),
-            persistenceState,
-            persistenceService,
-            gameSessionService,
-            NullLogger<CharacterLogoutService>.Instance);
+        var gameSessionService = CreateRemovingSessionService(session);
+        var logout = CreateLogoutService(logoutState, characterService, persistenceState, persistenceService, gameSessionService);
         var service = CreateAuthenticationService(
             characterService,
             gameSessionService,
@@ -551,17 +542,8 @@ public sealed class AuthenticationLogoutTests
             .Returns(Task.FromResult<CharacterPersistenceReceipt?>(firstReceipt));
         persistenceService.WaitForAcknowledgementAsync(firstReceipt, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(CharacterPersistenceOutcome.Conflict));
-        var gameSessionService = Substitute.For<IGameSessionService>();
-        gameSessionService.RemoveSession(session, CancellationToken.None).Returns(Task.FromResult(true));
-        var logout = new CharacterLogoutService(
-            logoutState,
-            characterService,
-            new ImmediateTaskScheduler(),
-            Substitute.For<IGameMediator>(),
-            persistenceState,
-            persistenceService,
-            gameSessionService,
-            NullLogger<CharacterLogoutService>.Instance);
+        var gameSessionService = CreateRemovingSessionService(session);
+        var logout = CreateLogoutService(logoutState, characterService, persistenceState, persistenceService, gameSessionService);
         var service = CreateAuthenticationService(
             characterService,
             gameSessionService,
@@ -713,17 +695,8 @@ public sealed class AuthenticationLogoutTests
                 revokeStarted.TrySetResult(true);
                 return completeRevocation.Task;
             });
-        var gameSessionService = Substitute.For<IGameSessionService>();
-        gameSessionService.RemoveSession(session, CancellationToken.None).Returns(Task.FromResult(true));
-        var logout = new CharacterLogoutService(
-            logoutState,
-            characterService,
-            new ImmediateTaskScheduler(),
-            Substitute.For<IGameMediator>(),
-            persistenceState,
-            persistenceService,
-            gameSessionService,
-            NullLogger<CharacterLogoutService>.Instance);
+        var gameSessionService = CreateRemovingSessionService(session);
+        var logout = CreateLogoutService(logoutState, characterService, persistenceState, persistenceService, gameSessionService);
         var service = CreateAuthenticationService(
             characterService,
             gameSessionService,
@@ -867,6 +840,30 @@ public sealed class AuthenticationLogoutTests
         persistenceState.Initialize(42, 0, 7L);
         return (character, session, characterService, persistenceState, new CharacterLogoutState());
     }
+
+    private static IGameSessionService CreateRemovingSessionService(IGameSession session)
+    {
+        var gameSessionService = Substitute.For<IGameSessionService>();
+        gameSessionService.RemoveSession(session, CancellationToken.None).Returns(Task.FromResult(true));
+        return gameSessionService;
+    }
+
+    private static CharacterLogoutService CreateLogoutService(
+        CharacterLogoutState logoutState,
+        ICharacterService characterService,
+        CharacterPersistenceState persistenceState,
+        ICharacterPersistenceService persistenceService,
+        IGameSessionService gameSessionService,
+        IGameMediator? mediator = null) =>
+        new(
+            logoutState,
+            characterService,
+            new ImmediateTaskScheduler(),
+            mediator ?? Substitute.For<IGameMediator>(),
+            persistenceState,
+            persistenceService,
+            gameSessionService,
+            NullLogger<CharacterLogoutService>.Instance);
 
     private static CharacterPersistenceReceipt CreateReceipt(ICharacter character) =>
         new(character.MasterId, Guid.NewGuid(), 7L);

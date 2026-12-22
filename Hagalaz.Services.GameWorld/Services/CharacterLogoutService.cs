@@ -281,33 +281,30 @@ public sealed class CharacterLogoutState : ICharacterLogoutState
         }
     }
 
-    public bool MarkPersistenceAcknowledged(LogoutLease lease, CharacterPersistenceReceipt receipt)
-    {
-        lock (_gate)
+    public bool MarkPersistenceAcknowledged(LogoutLease lease, CharacterPersistenceReceipt receipt) =>
+        TryUpdateOwnedReceipt(lease, receipt, static entry => entry.PersistenceAcknowledged = true);
+
+    public bool MarkPersistenceConflicted(LogoutLease lease, CharacterPersistenceReceipt receipt) =>
+        TryUpdateOwnedReceipt(lease, receipt, static entry =>
         {
-            if (!TryGetOwnedInProgressEntryLocked(lease, out var entry) ||
-                !ReferenceEquals(entry.PersistenceReceipt, receipt))
-            {
-                return false;
-            }
-
-            entry.PersistenceAcknowledged = true;
-            return true;
-        }
-    }
-
-    public bool MarkPersistenceConflicted(LogoutLease lease, CharacterPersistenceReceipt receipt)
-    {
-        lock (_gate)
-        {
-            if (!TryGetOwnedInProgressEntryLocked(lease, out var entry) ||
-                !ReferenceEquals(entry.PersistenceReceipt, receipt))
-            {
-                return false;
-            }
-
             entry.Phase = LogoutPhase.Conflicted;
             entry.ActiveClaimId = Guid.Empty;
+        });
+
+    private bool TryUpdateOwnedReceipt(
+        LogoutLease lease,
+        CharacterPersistenceReceipt receipt,
+        Action<PendingLogoutEntry> update)
+    {
+        lock (_gate)
+        {
+            if (!TryGetOwnedInProgressEntryLocked(lease, out var entry) ||
+                !ReferenceEquals(entry.PersistenceReceipt, receipt))
+            {
+                return false;
+            }
+
+            update(entry);
             return true;
         }
     }

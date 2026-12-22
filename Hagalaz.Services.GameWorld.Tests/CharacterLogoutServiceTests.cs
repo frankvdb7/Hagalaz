@@ -119,23 +119,15 @@ public sealed class CharacterLogoutServiceTests
         }
 
         var receipt = new CharacterPersistenceReceipt(42, Guid.NewGuid(), 501);
-        var persistence = Substitute.For<ICharacterPersistenceService>();
-        persistence.PersistAsync(42, SessionGeneration, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<CharacterPersistenceReceipt?>(receipt));
-        persistence.WaitForAcknowledgementAsync(receipt, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(CharacterPersistenceOutcome.Committed));
-        var sessionService = Substitute.For<IGameSessionService>();
-        sessionService.RemoveSession(character.Session, CancellationToken.None).Returns(Task.FromResult(true));
-
-        var service = new CharacterLogoutService(
+        var persistence = CreatePersistenceSubstitute(receipt, CharacterPersistenceOutcome.Committed);
+        var sessionService = CreateRemovingSessionService(character.Session);
+        var service = CreateLogoutService(
             state,
             fixture.CharacterService,
-            new InlineTaskScheduler(),
-            mediator,
-            persistenceState,
-            persistence,
-            sessionService,
-            NullLogger<CharacterLogoutService>.Instance);
+            mediator: mediator,
+            persistenceLifecycle: persistenceState,
+            persistenceService: persistence,
+            sessionService: sessionService);
 
         await service.LogoutAsync(character, cancellation.Token).WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -190,29 +182,18 @@ public sealed class CharacterLogoutServiceTests
     {
         var character = CreateCharacter(42);
         var state = new CharacterLogoutState();
-        var start = state.TryBeginLogout(character);
-        Assert.IsTrue(state.RecordDetachedSnapshot(character, new CharacterModel { SnapshotRevision = 1 }, start.DetachCompletion!));
-        state.MarkDetachCleanupFailed(character, start.DetachCompletion!);
+        SeedRecoverableLogout(state, character, snapshotRevision: 1);
 
         var receipt = new CharacterPersistenceReceipt(42, Guid.NewGuid(), 1);
-        var persistence = Substitute.For<ICharacterPersistenceService>();
-        persistence.PersistAsync(42, SessionGeneration, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<CharacterPersistenceReceipt?>(receipt));
-        persistence.WaitForAcknowledgementAsync(receipt, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(CharacterPersistenceOutcome.Committed));
-        var sessionService = Substitute.For<IGameSessionService>();
-        sessionService.RemoveSession(character.Session, CancellationToken.None).Returns(Task.FromResult(true));
+        var persistence = CreatePersistenceSubstitute(receipt, CharacterPersistenceOutcome.Committed);
+        var sessionService = CreateRemovingSessionService(character.Session);
         var mediator = Substitute.For<IGameMediator>();
 
-        var service = new CharacterLogoutService(
+        var service = CreateLogoutService(
             state,
-            Substitute.For<ICharacterService>(),
-            new InlineTaskScheduler(),
-            mediator,
-            new CharacterPersistenceState(),
-            persistence,
-            sessionService,
-            NullLogger<CharacterLogoutService>.Instance);
+            mediator: mediator,
+            persistenceService: persistence,
+            sessionService: sessionService);
 
         await service.RecoverPendingLogoutsAsync();
 
@@ -232,28 +213,18 @@ public sealed class CharacterLogoutServiceTests
             persistenceState.TryClaimPending(42, SessionGeneration, 501, "snapshot", pendingReceipt, force: true).Status);
 
         var state = new CharacterLogoutState();
-        var start = state.TryBeginLogout(character);
-        Assert.IsTrue(state.RecordDetachedSnapshot(character, new CharacterModel { SnapshotRevision = 501 }, start.DetachCompletion!));
-        state.MarkDetachCleanupFailed(character, start.DetachCompletion!);
+        SeedRecoverableLogout(state, character, snapshotRevision: 501);
 
-        var persistence = Substitute.For<ICharacterPersistenceService>();
-        persistence.PersistAsync(42, SessionGeneration, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<CharacterPersistenceReceipt?>(pendingReceipt));
-        persistence.WaitForAcknowledgementAsync(pendingReceipt, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(CharacterPersistenceOutcome.Committed));
-        var sessionService = Substitute.For<IGameSessionService>();
-        sessionService.RemoveSession(character.Session, CancellationToken.None).Returns(Task.FromResult(true));
+        var persistence = CreatePersistenceSubstitute(pendingReceipt, CharacterPersistenceOutcome.Committed);
+        var sessionService = CreateRemovingSessionService(character.Session);
         var mediator = Substitute.For<IGameMediator>();
 
-        var service = new CharacterLogoutService(
+        var service = CreateLogoutService(
             state,
-            Substitute.For<ICharacterService>(),
-            new InlineTaskScheduler(),
-            mediator,
-            persistenceState,
-            persistence,
-            sessionService,
-            NullLogger<CharacterLogoutService>.Instance);
+            mediator: mediator,
+            persistenceLifecycle: persistenceState,
+            persistenceService: persistence,
+            sessionService: sessionService);
 
         await service.RecoverPendingLogoutsAsync();
 
@@ -265,32 +236,10 @@ public sealed class CharacterLogoutServiceTests
     [TestMethod]
     public async Task RecoverPendingLogouts_WhenPersistenceConflicts_TransitionsToConflictedAndNeverRetriesOrRepublishes()
     {
-        var character = CreateCharacter(42);
         var state = new CharacterLogoutState();
-        var start = state.TryBeginLogout(character);
-        Assert.IsTrue(state.RecordDetachedSnapshot(character, new CharacterModel { SnapshotRevision = 1 }, start.DetachCompletion!));
-        state.MarkDetachCleanupFailed(character, start.DetachCompletion!);
-
-        var persistenceState = new CharacterPersistenceState();
-        persistenceState.Initialize(42, 0, SessionGeneration);
-        var receipt = new CharacterPersistenceReceipt(42, Guid.NewGuid(), 1);
-        var persistence = Substitute.For<ICharacterPersistenceService>();
-        persistence.PersistAsync(42, SessionGeneration, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<CharacterPersistenceReceipt?>(receipt));
-        persistence.WaitForAcknowledgementAsync(receipt, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(CharacterPersistenceOutcome.Conflict));
-        var sessionService = Substitute.For<IGameSessionService>();
-        var mediator = Substitute.For<IGameMediator>();
-
-        var service = new CharacterLogoutService(
-            state,
-            Substitute.For<ICharacterService>(),
-            new InlineTaskScheduler(),
-            mediator,
-            persistenceState,
-            persistence,
-            sessionService,
-            NullLogger<CharacterLogoutService>.Instance);
+        var character = CreateCharacter(42);
+        SeedRecoverableLogout(state, character, snapshotRevision: 1);
+        var (persistence, receipt, sessionService, mediator, service) = CreateConflictLogoutSetup(state);
 
         await service.RecoverPendingLogoutsAsync();
         await service.RecoverPendingLogoutsAsync();
@@ -308,26 +257,7 @@ public sealed class CharacterLogoutServiceTests
     {
         var state = new CharacterLogoutState();
         using var fixture = CreateLogoutFixture(state);
-        var persistenceState = new CharacterPersistenceState();
-        persistenceState.Initialize(42, 0, SessionGeneration);
-        var receipt = new CharacterPersistenceReceipt(42, Guid.NewGuid(), 1);
-        var persistence = Substitute.For<ICharacterPersistenceService>();
-        persistence.PersistAsync(42, SessionGeneration, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<CharacterPersistenceReceipt?>(receipt));
-        persistence.WaitForAcknowledgementAsync(receipt, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(CharacterPersistenceOutcome.Conflict));
-        var sessionService = Substitute.For<IGameSessionService>();
-        var mediator = Substitute.For<IGameMediator>();
-
-        var service = new CharacterLogoutService(
-            state,
-            fixture.CharacterService,
-            new InlineTaskScheduler(),
-            mediator,
-            persistenceState,
-            persistence,
-            sessionService,
-            NullLogger<CharacterLogoutService>.Instance);
+        var (persistence, _, sessionService, mediator, service) = CreateConflictLogoutSetup(state, fixture.CharacterService);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => service.LogoutAsync(fixture.Character));
         await service.RecoverPendingLogoutsAsync();
@@ -474,24 +404,18 @@ public sealed class CharacterLogoutServiceTests
         var scheduler = new RsTaskService(NullLogger<RsTaskService>.Instance);
         var persistenceState = new CharacterPersistenceState();
         persistenceState.Initialize(42, 0, SessionGeneration);
-        var persistence = Substitute.For<ICharacterPersistenceService>();
         var receipt = new CharacterPersistenceReceipt(42, Guid.NewGuid(), 1);
-        persistence.PersistAsync(42, SessionGeneration, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<CharacterPersistenceReceipt?>(receipt));
-        persistence.WaitForAcknowledgementAsync(receipt, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(CharacterPersistenceOutcome.Committed));
-        var sessionService = Substitute.For<IGameSessionService>();
-        sessionService.RemoveSession(character.Session, CancellationToken.None).Returns(Task.FromResult(true));
+        var persistence = CreatePersistenceSubstitute(receipt, CharacterPersistenceOutcome.Committed);
+        var sessionService = CreateRemovingSessionService(character.Session);
         var mediator = Substitute.For<IGameMediator>();
-        var service = new CharacterLogoutService(
+        var service = CreateLogoutService(
             state,
             fixture.CharacterService,
-            scheduler,
-            mediator,
-            persistenceState,
-            persistence,
-            sessionService,
-            NullLogger<CharacterLogoutService>.Instance);
+            scheduler: scheduler,
+            mediator: mediator,
+            persistenceLifecycle: persistenceState,
+            persistenceService: persistence,
+            sessionService: sessionService);
         using var cancellation = new CancellationTokenSource();
 
         var logoutTask = service.LogoutAsync(character, cancellation.Token);
@@ -528,15 +452,7 @@ public sealed class CharacterLogoutServiceTests
             .BuildServiceProvider();
         character.ServiceProvider.Returns(provider);
 
-        var service = new CharacterLogoutService(
-            state,
-            characterService,
-            new InlineTaskScheduler(),
-            Substitute.For<IGameMediator>(),
-            persistenceState,
-            Substitute.For<ICharacterPersistenceService>(),
-            Substitute.For<IGameSessionService>(),
-            NullLogger<CharacterLogoutService>.Instance);
+        var service = CreateLogoutService(state, characterService, persistenceLifecycle: persistenceState);
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => service.LogoutAsync(character));
 
@@ -613,36 +529,23 @@ public sealed class CharacterLogoutServiceTests
     [Timeout(5000)]
     public async Task LogoutAsync_WhenCanceledAttemptFailsBeforeSnapshot_DoesNotPoisonSuccessfulRetry()
     {
-        var character = CreateCharacter(42);
         var state = new CharacterLogoutState();
+        using var fixture = CreateLogoutFixture(state, removeResult: false);
+        var character = fixture.Character;
+        var characterService = fixture.CharacterService;
         var persistenceState = new CharacterPersistenceState();
         persistenceState.Initialize(42, 0, SessionGeneration);
-        var characterService = Substitute.For<ICharacterService>();
-        characterService.Remove(character).Returns(false);
-        var dehydrationService = Substitute.For<ICharacterDehydrationService>();
-        dehydrationService.Dehydrate(character).Returns(new CharacterModel());
-        using var provider = new ServiceCollection()
-            .AddSingleton(dehydrationService)
-            .BuildServiceProvider();
-        character.ServiceProvider.Returns(provider);
         var scheduler = new RsTaskService(NullLogger<RsTaskService>.Instance);
         var receipt = new CharacterPersistenceReceipt(42, Guid.NewGuid(), 2);
-        var persistence = Substitute.For<ICharacterPersistenceService>();
-        persistence.PersistAsync(42, SessionGeneration, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<CharacterPersistenceReceipt?>(receipt));
-        persistence.WaitForAcknowledgementAsync(receipt, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(CharacterPersistenceOutcome.Committed));
-        var sessionService = Substitute.For<IGameSessionService>();
-        sessionService.RemoveSession(character.Session, CancellationToken.None).Returns(Task.FromResult(true));
-        var service = new CharacterLogoutService(
+        var persistence = CreatePersistenceSubstitute(receipt, CharacterPersistenceOutcome.Committed);
+        var sessionService = CreateRemovingSessionService(character.Session);
+        var service = CreateLogoutService(
             state,
             characterService,
-            scheduler,
-            Substitute.For<IGameMediator>(),
-            persistenceState,
-            persistence,
-            sessionService,
-            NullLogger<CharacterLogoutService>.Instance);
+            scheduler: scheduler,
+            persistenceLifecycle: persistenceState,
+            persistenceService: persistence,
+            sessionService: sessionService);
         using var cancellation = new CancellationTokenSource();
 
         var canceledAttempt = service.LogoutAsync(character, cancellation.Token);
@@ -927,33 +830,62 @@ public sealed class CharacterLogoutServiceTests
     [TestMethod]
     public async Task LogoutAsync_WhenOwnershipRemovalFails_RetainsClaimAndDoesNotDestroy()
     {
-        var character = CreateCharacter(42);
         var state = new CharacterLogoutState();
+        using var fixture = CreateLogoutFixture(state, removeResult: false);
+        var character = fixture.Character;
         var persistenceState = new CharacterPersistenceState();
         persistenceState.Initialize(42, 0, SessionGeneration);
-        var characterService = Substitute.For<ICharacterService>();
-        characterService.Remove(character).Returns(false);
-        var dehydrationService = Substitute.For<ICharacterDehydrationService>();
-        dehydrationService.Dehydrate(character).Returns(new CharacterModel());
-        using var provider = new ServiceCollection()
-            .AddSingleton(dehydrationService)
-            .BuildServiceProvider();
-        character.ServiceProvider.Returns(provider);
-        var service = new CharacterLogoutService(
-            state,
-            characterService,
-            new InlineTaskScheduler(),
-            Substitute.For<IGameMediator>(),
-            persistenceState,
-            Substitute.For<ICharacterPersistenceService>(),
-            Substitute.For<IGameSessionService>(),
-            NullLogger<CharacterLogoutService>.Instance);
+        var service = CreateLogoutService(state, fixture.CharacterService, persistenceLifecycle: persistenceState);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => service.LogoutAsync(character));
 
         Assert.IsTrue(state.IsPending(character));
         character.DidNotReceive().Destroy();
     }
+
+    private static void SeedRecoverableLogout(CharacterLogoutState state, ICharacter character, long snapshotRevision = 1)
+    {
+        var start = state.TryBeginLogout(character);
+        Assert.IsTrue(state.RecordDetachedSnapshot(character, new CharacterModel { SnapshotRevision = snapshotRevision }, start.DetachCompletion!));
+        state.MarkDetachCleanupFailed(character, start.DetachCompletion!);
+    }
+
+    private static ICharacterPersistenceService CreatePersistenceSubstitute(
+        CharacterPersistenceReceipt receipt,
+        CharacterPersistenceOutcome outcome)
+    {
+        var persistence = Substitute.For<ICharacterPersistenceService>();
+        persistence.PersistAsync(42, SessionGeneration, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<CharacterPersistenceReceipt?>(receipt));
+        persistence.WaitForAcknowledgementAsync(receipt, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(outcome));
+        return persistence;
+    }
+
+    private static IGameSessionService CreateRemovingSessionService(IGameSession session)
+    {
+        var sessionService = Substitute.For<IGameSessionService>();
+        sessionService.RemoveSession(session, CancellationToken.None).Returns(Task.FromResult(true));
+        return sessionService;
+    }
+
+    private static CharacterLogoutService CreateLogoutService(
+        CharacterLogoutState state,
+        ICharacterService? characterService = null,
+        IRsTaskService? scheduler = null,
+        IGameMediator? mediator = null,
+        ICharacterPersistenceLifecycle? persistenceLifecycle = null,
+        ICharacterPersistenceService? persistenceService = null,
+        IGameSessionService? sessionService = null) =>
+        new(
+            state,
+            characterService ?? Substitute.For<ICharacterService>(),
+            scheduler ?? new InlineTaskScheduler(),
+            mediator ?? Substitute.For<IGameMediator>(),
+            persistenceLifecycle ?? new CharacterPersistenceState(),
+            persistenceService ?? Substitute.For<ICharacterPersistenceService>(),
+            sessionService ?? Substitute.For<IGameSessionService>(),
+            NullLogger<CharacterLogoutService>.Instance);
 
     private static ICharacter CreateCharacter(uint masterId, long sessionGeneration = SessionGeneration)
     {
@@ -979,12 +911,37 @@ public sealed class CharacterLogoutServiceTests
         return (snapshotPublished, releaseDestroy);
     }
 
-    private static PendingLogoutFixture CreateLogoutFixture(CharacterLogoutState state)
+    private static (
+        ICharacterPersistenceService Persistence,
+        CharacterPersistenceReceipt Receipt,
+        IGameSessionService SessionService,
+        IGameMediator Mediator,
+        CharacterLogoutService Service) CreateConflictLogoutSetup(
+        CharacterLogoutState state,
+        ICharacterService? characterService = null)
+    {
+        var persistenceState = new CharacterPersistenceState();
+        persistenceState.Initialize(42, 0, SessionGeneration);
+        var receipt = new CharacterPersistenceReceipt(42, Guid.NewGuid(), 1);
+        var persistence = CreatePersistenceSubstitute(receipt, CharacterPersistenceOutcome.Conflict);
+        var sessionService = Substitute.For<IGameSessionService>();
+        var mediator = Substitute.For<IGameMediator>();
+        var service = CreateLogoutService(
+            state,
+            characterService,
+            mediator: mediator,
+            persistenceLifecycle: persistenceState,
+            persistenceService: persistence,
+            sessionService: sessionService);
+        return (persistence, receipt, sessionService, mediator, service);
+    }
+
+    private static PendingLogoutFixture CreateLogoutFixture(CharacterLogoutState state, bool removeResult = true)
     {
         _ = state;
         var character = CreateCharacter(42);
         var characterService = Substitute.For<ICharacterService>();
-        characterService.Remove(character).Returns(true);
+        characterService.Remove(character).Returns(removeResult);
         var dehydrationService = Substitute.For<ICharacterDehydrationService>();
         dehydrationService.Dehydrate(character).Returns(new CharacterModel());
         var provider = new ServiceCollection()
