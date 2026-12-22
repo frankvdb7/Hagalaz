@@ -357,21 +357,6 @@ public sealed class CharacterLogoutState : ICharacterLogoutState
         }
     }
 
-    internal bool TryGetPhase(uint masterId, out LogoutPhase phase)
-    {
-        lock (_gate)
-        {
-            if (_pending.TryGetValue(masterId, out var entry))
-            {
-                phase = entry.Phase;
-                return true;
-            }
-
-            phase = default;
-            return false;
-        }
-    }
-
     private bool TryGetOwnedInProgressEntryLocked(LogoutLease lease, out PendingLogoutEntry entry)
     {
         if (_pending.TryGetValue(lease.MasterId, out entry!) &&
