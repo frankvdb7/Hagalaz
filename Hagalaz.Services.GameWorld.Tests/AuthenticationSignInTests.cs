@@ -844,13 +844,7 @@ public sealed partial class AuthenticationSignInTests
     [Timeout(5000)]
     public async Task SignInWorldAsync_WhenWorldSessionCommitFailsAndCharacterRemovalFails_RetainsHydratedRevisionState()
     {
-        var gameSessionService = Substitute.For<IGameSessionService>();
-        var session = Substitute.For<IGameSession>();
-        session.ConnectionId.Returns("connection");
-        gameSessionService.TryAddWorldSession(42, "connection").Returns(Task.FromResult<(IGameSession? Session, bool Created)>((session, Created: true)));
-        gameSessionService.CommitWorldSession(session).Returns(Task.FromResult(false));
-        gameSessionService.RemoveSession(session).Returns(Task.FromResult(true));
-
+        var gameSessionService = CreateFailingWorldCommitSessionService();
         var character = Substitute.For<ICharacter>();
         var persistenceService = Substitute.For<ICharacterPersistenceLifecycle>();
         var service = CreateAuthenticationService(
@@ -869,14 +863,7 @@ public sealed partial class AuthenticationSignInTests
     [Timeout(5000)]
     public async Task SignInWorldAsync_WhenWorldSessionCommitFailsAndCharacterRemovalThrows_DoesNotDestroyCharacter()
     {
-        var gameSessionService = Substitute.For<IGameSessionService>();
-        var session = Substitute.For<IGameSession>();
-        session.ConnectionId.Returns("connection");
-        gameSessionService.TryAddWorldSession(42, "connection")
-            .Returns(Task.FromResult<(IGameSession? Session, bool Created)>((session, Created: true)));
-        gameSessionService.CommitWorldSession(session).Returns(Task.FromResult(false));
-        gameSessionService.RemoveSession(session).Returns(Task.FromResult(true));
-
+        var gameSessionService = CreateFailingWorldCommitSessionService();
         var character = Substitute.For<ICharacter>();
         var characterService = new TestCharacterService(
             addResult: true,
@@ -892,6 +879,18 @@ public sealed partial class AuthenticationSignInTests
         Assert.IsFalse(result.Succeeded);
         character.DidNotReceive().Destroy();
         await gameSessionService.DidNotReceive().RemoveSession(Arg.Any<IGameSession>(), Arg.Any<CancellationToken>());
+    }
+
+    private static IGameSessionService CreateFailingWorldCommitSessionService()
+    {
+        var gameSessionService = Substitute.For<IGameSessionService>();
+        var session = Substitute.For<IGameSession>();
+        session.ConnectionId.Returns("connection");
+        gameSessionService.TryAddWorldSession(42, "connection")
+            .Returns(Task.FromResult<(IGameSession? Session, bool Created)>((session, Created: true)));
+        gameSessionService.CommitWorldSession(session).Returns(Task.FromResult(false));
+        gameSessionService.RemoveSession(session).Returns(Task.FromResult(true));
+        return gameSessionService;
     }
 
     [TestMethod]
