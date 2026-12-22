@@ -16,238 +16,88 @@ using Microsoft.Extensions.Logging;
 
 namespace Hagalaz.Services.GameWorld.Services;
 
-public interface ICharacterLogoutService
+public enum LogoutPhase
 {
-    bool TryBeginLogout(ICharacter character, out CharacterPersistenceReceipt? persistenceReceipt);
-
-    bool SetPendingLogoutPersistence(ICharacter character, CharacterPersistenceReceipt receipt);
-    bool TryGetPendingPersistence(ICharacter character, out CharacterPersistenceReceipt? persistenceReceipt);
-    bool MarkSessionRemoved(ICharacter character);
-    bool MarkRecoveryEligible(ICharacter character);
-    bool IsPendingLogout(ICharacter character);
-    bool IsPendingLogout(uint masterId);
-    Task<CharacterModel> DetachAsync(ICharacter character, CancellationToken cancellationToken = default);
-    Task RecoverPendingLogoutsAsync(CancellationToken cancellationToken = default);
-    Task CompleteLogoutAsync(ICharacter character, CancellationToken cancellationToken = default);
+    Detaching,
+    InProgress,
+    RecoveryPending,
+    Conflicted
 }
 
-public sealed class CharacterLogoutState
+public enum LogoutStartStatus
 {
-    internal enum ContinuationOwner
-    {
-        Normal,
-        NormalClaimed,
-        RecoveryAvailable,
-        RecoveryClaimed
-    }
+    NeedsDetach,
+    ResumeFinalization,
+    AlreadyInProgress,
+    Conflicted
+}
 
-    internal sealed class TerminalTransition
-    {
-        public TaskCompletionSource<CharacterModel> Completion { get; } =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
+public sealed record LogoutLease(
+    Guid ClaimId,
+    ICharacter Character,
+    IGameSession Session,
+    uint MasterId,
+    long SessionGeneration,
+    string ConnectionId,
+    CharacterModel Snapshot,
+    CharacterPersistenceReceipt? PersistenceReceipt,
+    bool PersistenceAcknowledged,
+    bool SessionRemoved);
 
-        public bool RecoveryRequested { get; set; }
-    }
+public readonly record struct LogoutStartResult(
+    LogoutStartStatus Status,
+    TaskCompletionSource<CharacterModel>? DetachCompletion = null,
+    LogoutLease? Lease = null)
+{
+    public static LogoutStartResult NeedsDetach(TaskCompletionSource<CharacterModel> detachCompletion) =>
+        new(LogoutStartStatus.NeedsDetach, DetachCompletion: detachCompletion);
 
+    public static LogoutStartResult ResumeFinalization(LogoutLease lease) =>
+        new(LogoutStartStatus.ResumeFinalization, Lease: lease);
+
+    public static LogoutStartResult AlreadyInProgress() => new(LogoutStartStatus.AlreadyInProgress);
+
+    public static LogoutStartResult Conflicted() => new(LogoutStartStatus.Conflicted);
+}
+
+public interface ICharacterLogoutState
+{
+    bool IsPending(ICharacter character);
+    bool IsPending(uint masterId);
+    LogoutStartResult TryBeginLogout(ICharacter character);
+    bool RecordDetachedSnapshot(ICharacter character, CharacterModel snapshot, TaskCompletionSource<CharacterModel> detachCompletion);
+    void MarkDetachCanceled(ICharacter character, TaskCompletionSource<CharacterModel> detachCompletion);
+    void MarkDetachCleanupFailed(ICharacter character, TaskCompletionSource<CharacterModel> detachCompletion);
+    bool TryClaimAfterDetach(ICharacter character, CharacterModel snapshot, out LogoutLease lease);
+    IReadOnlyList<uint> GetRecoverableMasterIds();
+    bool TryClaimRecovery(uint masterId, out LogoutLease lease);
+    bool RecordPersistenceReceipt(LogoutLease lease, CharacterPersistenceReceipt receipt);
+    bool MarkPersistenceAcknowledged(LogoutLease lease, CharacterPersistenceReceipt receipt);
+    bool MarkPersistenceConflicted(LogoutLease lease, CharacterPersistenceReceipt receipt);
+    bool MarkSessionRemoved(LogoutLease lease);
+    bool TryComplete(LogoutLease lease, out WorldSignOutCommand command);
+    void ReleaseClaim(LogoutLease lease);
+}
+
+public interface ICharacterLogoutService
+{
+    Task LogoutAsync(ICharacter character, CancellationToken cancellationToken = default);
+    Task RecoverPendingLogoutsAsync(CancellationToken cancellationToken = default);
+}
+
+public sealed class CharacterLogoutState : ICharacterLogoutState
+{
     private readonly object _gate = new();
-    private readonly Dictionary<uint, PendingLogout> _pending = new();
+    private readonly Dictionary<uint, PendingLogoutEntry> _pending = new();
 
-    public bool TryBeginLogout(ICharacter character, out CharacterPersistenceReceipt? persistenceReceipt)
+    public bool IsPending(ICharacter character)
     {
         lock (_gate)
         {
-            if (!_pending.TryGetValue(character.MasterId, out var pending))
-            {
-                pending = new PendingLogout(character);
-                _pending.Add(character.MasterId, pending);
-                persistenceReceipt = null;
-                return true;
-            }
-
-            if (!ReferenceEquals(pending.Character, character) ||
-                pending.ContinuationOwner is ContinuationOwner.RecoveryAvailable or ContinuationOwner.RecoveryClaimed)
-            {
-                persistenceReceipt = null;
-                return false;
-            }
-
-            persistenceReceipt = pending.PersistenceReceipt;
-            return true;
+            return _pending.TryGetValue(character.MasterId, out var entry) &&
+                   ReferenceEquals(entry.Character, character);
         }
     }
-
-    public bool SetPersistenceReceipt(ICharacter character, CharacterPersistenceReceipt receipt)
-    {
-        lock (_gate)
-        {
-            if (!_pending.TryGetValue(character.MasterId, out var pending) || !ReferenceEquals(pending.Character, character))
-            {
-                return false;
-            }
-
-            pending.PersistenceReceipt ??= receipt;
-            return true;
-        }
-    }
-
-    public bool TryGetPersistenceReceipt(ICharacter character, out CharacterPersistenceReceipt? receipt)
-    {
-        lock (_gate)
-        {
-            if (_pending.TryGetValue(character.MasterId, out var pending) &&
-                ReferenceEquals(pending.Character, character) && pending.PersistenceReceipt is not null)
-            {
-                receipt = pending.PersistenceReceipt;
-                return true;
-            }
-
-            receipt = null;
-            return false;
-        }
-    }
-
-    public bool MarkSessionRemoved(ICharacter character)
-    {
-        lock (_gate)
-        {
-            if (!_pending.TryGetValue(character.MasterId, out var pending) ||
-                !ReferenceEquals(pending.Character, character))
-            {
-                return false;
-            }
-
-            pending.SessionRemoved = true;
-            return true;
-        }
-    }
-
-    public bool ClearPersistenceReceipt(ICharacter character, CharacterPersistenceReceipt receipt)
-    {
-        lock (_gate)
-        {
-            if (!_pending.TryGetValue(character.MasterId, out var pending) ||
-                !ReferenceEquals(pending.Character, character) ||
-                !ReferenceEquals(pending.PersistenceReceipt, receipt))
-            {
-                return false;
-            }
-
-            pending.PersistenceReceipt = null;
-            return true;
-        }
-    }
-
-    public bool MarkRecoveryEligible(ICharacter character)
-    {
-        lock (_gate)
-        {
-            if (!_pending.TryGetValue(character.MasterId, out var pending) ||
-                !ReferenceEquals(pending.Character, character) ||
-                pending.Snapshot is null)
-            {
-                return false;
-            }
-
-            if (pending.ContinuationOwner == ContinuationOwner.RecoveryClaimed)
-            {
-                return true;
-            }
-
-            pending.ContinuationOwner = ContinuationOwner.RecoveryAvailable;
-            return true;
-        }
-    }
-
-    public bool MarkTerminalTransitionCanceled(
-        ICharacter character,
-        TaskCompletionSource<CharacterModel> completion)
-    {
-        lock (_gate)
-        {
-            if (!_pending.TryGetValue(character.MasterId, out var pending) ||
-                !ReferenceEquals(pending.Character, character) ||
-                pending.TerminalTransition is not { } transition ||
-                !ReferenceEquals(transition.Completion, completion))
-            {
-                return false;
-            }
-
-            if (pending.ContinuationOwner is ContinuationOwner.NormalClaimed or
-                ContinuationOwner.RecoveryAvailable or
-                ContinuationOwner.RecoveryClaimed)
-            {
-                return true;
-            }
-
-            transition.RecoveryRequested = true;
-            if (pending.Snapshot is not null)
-            {
-                pending.ContinuationOwner = ContinuationOwner.RecoveryAvailable;
-            }
-
-            return true;
-        }
-    }
-
-    public IReadOnlyList<PendingLogout> FindRecoverablePendingLogouts()
-    {
-        lock (_gate)
-        {
-            return _pending.Values
-                .Where(pending => pending.Snapshot is not null &&
-                                  pending.ContinuationOwner == ContinuationOwner.RecoveryAvailable)
-                .ToArray();
-        }
-    }
-
-    public bool TryClaimNormalContinuation(ICharacter character, CharacterModel snapshot)
-    {
-        lock (_gate)
-        {
-            if (!_pending.TryGetValue(character.MasterId, out var pending) ||
-                !ReferenceEquals(pending.Character, character) ||
-                !ReferenceEquals(pending.Snapshot, snapshot) ||
-                pending.ContinuationOwner != ContinuationOwner.Normal)
-            {
-                return false;
-            }
-
-            pending.ContinuationOwner = ContinuationOwner.NormalClaimed;
-            return true;
-        }
-    }
-
-    public bool TryClaimRecovery(PendingLogout pending)
-    {
-        lock (_gate)
-        {
-            if (!_pending.TryGetValue(pending.MasterId, out var current) ||
-                !ReferenceEquals(current, pending) ||
-                current.Snapshot is null ||
-                current.ContinuationOwner != ContinuationOwner.RecoveryAvailable)
-            {
-                return false;
-            }
-
-            current.ContinuationOwner = ContinuationOwner.RecoveryClaimed;
-            return true;
-        }
-    }
-
-    public void ReleaseRecoveryClaim(PendingLogout pending)
-    {
-        lock (_gate)
-        {
-            if (_pending.TryGetValue(pending.MasterId, out var current) &&
-                ReferenceEquals(current, pending) &&
-                current.ContinuationOwner == ContinuationOwner.RecoveryClaimed)
-            {
-                current.ContinuationOwner = ContinuationOwner.RecoveryAvailable;
-            }
-        }
-    }
-
-    public bool IsPending(ICharacter character) => IsPending(character.MasterId);
 
     public bool IsPending(uint masterId)
     {
@@ -257,139 +107,305 @@ public sealed class CharacterLogoutState
         }
     }
 
-    public bool TryGetSnapshot(ICharacter character, out CharacterModel snapshot)
+    public LogoutStartResult TryBeginLogout(ICharacter character)
     {
         lock (_gate)
         {
-            if (_pending.TryGetValue(character.MasterId, out var pending) &&
-                ReferenceEquals(pending.Character, character) && pending.Snapshot is not null)
+            if (!_pending.TryGetValue(character.MasterId, out var entry))
             {
-                snapshot = pending.Snapshot;
-                return true;
+                entry = new PendingLogoutEntry(character);
+                _pending.Add(character.MasterId, entry);
+                return LogoutStartResult.NeedsDetach(entry.TerminalDetach!.Completion);
             }
 
-            snapshot = null!;
-            return false;
+            if (!ReferenceEquals(entry.Character, character))
+            {
+                return LogoutStartResult.AlreadyInProgress();
+            }
+
+            switch (entry.Phase)
+            {
+                case LogoutPhase.Conflicted:
+                    return LogoutStartResult.Conflicted();
+                case LogoutPhase.InProgress:
+                    return LogoutStartResult.AlreadyInProgress();
+                case LogoutPhase.RecoveryPending:
+                    entry.Phase = LogoutPhase.InProgress;
+                    entry.ActiveClaimId = Guid.NewGuid();
+                    return LogoutStartResult.ResumeFinalization(entry.CreateLease());
+                case LogoutPhase.Detaching:
+                    if (entry.TerminalDetach is { } existing && !existing.Completion.Task.IsFaulted)
+                    {
+                        return LogoutStartResult.AlreadyInProgress();
+                    }
+
+                    entry.TerminalDetach = new TerminalDetach();
+                    return LogoutStartResult.NeedsDetach(entry.TerminalDetach.Completion);
+                default:
+                    throw new InvalidOperationException($"Unexpected logout phase: {entry.Phase}.");
+            }
         }
     }
 
-    public bool TryGetSessionGeneration(ICharacter character, out long sessionGeneration)
-    {
-        lock (_gate)
-        {
-            if (_pending.TryGetValue(character.MasterId, out var pending) &&
-                ReferenceEquals(pending.Character, character))
-            {
-                sessionGeneration = pending.SessionGeneration;
-                return true;
-            }
-
-            sessionGeneration = 0;
-            return false;
-        }
-    }
-
-    public bool SetSnapshot(ICharacter character, CharacterModel snapshot) =>
-        SetSnapshot(character, snapshot, completion: null);
-
-    public bool SetSnapshot(
+    public bool RecordDetachedSnapshot(
         ICharacter character,
         CharacterModel snapshot,
-        TaskCompletionSource<CharacterModel>? completion)
+        TaskCompletionSource<CharacterModel> detachCompletion)
     {
         lock (_gate)
         {
-            if (!_pending.TryGetValue(character.MasterId, out var pending) ||
-                !ReferenceEquals(pending.Character, character) ||
-                pending.Snapshot is not null ||
-                completion is not null && !IsCurrentTransition(pending, completion))
+            if (!_pending.TryGetValue(character.MasterId, out var entry) ||
+                !ReferenceEquals(entry.Character, character) ||
+                entry.Snapshot is not null ||
+                entry.TerminalDetach is not { } detach ||
+                !ReferenceEquals(detach.Completion, detachCompletion))
             {
                 return false;
             }
 
-            pending.Snapshot = snapshot;
-            if (pending.TerminalTransition?.RecoveryRequested == true &&
-                pending.ContinuationOwner == ContinuationOwner.Normal)
+            entry.Snapshot = snapshot;
+            if (detach.CallerCanceled && entry.Phase == LogoutPhase.Detaching)
             {
-                pending.ContinuationOwner = ContinuationOwner.RecoveryAvailable;
+                entry.Phase = LogoutPhase.RecoveryPending;
             }
 
             return true;
         }
     }
 
-    private static bool IsCurrentTransition(
-        PendingLogout pending,
-        TaskCompletionSource<CharacterModel> completion) =>
-        pending.TerminalTransition is { } transition &&
-        ReferenceEquals(transition.Completion, completion);
-
-    public bool TryBeginTerminalTransition(
+    public void MarkDetachCanceled(
         ICharacter character,
-        out TaskCompletionSource<CharacterModel> completion,
-        out bool shouldSchedule)
+        TaskCompletionSource<CharacterModel> detachCompletion)
     {
         lock (_gate)
         {
-            if (!_pending.TryGetValue(character.MasterId, out var pending) || !ReferenceEquals(pending.Character, character))
+            if (!_pending.TryGetValue(character.MasterId, out var entry) ||
+                !ReferenceEquals(entry.Character, character) ||
+                entry.TerminalDetach is not { } detach ||
+                !ReferenceEquals(detach.Completion, detachCompletion))
             {
-                completion = null!;
-                shouldSchedule = false;
+                return;
+            }
+
+            detach.CallerCanceled = true;
+            if (entry.Snapshot is not null && entry.Phase == LogoutPhase.Detaching)
+            {
+                entry.Phase = LogoutPhase.RecoveryPending;
+            }
+        }
+    }
+
+    public void MarkDetachCleanupFailed(
+        ICharacter character,
+        TaskCompletionSource<CharacterModel> detachCompletion)
+    {
+        lock (_gate)
+        {
+            if (!_pending.TryGetValue(character.MasterId, out var entry) ||
+                !ReferenceEquals(entry.Character, character) ||
+                entry.Snapshot is null ||
+                entry.TerminalDetach is not { } detach ||
+                !ReferenceEquals(detach.Completion, detachCompletion))
+            {
+                return;
+            }
+
+            if (entry.Phase == LogoutPhase.Detaching)
+            {
+                entry.Phase = LogoutPhase.RecoveryPending;
+            }
+        }
+    }
+
+    public bool TryClaimAfterDetach(ICharacter character, CharacterModel snapshot, out LogoutLease lease)
+    {
+        lock (_gate)
+        {
+            if (!_pending.TryGetValue(character.MasterId, out var entry) ||
+                !ReferenceEquals(entry.Character, character) ||
+                !ReferenceEquals(entry.Snapshot, snapshot) ||
+                entry.Phase != LogoutPhase.Detaching)
+            {
+                lease = null!;
                 return false;
             }
 
-            if (pending.TerminalTransition is { } existing && !existing.Completion.Task.IsFaulted)
-            {
-                completion = existing.Completion;
-                shouldSchedule = false;
-                return true;
-            }
-
-            var transition = new TerminalTransition();
-            pending.TerminalTransition = transition;
-            completion = transition.Completion;
-            shouldSchedule = true;
+            entry.Phase = LogoutPhase.InProgress;
+            entry.ActiveClaimId = Guid.NewGuid();
+            lease = entry.CreateLease();
             return true;
         }
     }
 
-    public bool TryComplete(ICharacter character, out WorldSignOutCommand command)
+    public IReadOnlyList<uint> GetRecoverableMasterIds()
     {
         lock (_gate)
         {
-            if (!_pending.TryGetValue(character.MasterId, out var pending) ||
-                !ReferenceEquals(pending.Character, character))
+            return _pending.Values
+                .Where(entry => entry.Phase == LogoutPhase.RecoveryPending && entry.Snapshot is not null)
+                .Select(entry => entry.MasterId)
+                .ToArray();
+        }
+    }
+
+    public bool TryClaimRecovery(uint masterId, out LogoutLease lease)
+    {
+        lock (_gate)
+        {
+            if (!_pending.TryGetValue(masterId, out var entry) ||
+                entry.Phase != LogoutPhase.RecoveryPending ||
+                entry.Snapshot is null)
+            {
+                lease = null!;
+                return false;
+            }
+
+            entry.Phase = LogoutPhase.InProgress;
+            entry.ActiveClaimId = Guid.NewGuid();
+            lease = entry.CreateLease();
+            return true;
+        }
+    }
+
+    public bool RecordPersistenceReceipt(LogoutLease lease, CharacterPersistenceReceipt receipt)
+    {
+        lock (_gate)
+        {
+            if (!TryGetOwnedInProgressEntryLocked(lease, out var entry))
+            {
+                return false;
+            }
+
+            entry.PersistenceReceipt ??= receipt;
+            return ReferenceEquals(entry.PersistenceReceipt, receipt);
+        }
+    }
+
+    public bool MarkPersistenceAcknowledged(LogoutLease lease, CharacterPersistenceReceipt receipt)
+    {
+        lock (_gate)
+        {
+            if (!TryGetOwnedInProgressEntryLocked(lease, out var entry) ||
+                !ReferenceEquals(entry.PersistenceReceipt, receipt))
+            {
+                return false;
+            }
+
+            entry.PersistenceAcknowledged = true;
+            return true;
+        }
+    }
+
+    public bool MarkPersistenceConflicted(LogoutLease lease, CharacterPersistenceReceipt receipt)
+    {
+        lock (_gate)
+        {
+            if (!TryGetOwnedInProgressEntryLocked(lease, out var entry) ||
+                !ReferenceEquals(entry.PersistenceReceipt, receipt))
+            {
+                return false;
+            }
+
+            entry.Phase = LogoutPhase.Conflicted;
+            entry.ActiveClaimId = Guid.Empty;
+            return true;
+        }
+    }
+
+    public bool MarkSessionRemoved(LogoutLease lease)
+    {
+        lock (_gate)
+        {
+            if (!TryGetOwnedInProgressEntryLocked(lease, out var entry))
+            {
+                return false;
+            }
+
+            entry.SessionRemoved = true;
+            return true;
+        }
+    }
+
+    public bool TryComplete(LogoutLease lease, out WorldSignOutCommand command)
+    {
+        lock (_gate)
+        {
+            if (!TryGetOwnedInProgressEntryLocked(lease, out var entry) ||
+                entry.Snapshot is null ||
+                !entry.PersistenceAcknowledged ||
+                !entry.SessionRemoved)
             {
                 command = null!;
                 return false;
             }
 
-            command = new WorldSignOutCommand(pending.MasterId, pending.SessionGeneration, pending.ConnectionId);
-            _pending.Remove(character.MasterId);
+            command = new WorldSignOutCommand(entry.MasterId, entry.SessionGeneration, entry.ConnectionId);
+            _pending.Remove(entry.MasterId);
             return true;
         }
     }
 
-    public void Remove(ICharacter character)
+    public void ReleaseClaim(LogoutLease lease)
     {
         lock (_gate)
         {
-            if (_pending.TryGetValue(character.MasterId, out var pending) && ReferenceEquals(pending.Character, character))
+            if (TryGetOwnedInProgressEntryLocked(lease, out var entry))
             {
-                _pending.Remove(character.MasterId);
+                entry.ActiveClaimId = Guid.Empty;
+                entry.Phase = LogoutPhase.RecoveryPending;
             }
         }
     }
 
-    public sealed class PendingLogout
+    internal bool TryGetPhase(uint masterId, out LogoutPhase phase)
     {
-        public PendingLogout(ICharacter character)
+        lock (_gate)
+        {
+            if (_pending.TryGetValue(masterId, out var entry))
+            {
+                phase = entry.Phase;
+                return true;
+            }
+
+            phase = default;
+            return false;
+        }
+    }
+
+    private bool TryGetOwnedInProgressEntryLocked(LogoutLease lease, out PendingLogoutEntry entry)
+    {
+        if (_pending.TryGetValue(lease.MasterId, out entry!) &&
+            ReferenceEquals(entry.Character, lease.Character) &&
+            entry.Phase == LogoutPhase.InProgress &&
+            entry.ActiveClaimId == lease.ClaimId &&
+            lease.ClaimId != Guid.Empty)
+        {
+            return true;
+        }
+
+        entry = null!;
+        return false;
+    }
+
+    private sealed class TerminalDetach
+    {
+        public TaskCompletionSource<CharacterModel> Completion { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool CallerCanceled { get; set; }
+    }
+
+    private sealed class PendingLogoutEntry
+    {
+        public PendingLogoutEntry(ICharacter character)
         {
             Character = character;
             Session = character.Session;
             MasterId = character.MasterId;
             SessionGeneration = character.Session.SessionGeneration;
             ConnectionId = character.Session.ConnectionId;
+            Phase = LogoutPhase.Detaching;
+            TerminalDetach = new TerminalDetach();
         }
 
         public ICharacter Character { get; }
@@ -397,72 +413,104 @@ public sealed class CharacterLogoutState
         public uint MasterId { get; }
         public long SessionGeneration { get; }
         public string ConnectionId { get; }
+        public LogoutPhase Phase { get; set; }
+        public Guid ActiveClaimId { get; set; }
         public CharacterModel? Snapshot { get; set; }
         public CharacterPersistenceReceipt? PersistenceReceipt { get; set; }
+        public bool PersistenceAcknowledged { get; set; }
         public bool SessionRemoved { get; set; }
-        internal ContinuationOwner ContinuationOwner { get; set; }
-        internal TerminalTransition? TerminalTransition { get; set; }
+        public TerminalDetach? TerminalDetach { get; set; }
+
+        public LogoutLease CreateLease() =>
+            new(
+                ActiveClaimId,
+                Character,
+                Session,
+                MasterId,
+                SessionGeneration,
+                ConnectionId,
+                Snapshot ?? throw new InvalidOperationException($"Logout entry for '{MasterId}' has no detached snapshot."),
+                PersistenceReceipt,
+                PersistenceAcknowledged,
+                SessionRemoved);
     }
 }
 
 public sealed class CharacterLogoutService : ICharacterLogoutService
 {
-    private readonly CharacterLogoutState _logoutState;
+    private enum LogoutFinalizeOutcome
+    {
+        Completed,
+        Incomplete,
+        Conflicted
+    }
+
+    private readonly ICharacterLogoutState _logoutState;
     private readonly ICharacterService _characterService;
     private readonly IRsTaskService _taskService;
     private readonly IGameMediator _mediator;
-    private readonly CharacterPersistenceState _persistenceState;
-    private readonly ICharacterPersistenceService? _persistenceService;
-    private readonly IGameSessionService? _gameSessionService;
+    private readonly ICharacterPersistenceLifecycle _persistenceLifecycle;
+    private readonly ICharacterPersistenceService _persistenceService;
+    private readonly IGameSessionService _gameSessionService;
     private readonly ILogger<CharacterLogoutService> _logger;
 
     public CharacterLogoutService(
-        CharacterLogoutState logoutState,
+        ICharacterLogoutState logoutState,
         ICharacterService characterService,
         IRsTaskService taskService,
         IGameMediator mediator,
-        CharacterPersistenceState persistenceState,
-        ICharacterPersistenceService? persistenceService = null,
-        IGameSessionService? gameSessionService = null,
-        ILogger<CharacterLogoutService>? logger = null)
+        ICharacterPersistenceLifecycle persistenceLifecycle,
+        ICharacterPersistenceService persistenceService,
+        IGameSessionService gameSessionService,
+        ILogger<CharacterLogoutService> logger)
     {
         _logoutState = logoutState;
         _characterService = characterService;
         _taskService = taskService;
         _mediator = mediator;
-        _persistenceState = persistenceState;
+        _persistenceLifecycle = persistenceLifecycle;
         _persistenceService = persistenceService;
         _gameSessionService = gameSessionService;
-        _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<CharacterLogoutService>.Instance;
+        _logger = logger;
     }
 
-    public bool TryBeginLogout(ICharacter character, out CharacterPersistenceReceipt? persistenceReceipt) =>
-        _logoutState.TryBeginLogout(character, out persistenceReceipt);
+    public async Task LogoutAsync(ICharacter character, CancellationToken cancellationToken = default)
+    {
+        var start = _logoutState.TryBeginLogout(character);
+        LogoutLease lease;
+        switch (start.Status)
+        {
+            case LogoutStartStatus.AlreadyInProgress:
+                throw new InvalidOperationException(
+                    $"Character '{character.MasterId}' already has a logout operation in progress.");
+            case LogoutStartStatus.Conflicted:
+                throw new InvalidOperationException(
+                    $"Character '{character.MasterId}' logout is blocked by a terminal persistence conflict.");
+            case LogoutStartStatus.ResumeFinalization:
+                lease = start.Lease!;
+                break;
+            case LogoutStartStatus.NeedsDetach:
+                lease = await DetachAndClaimAsync(character, start.DetachCompletion!, cancellationToken);
+                break;
+            default:
+                throw new InvalidOperationException($"Unexpected logout start status: {start.Status}.");
+        }
 
-    public bool SetPendingLogoutPersistence(ICharacter character, CharacterPersistenceReceipt receipt) =>
-        _logoutState.SetPersistenceReceipt(character, receipt);
-
-    public bool TryGetPendingPersistence(ICharacter character, out CharacterPersistenceReceipt? persistenceReceipt) =>
-        _logoutState.TryGetPersistenceReceipt(character, out persistenceReceipt);
-
-    public bool MarkSessionRemoved(ICharacter character) => _logoutState.MarkSessionRemoved(character);
-
-    public bool MarkRecoveryEligible(ICharacter character) => _logoutState.MarkRecoveryEligible(character);
-
-    public bool IsPendingLogout(ICharacter character) => _logoutState.IsPending(character);
-
-    public bool IsPendingLogout(uint masterId) => _logoutState.IsPending(masterId);
+        // Normal logout passes CancellationToken.None to PersistAsync so an outbox submission
+        // is not aborted mid-flight after the character has already been detached.
+        var outcome = await FinalizeDetachedLogoutAsync(lease, CancellationToken.None, cancellationToken);
+        if (outcome == LogoutFinalizeOutcome.Conflicted)
+        {
+            throw new InvalidOperationException(
+                $"Final character persistence was not accepted for master id {character.MasterId}: {CharacterPersistenceOutcome.Conflict}.");
+        }
+    }
 
     public async Task RecoverPendingLogoutsAsync(CancellationToken cancellationToken = default)
     {
-        if (_persistenceService is null || _gameSessionService is null)
+        foreach (var masterId in _logoutState.GetRecoverableMasterIds())
         {
-            throw new InvalidOperationException("Logout recovery requires persistence and session services.");
-        }
-
-        foreach (var pending in _logoutState.FindRecoverablePendingLogouts())
-        {
-            if (!_logoutState.TryClaimRecovery(pending))
+            if (!_logoutState.TryClaimRecovery(masterId, out var lease))
             {
                 continue;
             }
@@ -473,7 +521,8 @@ public sealed class CharacterLogoutService : ICharacterLogoutService
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                outcome = await RecoverPendingLogoutAsync(pending, cancellationToken)
+                var result = await FinalizeDetachedLogoutAsync(lease, cancellationToken, cancellationToken);
+                outcome = result == LogoutFinalizeOutcome.Completed
                     ? LogoutRecoveryOutcome.Completed
                     : LogoutRecoveryOutcome.Incomplete;
             }
@@ -484,185 +533,177 @@ public sealed class CharacterLogoutService : ICharacterLogoutService
             }
             catch (Exception exception)
             {
-                _logger.LogError(exception, "Failed to recover logout for character '{MasterId}'.", pending.MasterId);
+                _logger.LogError(exception, "Failed to recover logout for character '{MasterId}'.", lease.MasterId);
             }
             finally
             {
                 GameWorldMetrics.RecordCharacterLogoutRecovery(outcome);
-                _logoutState.ReleaseRecoveryClaim(pending);
+                _logoutState.ReleaseClaim(lease);
             }
         }
     }
 
-    private async Task<bool> RecoverPendingLogoutAsync(
-        CharacterLogoutState.PendingLogout pending,
+    private async Task<LogoutLease> DetachAndClaimAsync(
+        ICharacter character,
+        TaskCompletionSource<CharacterModel> completion,
         CancellationToken cancellationToken)
     {
-        var receipt = pending.PersistenceReceipt;
-        if (receipt is { IsCompleted: true })
+        _taskService.Schedule(new RsTask(() =>
         {
-            var completedOutcome = await _persistenceService!.WaitForAcknowledgementAsync(receipt, cancellationToken);
-            if (completedOutcome is not (CharacterPersistenceOutcome.Committed or CharacterPersistenceOutcome.Duplicate))
+            var snapshotEstablished = false;
+            try
             {
-                _logoutState.ClearPersistenceReceipt(pending.Character, receipt);
-                receipt = null;
-            }
-        }
-
-        if (receipt is null)
-        {
-            receipt = await _persistenceService!.PersistAsync(
-                pending.MasterId,
-                pending.Snapshot!,
-                force: true,
-                cancellationToken);
-            if (receipt is null || !_logoutState.SetPersistenceReceipt(pending.Character, receipt))
-            {
-                throw new InvalidOperationException(
-                    $"Final character persistence did not return an owned receipt for master id {pending.MasterId}.");
-            }
-        }
-
-        var outcome = await _persistenceService.WaitForAcknowledgementAsync(receipt, cancellationToken);
-        if (outcome is not (CharacterPersistenceOutcome.Committed or CharacterPersistenceOutcome.Duplicate))
-        {
-            _logoutState.ClearPersistenceReceipt(pending.Character, receipt);
-            return false;
-        }
-
-        if (!pending.SessionRemoved)
-        {
-            if (!await _gameSessionService!.RemoveSession(pending.Session, CancellationToken.None))
-            {
-                return false;
-            }
-
-            _logoutState.MarkSessionRemoved(pending.Character);
-        }
-
-        return await TryCompleteLogoutAsync(pending.Character, cancellationToken);
-    }
-
-    public async Task<CharacterModel> DetachAsync(ICharacter character, CancellationToken cancellationToken = default)
-    {
-        if (_logoutState.TryGetSnapshot(character, out var snapshot))
-        {
-            if (!_logoutState.TryClaimNormalContinuation(character, snapshot))
-            {
-                throw new InvalidOperationException(
-                    $"Character '{character.MasterId}' logout continuation is owned by recovery or another caller.");
-            }
-
-            return snapshot;
-        }
-
-        if (!_logoutState.TryBeginTerminalTransition(character, out var completion, out var shouldSchedule))
-        {
-            throw new InvalidOperationException($"Character '{character.MasterId}' is not pending logout.");
-        }
-
-        if (shouldSchedule)
-        {
-            _taskService.Schedule(new RsTask(() =>
-            {
-                var snapshotEstablished = false;
-                try
+                var dehydrationService = character.ServiceProvider.GetRequiredService<ICharacterDehydrationService>();
+                character.OnDetach();
+                var dehydrated = dehydrationService.Dehydrate(character);
+                if (!_persistenceLifecycle.TryAllocateRevision(
+                        character.MasterId,
+                        character.Session.SessionGeneration,
+                        out var snapshotRevision))
                 {
-                    var dehydrationService = character.ServiceProvider.GetRequiredService<ICharacterDehydrationService>();
-                    character.OnDetach();
-                    var finalSnapshot = dehydrationService.Dehydrate(character) with
-                    {
-                        SnapshotRevision = _persistenceState.NextRevision(character.MasterId)
-                    };
-
-                    if (!_characterService.Remove(character))
-                    {
-                        throw new InvalidOperationException(
-                            $"Character '{character.MasterId}' was no longer owned by the character store during logout.");
-                    }
-
-                    if (!_logoutState.SetSnapshot(character, finalSnapshot, completion))
-                    {
-                        throw new InvalidOperationException($"Character '{character.MasterId}' logout snapshot was already captured.");
-                    }
-
-                    snapshotEstablished = true;
-                    character.Destroy();
-                    completion.TrySetResult(finalSnapshot);
+                    throw new InvalidOperationException(
+                        $"Character '{character.MasterId}' persistence lifecycle {character.Session.SessionGeneration} is not active during logout.");
                 }
-                catch (Exception exception)
+
+                var finalSnapshot = dehydrated with
                 {
-                    if (snapshotEstablished)
-                    {
-                        _logoutState.MarkRecoveryEligible(character);
-                    }
+                    SnapshotRevision = snapshotRevision
+                };
 
-                    completion.TrySetException(exception);
-                    throw;
+                if (!_characterService.Remove(character))
+                {
+                    throw new InvalidOperationException(
+                        $"Character '{character.MasterId}' was no longer owned by the character store during logout.");
                 }
-            }, 1));
-        }
+
+                if (!_logoutState.RecordDetachedSnapshot(character, finalSnapshot, completion))
+                {
+                    throw new InvalidOperationException($"Character '{character.MasterId}' logout snapshot was already captured.");
+                }
+
+                snapshotEstablished = true;
+                character.Destroy();
+                completion.TrySetResult(finalSnapshot);
+            }
+            catch (Exception exception)
+            {
+                if (snapshotEstablished)
+                {
+                    _logoutState.MarkDetachCleanupFailed(character, completion);
+                }
+
+                completion.TrySetException(exception);
+                throw;
+            }
+        }, 1));
 
         try
         {
             var finalSnapshot = await completion.Task.WaitAsync(cancellationToken);
-            if (!_logoutState.TryClaimNormalContinuation(character, finalSnapshot))
+            if (!_logoutState.TryClaimAfterDetach(character, finalSnapshot, out var lease))
             {
                 throw new InvalidOperationException(
                     $"Character '{character.MasterId}' logout continuation is owned by recovery or another caller.");
             }
 
-            return finalSnapshot;
+            return lease;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            _logoutState.MarkTerminalTransitionCanceled(character, completion);
+            _logoutState.MarkDetachCanceled(character, completion);
             throw;
         }
     }
 
-    public Task CompleteLogoutAsync(ICharacter character, CancellationToken cancellationToken = default) =>
-        TryCompleteLogoutAsync(character, cancellationToken);
-
-    private async Task<bool> TryCompleteLogoutAsync(ICharacter character, CancellationToken cancellationToken)
+    private async Task<LogoutFinalizeOutcome> FinalizeDetachedLogoutAsync(
+        LogoutLease lease,
+        CancellationToken persistCancellationToken,
+        CancellationToken cancellationToken)
     {
-        if (!_logoutState.TryGetSessionGeneration(character, out var sessionGeneration))
-        {
-            return false;
-        }
-
-        var releaseResult = _persistenceState.ReleaseForLogout(character.MasterId, sessionGeneration);
-        if (releaseResult is CharacterPersistenceState.LogoutPersistenceReleaseResult.PendingPersistence)
-        {
-            _logger.LogError(
-                "Could not release persistence state for character '{MasterId}' during logout completion.",
-                character.MasterId);
-            _logoutState.MarkRecoveryEligible(character);
-            return false;
-        }
-
-        if (!_logoutState.TryComplete(character, out var command))
-        {
-            return false;
-        }
-
-        // Local logout is complete and irreversible here. A mediator send only reports the
-        // consumer's completion, not Contacts' processing, so a failure or timeout is logged and
-        // never rewinds the logout or retries persistence.
         try
         {
-            await LifecycleNotification.SendAsync(_mediator, command, cancellationToken);
-        }
-        catch (Exception exception)
-        {
-            _logger.LogError(
-                exception,
-                "World sign-out notification failed for character '{MasterId}', generation {SessionGeneration}, connection '{ConnectionId}'.",
-                command.MasterId,
-                command.SessionGeneration,
-                command.ConnectionId);
-        }
+            if (!lease.PersistenceAcknowledged)
+            {
+                var receipt = lease.PersistenceReceipt;
+                if (receipt is null)
+                {
+                    receipt = await _persistenceService.PersistAsync(
+                        lease.MasterId,
+                        lease.SessionGeneration,
+                        lease.Snapshot,
+                        force: true,
+                        persistCancellationToken);
+                    if (receipt is null || !_logoutState.RecordPersistenceReceipt(lease, receipt))
+                    {
+                        throw new InvalidOperationException(
+                            $"Final character persistence did not return an owned receipt for master id {lease.MasterId}.");
+                    }
+                }
 
-        return true;
+                var persistenceOutcome = await _persistenceService.WaitForAcknowledgementAsync(receipt, cancellationToken);
+                if (persistenceOutcome is CharacterPersistenceOutcome.Committed or CharacterPersistenceOutcome.Duplicate)
+                {
+                    if (!_logoutState.MarkPersistenceAcknowledged(lease, receipt))
+                    {
+                        return LogoutFinalizeOutcome.Incomplete;
+                    }
+                }
+                else
+                {
+                    _logoutState.MarkPersistenceConflicted(lease, receipt);
+                    return LogoutFinalizeOutcome.Conflicted;
+                }
+            }
+
+            if (!lease.SessionRemoved)
+            {
+                if (!await _gameSessionService.RemoveSession(lease.Session, CancellationToken.None))
+                {
+                    return LogoutFinalizeOutcome.Incomplete;
+                }
+
+                if (!_logoutState.MarkSessionRemoved(lease))
+                {
+                    return LogoutFinalizeOutcome.Incomplete;
+                }
+            }
+
+            var releaseResult = _persistenceLifecycle.Release(lease.MasterId, lease.SessionGeneration);
+            if (releaseResult is CharacterPersistenceReleaseResult.PendingPersistence)
+            {
+                _logger.LogError(
+                    "Could not release persistence state for character '{MasterId}' during logout completion.",
+                    lease.MasterId);
+                return LogoutFinalizeOutcome.Incomplete;
+            }
+
+            if (!_logoutState.TryComplete(lease, out var command))
+            {
+                return LogoutFinalizeOutcome.Incomplete;
+            }
+
+            // Local logout is complete and irreversible here. A mediator send only reports the
+            // consumer's completion, not Contacts' processing, so a failure or timeout is logged and
+            // never rewinds the logout or retries persistence.
+            try
+            {
+                await LifecycleNotification.SendAsync(_mediator, command, cancellationToken);
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(
+                    exception,
+                    "World sign-out notification failed for character '{MasterId}', generation {SessionGeneration}, connection '{ConnectionId}'.",
+                    command.MasterId,
+                    command.SessionGeneration,
+                    command.ConnectionId);
+            }
+
+            return LogoutFinalizeOutcome.Completed;
+        }
+        finally
+        {
+            _logoutState.ReleaseClaim(lease);
+        }
     }
 }

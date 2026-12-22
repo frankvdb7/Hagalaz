@@ -27,7 +27,7 @@ public sealed class WorldSessionAdmissionService : IWorldSessionAdmissionService
     private readonly ICharacterService _characterService;
     private readonly ICharacterFactory _characterFactory;
     private readonly ICharacterHydrationService _characterHydrationService;
-    private readonly ICharacterPersistenceService _characterPersistenceService;
+    private readonly ICharacterPersistenceLifecycle _characterPersistenceLifecycle;
     private readonly IGameSessionService _gameSessionService;
     private readonly IRequestClient<HydrateCharacter> _getCharacterRequestClient;
     private readonly IRsTaskService _taskScheduler;
@@ -39,7 +39,7 @@ public sealed class WorldSessionAdmissionService : IWorldSessionAdmissionService
         ICharacterService characterService,
         ICharacterFactory characterFactory,
         ICharacterHydrationService characterHydrationService,
-        ICharacterPersistenceService characterPersistenceService,
+        ICharacterPersistenceLifecycle characterPersistenceLifecycle,
         IGameSessionService gameSessionService,
         IRequestClient<HydrateCharacter> getCharacterRequestClient,
         IRsTaskService taskScheduler,
@@ -50,7 +50,7 @@ public sealed class WorldSessionAdmissionService : IWorldSessionAdmissionService
         _characterService = characterService;
         _characterFactory = characterFactory;
         _characterHydrationService = characterHydrationService;
-        _characterPersistenceService = characterPersistenceService;
+        _characterPersistenceLifecycle = characterPersistenceLifecycle;
         _gameSessionService = gameSessionService;
         _getCharacterRequestClient = getCharacterRequestClient;
         _taskScheduler = taskScheduler;
@@ -119,7 +119,7 @@ public sealed class WorldSessionAdmissionService : IWorldSessionAdmissionService
 
             characterRegistered = true;
 
-            _characterPersistenceService.InitializeRevision(
+            _characterPersistenceLifecycle.Initialize(
                 masterId,
                 characterModel.SnapshotRevision,
                 session.SessionGeneration);
@@ -246,7 +246,8 @@ public sealed class WorldSessionAdmissionService : IWorldSessionAdmissionService
 
     private void ReleasePersistenceState(uint masterId, IGameSession session, bool persistenceInitialized)
     {
-        if (persistenceInitialized && !_characterPersistenceService.Release(masterId, session.SessionGeneration))
+        if (persistenceInitialized &&
+            _characterPersistenceLifecycle.Release(masterId, session.SessionGeneration) != CharacterPersistenceReleaseResult.Released)
         {
             _logger.LogWarning(
                 "Persistence state for character '{MasterId}' was not released because a different lifecycle owns it",

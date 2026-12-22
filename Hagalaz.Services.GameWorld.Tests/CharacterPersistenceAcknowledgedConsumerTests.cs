@@ -10,10 +10,10 @@ namespace Hagalaz.Services.GameWorld.Tests;
 public sealed class CharacterPersistenceAcknowledgedConsumerTests
 {
     [TestMethod]
-    public async Task Consume_ForwardsExactAcknowledgementToPersistenceService()
+    public async Task Consume_ForwardsExactAcknowledgementToPersistenceAcknowledgement()
     {
-        var persistenceService = Substitute.For<ICharacterPersistenceService>();
-        var consumer = new CharacterPersistenceAcknowledgedConsumer(persistenceService);
+        var persistenceAcknowledgement = Substitute.For<ICharacterPersistenceAcknowledgement>();
+        var consumer = new CharacterPersistenceAcknowledgedConsumer(persistenceAcknowledgement);
         var correlationId = Guid.NewGuid();
         var context = Substitute.For<ConsumeContext<PersistCharacterAcknowledged>>();
         context.Message.Returns(new PersistCharacterAcknowledged(
@@ -24,7 +24,7 @@ public sealed class CharacterPersistenceAcknowledgedConsumerTests
 
         await consumer.Consume(context);
 
-        persistenceService.Received(1).Acknowledge(
+        persistenceAcknowledgement.Received(1).Acknowledge(
             42,
             correlationId,
             7,
@@ -34,14 +34,14 @@ public sealed class CharacterPersistenceAcknowledgedConsumerTests
     [TestMethod]
     public async Task Consume_WithoutOutcomeDoesNotCompleteLogoutOrAcknowledge()
     {
-        var persistenceService = Substitute.For<ICharacterPersistenceService>();
-        var consumer = new CharacterPersistenceAcknowledgedConsumer(persistenceService);
+        var persistenceAcknowledgement = Substitute.For<ICharacterPersistenceAcknowledgement>();
+        var consumer = new CharacterPersistenceAcknowledgedConsumer(persistenceAcknowledgement);
         var context = Substitute.For<ConsumeContext<PersistCharacterAcknowledged>>();
         context.Message.Returns(new PersistCharacterAcknowledged(Guid.NewGuid(), 42, 7));
 
         await consumer.Consume(context);
 
-        persistenceService.DidNotReceive().Acknowledge(
+        persistenceAcknowledgement.DidNotReceive().Acknowledge(
             Arg.Any<uint>(),
             Arg.Any<Guid>(),
             Arg.Any<long>(),
