@@ -797,7 +797,7 @@ public sealed partial class AuthenticationSignInTests
         gameSessionService.RemoveSession(session).Returns(Task.FromResult(true));
 
         var characterService = new TestCharacterService(addResult: false);
-        var persistenceService = Substitute.For<ICharacterPersistenceService>();
+        var persistenceService = Substitute.For<ICharacterPersistenceLifecycle>();
         var character = Substitute.For<ICharacter>();
 
         var service = CreateAuthenticationService(
@@ -811,7 +811,7 @@ public sealed partial class AuthenticationSignInTests
 
         Assert.IsFalse(result.Succeeded);
         await gameSessionService.Received(1).RemoveSession(session);
-        persistenceService.DidNotReceive().InitializeRevision(Arg.Any<uint>(), Arg.Any<long>(), Arg.Any<long>());
+        persistenceService.DidNotReceive().Initialize(Arg.Any<uint>(), Arg.Any<long>(), Arg.Any<long>());
         character.Received(1).Destroy();
     }
 
@@ -826,7 +826,7 @@ public sealed partial class AuthenticationSignInTests
         gameSessionService.RemoveSession(session).Returns(Task.FromResult(true));
 
         var characterService = new TestCharacterService(addResult: false);
-        var persistenceService = Substitute.For<ICharacterPersistenceService>();
+        var persistenceService = Substitute.For<ICharacterPersistenceLifecycle>();
         var service = CreateAuthenticationService(
             gameSessionService,
             characterService: characterService,
@@ -837,22 +837,16 @@ public sealed partial class AuthenticationSignInTests
 
         Assert.IsFalse(result.Succeeded);
         Assert.AreEqual(0, characterService.FindByMasterIdCallCount);
-        persistenceService.DidNotReceive().InitializeRevision(Arg.Any<uint>(), Arg.Any<long>(), Arg.Any<long>());
+        persistenceService.DidNotReceive().Initialize(Arg.Any<uint>(), Arg.Any<long>(), Arg.Any<long>());
     }
 
     [TestMethod]
     [Timeout(5000)]
     public async Task SignInWorldAsync_WhenWorldSessionCommitFailsAndCharacterRemovalFails_RetainsHydratedRevisionState()
     {
-        var gameSessionService = Substitute.For<IGameSessionService>();
-        var session = Substitute.For<IGameSession>();
-        session.ConnectionId.Returns("connection");
-        gameSessionService.TryAddWorldSession(42, "connection").Returns(Task.FromResult<(IGameSession? Session, bool Created)>((session, Created: true)));
-        gameSessionService.CommitWorldSession(session).Returns(Task.FromResult(false));
-        gameSessionService.RemoveSession(session).Returns(Task.FromResult(true));
-
+        var gameSessionService = CreateFailingWorldCommitSessionService();
         var character = Substitute.For<ICharacter>();
-        var persistenceService = Substitute.For<ICharacterPersistenceService>();
+        var persistenceService = Substitute.For<ICharacterPersistenceLifecycle>();
         var service = CreateAuthenticationService(
             gameSessionService,
             characterPersistenceService: persistenceService,
@@ -869,14 +863,7 @@ public sealed partial class AuthenticationSignInTests
     [Timeout(5000)]
     public async Task SignInWorldAsync_WhenWorldSessionCommitFailsAndCharacterRemovalThrows_DoesNotDestroyCharacter()
     {
-        var gameSessionService = Substitute.For<IGameSessionService>();
-        var session = Substitute.For<IGameSession>();
-        session.ConnectionId.Returns("connection");
-        gameSessionService.TryAddWorldSession(42, "connection")
-            .Returns(Task.FromResult<(IGameSession? Session, bool Created)>((session, Created: true)));
-        gameSessionService.CommitWorldSession(session).Returns(Task.FromResult(false));
-        gameSessionService.RemoveSession(session).Returns(Task.FromResult(true));
-
+        var gameSessionService = CreateFailingWorldCommitSessionService();
         var character = Substitute.For<ICharacter>();
         var characterService = new TestCharacterService(
             addResult: true,
@@ -892,6 +879,18 @@ public sealed partial class AuthenticationSignInTests
         Assert.IsFalse(result.Succeeded);
         character.DidNotReceive().Destroy();
         await gameSessionService.DidNotReceive().RemoveSession(Arg.Any<IGameSession>(), Arg.Any<CancellationToken>());
+    }
+
+    private static IGameSessionService CreateFailingWorldCommitSessionService()
+    {
+        var gameSessionService = Substitute.For<IGameSessionService>();
+        var session = Substitute.For<IGameSession>();
+        session.ConnectionId.Returns("connection");
+        gameSessionService.TryAddWorldSession(42, "connection")
+            .Returns(Task.FromResult<(IGameSession? Session, bool Created)>((session, Created: true)));
+        gameSessionService.CommitWorldSession(session).Returns(Task.FromResult(false));
+        gameSessionService.RemoveSession(session).Returns(Task.FromResult(true));
+        return gameSessionService;
     }
 
     [TestMethod]
@@ -919,7 +918,7 @@ public sealed partial class AuthenticationSignInTests
             addResult: true,
             removeResult: true,
             onRemove: () => order.Add("remove-character"));
-        var persistenceService = Substitute.For<ICharacterPersistenceService>();
+        var persistenceService = Substitute.For<ICharacterPersistenceLifecycle>();
         var revokeStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var completeRevocation = new TaskCompletionSource<Response<RevokeTokenResponseMessage>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var revokeResponse = CreateResponse(new RevokeTokenResponseMessage { Succeeded = true });
@@ -970,7 +969,7 @@ public sealed partial class AuthenticationSignInTests
         var character = Substitute.For<ICharacter>();
         var characterStore = Substitute.For<ICharacterStore>();
         characterStore.Remove(character).Returns(true);
-        var persistenceService = Substitute.For<ICharacterPersistenceService>();
+        var persistenceService = Substitute.For<ICharacterPersistenceLifecycle>();
         var service = CreateAuthenticationService(
             gameSessionService,
             characterService,
@@ -1293,8 +1292,8 @@ public sealed partial class AuthenticationSignInTests
         var characterService = new TestCharacterService(addResult: true, onAdd: () => registrationOrder.Add("add"));
         var characterHydrationService = Substitute.For<ICharacterHydrationService>();
         characterHydrationService.HydrateAsync(Arg.Any<ICharacter>(), Arg.Any<CharacterModel>()).Returns(Task.FromResult(true));
-        var persistenceService = Substitute.For<ICharacterPersistenceService>();
-        persistenceService.When(service => service.InitializeRevision(42u, 27L, 0L))
+        var persistenceService = Substitute.For<ICharacterPersistenceLifecycle>();
+        persistenceService.When(service => service.Initialize(42u, 27L, 0L))
             .Do(_ => registrationOrder.Add("initialize"));
 
         var service = CreateAuthenticationService(
@@ -1308,7 +1307,7 @@ public sealed partial class AuthenticationSignInTests
 
         Assert.IsTrue(result.Succeeded);
         await characterHydrationService.Received(1).HydrateAsync(Arg.Any<ICharacter>(), Arg.Any<CharacterModel>());
-        persistenceService.Received(1).InitializeRevision(42u, 27L, 0L);
+        persistenceService.Received(1).Initialize(42u, 27L, 0L);
         CollectionAssert.AreEqual(new[] { "add", "initialize" }, registrationOrder);
         Assert.AreEqual(1, characterService.AddCallCount);
         await gameSessionService.DidNotReceive().RemoveSession(Arg.Any<IGameSession>());
@@ -1321,7 +1320,7 @@ public sealed partial class AuthenticationSignInTests
         IRequestClient<HydrateCharacter>? getCharacterRequestClient = null,
         string connectionId = "connection",
         long snapshotRevision = 0,
-        ICharacterPersistenceService? characterPersistenceService = null,
+        ICharacterPersistenceLifecycle? characterPersistenceService = null,
         bool reconnectAuthenticated = false,
         IRequestClient<ValidateExistingAuthenticationRequestMessage>? validateAuthenticationRequestClient = null,
         IRaidoCallerContextAccessor? contextAccessor = null,
@@ -1416,7 +1415,7 @@ public sealed partial class AuthenticationSignInTests
 
         revokeTokenRequestClient ??= Substitute.For<IRequestClient<RevokeTokenRequestMessage>>();
 
-        var persistenceService = characterPersistenceService ?? Substitute.For<ICharacterPersistenceService>();
+        var persistenceService = characterPersistenceService ?? Substitute.For<ICharacterPersistenceLifecycle>();
         var worldSessionAdmissionService = new WorldSessionAdmissionService(
             NullLogger<WorldSessionAdmissionService>.Instance,
             mapper,
@@ -1432,7 +1431,6 @@ public sealed partial class AuthenticationSignInTests
         return new AuthenticationService(
             NullLogger<AuthenticationService>.Instance,
             characterServiceSubstitute,
-            persistenceService,
             Substitute.For<ICharacterLogoutService>(),
             gameSessionService,
             worldSessionAdmissionService,

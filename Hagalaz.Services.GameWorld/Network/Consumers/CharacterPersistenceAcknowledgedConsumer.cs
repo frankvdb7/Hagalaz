@@ -7,10 +7,10 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers;
 
 public sealed class CharacterPersistenceAcknowledgedConsumer : IConsumer<PersistCharacterAcknowledged>
 {
-    private readonly ICharacterPersistenceService _persistenceService;
+    private readonly ICharacterPersistenceAcknowledgement _persistenceAcknowledgement;
 
-    public CharacterPersistenceAcknowledgedConsumer(ICharacterPersistenceService persistenceService) =>
-        _persistenceService = persistenceService;
+    public CharacterPersistenceAcknowledgedConsumer(ICharacterPersistenceAcknowledgement persistenceAcknowledgement) =>
+        _persistenceAcknowledgement = persistenceAcknowledgement;
 
     public Task Consume(ConsumeContext<PersistCharacterAcknowledged> context)
     {
@@ -19,7 +19,7 @@ public sealed class CharacterPersistenceAcknowledgedConsumer : IConsumer<Persist
             return Task.CompletedTask;
         }
 
-        _persistenceService.Acknowledge(
+        _persistenceAcknowledgement.Acknowledge(
             context.Message.MasterId,
             context.Message.CorrelationId,
             context.Message.SnapshotRevision,

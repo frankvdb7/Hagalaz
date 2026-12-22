@@ -2,8 +2,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using AutoMapper;
 using Hagalaz.Characters.Messages;
-using Hagalaz.Data;
 using Hagalaz.Characters.Messages.Model;
+using Hagalaz.Data;
 using Hagalaz.Services.GameWorld.Services.Model;
 using MassTransit;
 using Microsoft.Extensions.Logging;
@@ -16,14 +16,14 @@ namespace Hagalaz.Services.GameWorld.Services
         private readonly IMapper _mapper;
         private readonly IPublishEndpoint _publishEndpoint;
         private readonly HagalazDbContext _dbContext;
-        private readonly CharacterPersistenceState _state;
+        private readonly ICharacterPersistenceState _state;
 
         public CharacterPersistenceService(
             ILogger<CharacterPersistenceService> logger,
             IMapper mapper,
             IPublishEndpoint publishEndpoint,
             HagalazDbContext dbContext,
-            CharacterPersistenceState state)
+            ICharacterPersistenceState state)
         {
             _logger = logger;
             _mapper = mapper;
@@ -34,62 +34,66 @@ namespace Hagalaz.Services.GameWorld.Services
 
         public async Task<CharacterPersistenceReceipt?> PersistAsync(
             uint masterId,
+            long lifecycleGeneration,
             CharacterModel model,
             bool force,
             CancellationToken cancellationToken = default)
         {
-            using var characterLock = await _state.AcquireAsync(masterId, cancellationToken);
+            if (model.SnapshotRevision <= 0)
+            {
+                throw new InvalidOperationException(
+                    $"Character '{masterId}' persistence requires a snapshot revision reserved during capture.");
+            }
+
+            PersistCharacterCommand? command = null;
+            string? fingerprint = null;
+
             while (true)
             {
-                if (_state.TryGetPending(masterId, out var pending))
+                var preCheck = _state.PreCheckPersist(masterId, lifecycleGeneration, model.SnapshotRevision, force);
+                switch (preCheck.Status)
                 {
-                    if (!pending.IsCompleted)
-                    {
-                        if (!force)
-                        {
-                            return null;
-                        }
-
-                        await pending.WaitAsync(cancellationToken);
-                    }
-
-                    _state.RemovePending(masterId, pending);
-                    continue;
+                    case CharacterPersistenceClaimStatus.Skipped:
+                        return null;
+                    case CharacterPersistenceClaimStatus.Rejected:
+                        throw new InvalidOperationException(preCheck.RejectionReason);
+                    case CharacterPersistenceClaimStatus.WaitForPending:
+                        await preCheck.PendingReceipt!.WaitForSlotReleaseAsync(cancellationToken);
+                        continue;
                 }
 
-                if (model.SnapshotRevision <= 0)
-                {
-                    throw new InvalidOperationException(
-                        $"Character '{masterId}' persistence requires a snapshot revision reserved during capture.");
-                }
-
-                if (_state.IsRevisionSuperseded(masterId, model.SnapshotRevision))
-                {
-                    if (force)
-                    {
-                        throw new InvalidOperationException(
-                            $"Character '{masterId}' snapshot revision {model.SnapshotRevision} is older than a newer captured snapshot.");
-                    }
-
-                    return null;
-                }
-
-                var command = CreateCommand(_mapper, model, masterId, model.SnapshotRevision);
-                var fingerprint = CharacterSnapshotFingerprint.Compute(command);
-
-                if (!force && _state.IsPersisted(masterId, fingerprint))
-                {
-                    return null;
-                }
+                command ??= CreateCommand(_mapper, model, masterId, model.SnapshotRevision);
+                fingerprint ??= CharacterSnapshotFingerprint.Compute(command);
 
                 var receipt = new CharacterPersistenceReceipt(
                     masterId,
                     command.CorrelationId,
                     model.SnapshotRevision);
 
-                // Record the snapshot before publishing so a fast acknowledgement cannot arrive
-                // before the producer has state to match it.
-                _state.MarkPending(masterId, fingerprint, receipt);
+                // Claim the pending slot atomically before publishing so a fast acknowledgement
+                // cannot arrive before the producer has state to match it.
+                var claim = _state.TryClaimPending(
+                    masterId,
+                    lifecycleGeneration,
+                    model.SnapshotRevision,
+                    fingerprint,
+                    receipt,
+                    force);
+
+                switch (claim.Status)
+                {
+                    case CharacterPersistenceClaimStatus.Skipped:
+                        return null;
+                    case CharacterPersistenceClaimStatus.Rejected:
+                        throw new InvalidOperationException(claim.RejectionReason);
+                    case CharacterPersistenceClaimStatus.WaitForPending:
+                        await claim.PendingReceipt!.WaitForSlotReleaseAsync(cancellationToken);
+                        continue;
+                    case CharacterPersistenceClaimStatus.Claimed:
+                        break;
+                    default:
+                        throw new InvalidOperationException($"Unexpected persistence claim status: {claim.Status}.");
+                }
 
                 try
                 {
@@ -98,32 +102,21 @@ namespace Hagalaz.Services.GameWorld.Services
                 }
                 catch
                 {
-                    _state.RemovePending(masterId, receipt);
+                    _state.AbortPending(masterId, lifecycleGeneration, receipt);
                     throw;
                 }
 
-                _logger.LogDebug("Queued character {MasterId} snapshot revision {SnapshotRevision} in the EF bus outbox", masterId, model.SnapshotRevision);
+                _logger.LogDebug(
+                    "Queued character {MasterId} snapshot revision {SnapshotRevision} in the EF bus outbox",
+                    masterId,
+                    model.SnapshotRevision);
                 return receipt;
             }
         }
 
-        public void InitializeRevision(uint masterId, long persistedRevision) => _state.InitializeRevision(masterId, persistedRevision);
-
-        public void InitializeRevision(uint masterId, long persistedRevision, long lifecycleGeneration) =>
-            _state.InitializeRevision(masterId, persistedRevision, lifecycleGeneration);
-
-        public bool Release(uint masterId, long lifecycleGeneration) => _state.Release(masterId, lifecycleGeneration);
-
         public Task<CharacterPersistenceOutcome> WaitForAcknowledgementAsync(
             CharacterPersistenceReceipt receipt,
             CancellationToken cancellationToken = default) => receipt.WaitAsync(cancellationToken);
-
-        public void Acknowledge(
-            uint masterId,
-            Guid correlationId,
-            long snapshotRevision,
-            CharacterPersistenceOutcome outcome) =>
-            _state.Acknowledge(masterId, correlationId, snapshotRevision, outcome);
 
         internal static PersistCharacterCommand CreateCommand(IMapper mapper, CharacterModel model, uint masterId, long snapshotRevision) =>
             new(
@@ -142,68 +135,33 @@ namespace Hagalaz.Services.GameWorld.Services
                 mapper.Map<ItemAppearanceCollectionDto>(model.ItemAppearanceCollection),
                 mapper.Map<StateDto>(model.State),
                 snapshotRevision);
-
     }
 
-    public sealed class CharacterPersistenceState
+    public sealed class CharacterPersistenceState :
+        ICharacterPersistenceState,
+        ICharacterPersistenceLifecycle,
+        ICharacterPersistenceAcknowledgement
     {
-        internal enum LogoutPersistenceReleaseResult
-        {
-            Released,
-            AlreadyAbsent,
-            PendingPersistence,
-            Superseded
-        }
-
         private readonly Dictionary<uint, PersistenceEntry> _entries = new();
-        private readonly object _stateGate = new();
-        private readonly Dictionary<uint, LockEntry> _locks = new();
-        private readonly object _lockRegistryGate = new();
+        private readonly object _gate = new();
 
-        public async Task<IDisposable> AcquireAsync(uint masterId, CancellationToken cancellationToken)
-        {
-            LockEntry entry;
-            lock (_lockRegistryGate)
-            {
-                if (!_locks.TryGetValue(masterId, out entry!))
-                {
-                    entry = new LockEntry();
-                    _locks.Add(masterId, entry);
-                }
-
-                entry.References++;
-            }
-
-            try
-            {
-                await entry.Semaphore.WaitAsync(cancellationToken);
-                return new Releaser(this, masterId, entry);
-            }
-            catch
-            {
-                ReleaseReference(masterId, entry);
-                throw;
-            }
-        }
-
-        public bool IsPersisted(uint masterId, string fingerprint)
-        {
-            lock (_stateGate)
-            {
-                return _entries.TryGetValue(masterId, out var entry) && entry.PersistedFingerprint == fingerprint;
-            }
-        }
-
-        public void InitializeRevision(uint masterId, long persistedRevision) =>
-            InitializeRevision(masterId, persistedRevision, lifecycleGeneration: 0);
-
-        public void InitializeRevision(uint masterId, long persistedRevision, long lifecycleGeneration)
+        public void Initialize(uint masterId, long persistedRevision, long lifecycleGeneration)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(persistedRevision);
             ArgumentOutOfRangeException.ThrowIfNegative(lifecycleGeneration);
-            lock (_stateGate)
+
+            lock (_gate)
             {
-                var entry = GetOrCreateEntry(masterId);
+                if (!_entries.TryGetValue(masterId, out var entry))
+                {
+                    _entries.Add(masterId, new PersistenceEntry
+                    {
+                        Revision = persistedRevision,
+                        LifecycleGeneration = lifecycleGeneration
+                    });
+                    return;
+                }
+
                 if (entry.Pending is not null && lifecycleGeneration > entry.LifecycleGeneration)
                 {
                     throw new InvalidOperationException(
@@ -211,122 +169,127 @@ namespace Hagalaz.Services.GameWorld.Services
                 }
 
                 entry.Revision = Math.Max(entry.Revision, persistedRevision);
-                if (lifecycleGeneration > 0 || entry.LifecycleGeneration == 0)
+                if (lifecycleGeneration > entry.LifecycleGeneration)
                 {
-                    entry.LifecycleGeneration = Math.Max(entry.LifecycleGeneration, lifecycleGeneration);
+                    entry.LifecycleGeneration = lifecycleGeneration;
+                    entry.PersistedFingerprint = null;
                 }
             }
         }
 
-        public bool Release(uint masterId, long lifecycleGeneration)
+        public bool TryAllocateRevision(uint masterId, long lifecycleGeneration, out long snapshotRevision)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(lifecycleGeneration);
-            lock (_stateGate)
+
+            lock (_gate)
             {
                 if (!_entries.TryGetValue(masterId, out var entry) ||
-                    entry.LifecycleGeneration != lifecycleGeneration ||
-                    entry.Pending is not null)
+                    entry.LifecycleGeneration != lifecycleGeneration)
                 {
+                    snapshotRevision = 0;
                     return false;
                 }
 
-                return _entries.Remove(masterId);
+                snapshotRevision = entry.Revision = checked(entry.Revision + 1);
+                return true;
             }
         }
 
-        internal LogoutPersistenceReleaseResult ReleaseForLogout(uint masterId, long lifecycleGeneration)
+        public CharacterPersistenceReleaseResult Release(uint masterId, long lifecycleGeneration)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(lifecycleGeneration);
-            lock (_stateGate)
+
+            lock (_gate)
             {
                 if (!_entries.TryGetValue(masterId, out var entry))
                 {
-                    return LogoutPersistenceReleaseResult.AlreadyAbsent;
+                    return CharacterPersistenceReleaseResult.AlreadyAbsent;
                 }
 
                 if (entry.LifecycleGeneration < lifecycleGeneration)
                 {
                     throw new InvalidOperationException(
-                        $"Character '{masterId}' persistence state is older than logout lifecycle {lifecycleGeneration}.");
+                        $"Character '{masterId}' persistence state is older than lifecycle {lifecycleGeneration}.");
                 }
 
                 if (entry.LifecycleGeneration > lifecycleGeneration)
                 {
-                    return LogoutPersistenceReleaseResult.Superseded;
+                    return CharacterPersistenceReleaseResult.Superseded;
                 }
 
                 if (entry.Pending is not null)
                 {
-                    return LogoutPersistenceReleaseResult.PendingPersistence;
+                    return CharacterPersistenceReleaseResult.PendingPersistence;
                 }
 
                 _entries.Remove(masterId);
-                return LogoutPersistenceReleaseResult.Released;
+                return CharacterPersistenceReleaseResult.Released;
             }
         }
 
-        public long NextRevision(uint masterId)
+        public CharacterPersistenceClaimResult PreCheckPersist(
+            uint masterId,
+            long lifecycleGeneration,
+            long snapshotRevision,
+            bool force)
         {
-            lock (_stateGate)
+            ArgumentOutOfRangeException.ThrowIfNegative(lifecycleGeneration);
+
+            lock (_gate)
             {
-                var entry = GetOrCreateEntry(masterId);
-                return entry.Revision = checked(entry.Revision + 1);
+                return EvaluateAvailabilityLocked(masterId, lifecycleGeneration, snapshotRevision, force, out _);
             }
         }
 
-        public bool IsRevisionSuperseded(uint masterId, long snapshotRevision)
+        public CharacterPersistenceClaimResult TryClaimPending(
+            uint masterId,
+            long lifecycleGeneration,
+            long snapshotRevision,
+            string fingerprint,
+            CharacterPersistenceReceipt receipt,
+            bool force)
         {
-            lock (_stateGate)
-            {
-                return _entries.TryGetValue(masterId, out var entry) && entry.Revision > snapshotRevision;
-            }
-        }
+            ArgumentOutOfRangeException.ThrowIfNegative(lifecycleGeneration);
 
-        public void MarkPending(uint masterId, string fingerprint, CharacterPersistenceReceipt receipt)
-        {
-            lock (_stateGate)
+            lock (_gate)
             {
-                var entry = GetOrCreateEntry(masterId);
-                if (entry.Pending is not null)
+                var availability = EvaluateAvailabilityLocked(masterId, lifecycleGeneration, snapshotRevision, force, out var entry);
+                if (availability.Status != CharacterPersistenceClaimStatus.Proceed)
                 {
-                    throw new InvalidOperationException($"Character '{masterId}' already has an unacknowledged persistence operation.");
+                    return availability;
                 }
 
-                entry.Pending = new PendingSnapshot(fingerprint, receipt);
-            }
-        }
-
-        public bool TryGetPending(uint masterId, out CharacterPersistenceReceipt receipt)
-        {
-            lock (_stateGate)
-            {
-                if (_entries.TryGetValue(masterId, out var entry) && entry.Pending is { } pending)
+                if (!force && entry!.PersistedFingerprint == fingerprint)
                 {
-                    receipt = pending.Receipt;
-                    return true;
+                    return CharacterPersistenceClaimResult.Skipped();
                 }
 
-                receipt = null!;
-                return false;
+                entry!.Pending = new PendingSnapshot(fingerprint, receipt);
+                return CharacterPersistenceClaimResult.Claimed();
             }
         }
 
-        public void RemovePending(uint masterId, CharacterPersistenceReceipt receipt)
+        public void AbortPending(uint masterId, long lifecycleGeneration, CharacterPersistenceReceipt receipt)
         {
-            lock (_stateGate)
+            ArgumentOutOfRangeException.ThrowIfNegative(lifecycleGeneration);
+
+            lock (_gate)
             {
                 if (_entries.TryGetValue(masterId, out var entry) &&
+                    entry.LifecycleGeneration == lifecycleGeneration &&
                     entry.Pending is { } pending &&
                     ReferenceEquals(pending.Receipt, receipt))
                 {
                     entry.Pending = null;
                 }
             }
+
+            receipt.TryAbort();
         }
 
         public void Acknowledge(uint masterId, Guid correlationId, long snapshotRevision, CharacterPersistenceOutcome outcome)
         {
-            lock (_stateGate)
+            lock (_gate)
             {
                 if (!_entries.TryGetValue(masterId, out var entry) ||
                     entry.Pending is not { } pending ||
@@ -349,15 +312,65 @@ namespace Hagalaz.Services.GameWorld.Services
             }
         }
 
-        private PersistenceEntry GetOrCreateEntry(uint masterId)
+        internal bool IsPersisted(uint masterId, string fingerprint)
         {
-            if (!_entries.TryGetValue(masterId, out var entry))
+            lock (_gate)
             {
-                entry = new PersistenceEntry();
-                _entries.Add(masterId, entry);
+                return _entries.TryGetValue(masterId, out var entry) && entry.PersistedFingerprint == fingerprint;
+            }
+        }
+
+        internal bool TryGetPending(uint masterId, out CharacterPersistenceReceipt receipt)
+        {
+            lock (_gate)
+            {
+                if (_entries.TryGetValue(masterId, out var entry) && entry.Pending is { } pending)
+                {
+                    receipt = pending.Receipt;
+                    return true;
+                }
+
+                receipt = null!;
+                return false;
+            }
+        }
+
+        private CharacterPersistenceClaimResult EvaluateAvailabilityLocked(
+            uint masterId,
+            long lifecycleGeneration,
+            long snapshotRevision,
+            bool force,
+            out PersistenceEntry? entry)
+        {
+            if (!_entries.TryGetValue(masterId, out entry) || entry.LifecycleGeneration != lifecycleGeneration)
+            {
+                return force
+                    ? CharacterPersistenceClaimResult.Rejected(
+                        $"Character '{masterId}' persistence lifecycle {lifecycleGeneration} is not active.")
+                    : CharacterPersistenceClaimResult.Skipped();
             }
 
-            return entry;
+            if (entry.Pending is { } pending)
+            {
+                if (!pending.Receipt.IsCompleted)
+                {
+                    return force
+                        ? CharacterPersistenceClaimResult.WaitForPending(pending.Receipt)
+                        : CharacterPersistenceClaimResult.Skipped();
+                }
+
+                entry.Pending = null;
+            }
+
+            if (entry.Revision > snapshotRevision)
+            {
+                return force
+                    ? CharacterPersistenceClaimResult.Rejected(
+                        $"Character '{masterId}' snapshot revision {snapshotRevision} is older than a newer captured snapshot.")
+                    : CharacterPersistenceClaimResult.Skipped();
+            }
+
+            return CharacterPersistenceClaimResult.Proceed();
         }
 
         private sealed class PersistenceEntry
@@ -369,58 +382,5 @@ namespace Hagalaz.Services.GameWorld.Services
         }
 
         private sealed record PendingSnapshot(string Fingerprint, CharacterPersistenceReceipt Receipt);
-
-        private void Release(uint masterId, LockEntry entry)
-        {
-            entry.Semaphore.Release();
-            ReleaseReference(masterId, entry);
-        }
-
-        private void ReleaseReference(uint masterId, LockEntry entry)
-        {
-            LockEntry? entryToDispose = null;
-            lock (_lockRegistryGate)
-            {
-                entry.References--;
-                if (entry.References == 0 && _locks.Remove(masterId))
-                {
-                    entryToDispose = entry;
-                }
-            }
-
-            if (entryToDispose != null)
-            {
-                entryToDispose.Semaphore.Dispose();
-            }
-        }
-
-        private sealed class LockEntry
-        {
-            public SemaphoreSlim Semaphore { get; } = new(1, 1);
-            public int References { get; set; }
-        }
-
-        private sealed class Releaser : IDisposable
-        {
-            private readonly CharacterPersistenceState _owner;
-            private readonly uint _masterId;
-            private readonly LockEntry _entry;
-            private int _released;
-
-            public Releaser(CharacterPersistenceState owner, uint masterId, LockEntry entry)
-            {
-                _owner = owner;
-                _masterId = masterId;
-                _entry = entry;
-            }
-
-            public void Dispose()
-            {
-                if (Interlocked.Exchange(ref _released, 1) == 0)
-                {
-                    _owner.Release(_masterId, _entry);
-                }
-            }
-        }
     }
 }

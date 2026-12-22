@@ -1,5 +1,6 @@
 using AutoMapper;
 using Hagalaz.Game.Abstractions.Mediator;
+using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Store;
@@ -57,11 +58,16 @@ public sealed class WorldStatusServiceShutdownTests
 
         var character = Substitute.For<ICharacter>();
         character.MasterId.Returns(42u);
+        var session = Substitute.For<IGameSession>();
+        session.SessionGeneration.Returns(7L);
+        character.Session.Returns(session);
         var characterStore = new SingleCharacterStore(character);
         var dehydrationService = Substitute.For<ICharacterDehydrationService>();
         dehydrationService.Dehydrate(character).Returns(new CharacterModel());
+        var persistenceState = new CharacterPersistenceState();
+        persistenceState.Initialize(42, 0, 7L);
         var persistenceService = Substitute.For<ICharacterPersistenceService>();
-        persistenceService.PersistAsync(42, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
+        persistenceService.PersistAsync(42, 7L, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
                 Assert.IsFalse(events.Contains("bus-stopped"));
@@ -76,7 +82,8 @@ public sealed class WorldStatusServiceShutdownTests
                 AddWorldStatusCoreServices(collection, bus, mediator, identity, lifecycle, onlineMessage, TimeSpan.FromSeconds(1));
                 collection.AddSingleton<ICharacterStore>(characterStore);
                 collection.AddSingleton<IRsTaskService>(new InlineTaskScheduler());
-                collection.AddSingleton(new CharacterPersistenceState());
+                collection.AddSingleton<ICharacterPersistenceLifecycle>(persistenceState);
+                collection.AddSingleton<ICharacterLogoutState>(new CharacterLogoutState());
                 collection.AddScoped<ICharacterDehydrationService>(_ => dehydrationService);
                 collection.AddScoped<ICharacterPersistenceService>(_ => persistenceService);
                 collection.AddScoped<ICharacterLogoutService>(_ => Substitute.For<ICharacterLogoutService>());
