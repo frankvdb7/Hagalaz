@@ -1,3 +1,4 @@
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Services.Contacts.Services;
 using Hagalaz.Services.Contacts.Services.Model;
@@ -5,7 +6,7 @@ using Hagalaz.Services.Contacts.Store;
 using Hagalaz.Services.Contacts.Store.Model;
 using MassTransit;
 using Microsoft.Extensions.Localization;
-using Moq;
+using NSubstitute;
 
 namespace Hagalaz.Services.Contacts.Tests;
 
@@ -19,16 +20,16 @@ public sealed class ContactSessionServiceTests
         const uint removedMasterId = 100;
         const uint retainedMasterId = 200;
 
-        var characterService = new Mock<ICharacterService>();
-        characterService.Setup(x => x.FindCharacterByIdAsync(removedMasterId)).ReturnsAsync(new CharacterDto
+        var characterService = Substitute.For<ICharacterService>();
+        characterService.FindCharacterByIdAsync(removedMasterId).Returns(_ => ValueTask.FromResult<CharacterDto?>(new CharacterDto
         {
             MasterId = removedMasterId,
             DisplayName = "RemovedUser"
-        });
+        }));
 
-        var publishEndpoint = new Mock<IPublishEndpoint>();
+        var publishEndpoint = Substitute.For<IPublishEndpoint>();
         publishEndpoint
-            .Setup(x => x.Publish(It.IsAny<ContactSignOutMessage>(), It.IsAny<CancellationToken>()))
+            .Publish(Arg.Any<ContactSignOutMessage>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
 
         var contactSessions = new ContactSessionStore();
@@ -36,25 +37,24 @@ public sealed class ContactSessionServiceTests
         contactSessions.TrySetNewerSession(new ContactSessionContext(retainedMasterId, 2, "World 2", 1, "retained"));
 
         var service = new ContactSessionService(
-            characterService.Object,
+            characterService,
             contactSessions,
             new WorldSessionStore(),
-            publishEndpoint.Object,
-            new Mock<IStringLocalizer<ContactSessionService>>().Object);
+            publishEndpoint,
+            Substitute.For<IStringLocalizer<ContactSessionService>>());
 
         await service.RemoveWorldSessions(worldId, "instance-a", 1);
 
         Assert.IsFalse(contactSessions.TryGetValue(removedMasterId, out _));
         Assert.IsTrue(contactSessions.TryGetValue(retainedMasterId, out _));
         Assert.IsTrue(contactSessions.TrySetNewerSession(new ContactSessionContext(removedMasterId, worldId, "World 1", 1, "removed", "instance-a", 1)));
-        publishEndpoint.Verify(
-            x => x.Publish(
-                It.Is<ContactSignOutMessage>(message =>
-                    message.Contact.MasterId == removedMasterId &&
-                    message.SessionGeneration == 1 &&
-                    message.ConnectionId == "removed"),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
+        await publishEndpoint.Received(1).Publish(
+            Arg.Is<ContactSignOutMessage>(message =>
+                message != null &&
+                message.Contact.MasterId == removedMasterId &&
+                message.SessionGeneration == 1 &&
+                message.ConnectionId == "removed"),
+            Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -71,12 +71,13 @@ public sealed class ContactSessionServiceTests
         contactSessions.TrySetNewerSession(firstSession);
         contactSessions.TrySetNewerSession(replacedSession);
 
-        var characterService = new Mock<ICharacterService>();
+        var characterService = Substitute.For<ICharacterService>();
         var replacementAdded = false;
         characterService
-            .Setup(x => x.FindCharacterByIdAsync(It.IsAny<uint>()))
-            .Returns((uint masterId) =>
+            .FindCharacterByIdAsync(Arg.Any<uint>())
+            .Returns(callInfo =>
             {
+                var masterId = callInfo.Arg<uint>();
                 if (!replacementAdded)
                 {
                     replacementAdded = true;
@@ -92,17 +93,17 @@ public sealed class ContactSessionServiceTests
                 });
             });
 
-        var publishEndpoint = new Mock<IPublishEndpoint>();
+        var publishEndpoint = Substitute.For<IPublishEndpoint>();
         publishEndpoint
-            .Setup(x => x.Publish(It.IsAny<ContactSignOutMessage>(), It.IsAny<CancellationToken>()))
+            .Publish(Arg.Any<ContactSignOutMessage>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
 
         var service = new ContactSessionService(
-            characterService.Object,
+            characterService,
             contactSessions,
             new WorldSessionStore(),
-            publishEndpoint.Object,
-            new Mock<IStringLocalizer<ContactSessionService>>().Object);
+            publishEndpoint,
+            Substitute.For<IStringLocalizer<ContactSessionService>>());
 
         await service.RemoveWorldSessions(worldId, "instance-a", 1);
 
@@ -113,11 +114,9 @@ public sealed class ContactSessionServiceTests
         Assert.AreEqual(2L, replacement.WorldGeneration);
         var originalReplacementSession = replacementMasterId == firstMasterId ? firstSession : replacedSession;
         Assert.AreNotEqual(originalReplacementSession.SessionGeneration, replacement.SessionGeneration);
-        publishEndpoint.Verify(
-            x => x.Publish(
-                It.IsAny<ContactSignOutMessage>(),
-                It.IsAny<CancellationToken>()),
-            Times.Exactly(2));
+        await publishEndpoint.Received(2).Publish(
+            Arg.Any<ContactSignOutMessage>(),
+            Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -139,9 +138,7 @@ public sealed class ContactSessionServiceTests
         Assert.AreEqual(1, session.WorldId);
         Assert.AreEqual("instance-a", session.WorldInstanceId);
         Assert.AreEqual(1L, session.WorldGeneration);
-        publishEndpoint.Verify(
-            x => x.Publish(It.IsAny<ContactSignOutMessage>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+        await publishEndpoint.DidNotReceive().Publish(Arg.Any<ContactSignOutMessage>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -180,9 +177,7 @@ public sealed class ContactSessionServiceTests
 
         Assert.IsTrue(contactSessions.TryGetValue(42, out var session));
         Assert.AreEqual("world-b", session.ConnectionId);
-        publishEndpoint.Verify(
-            x => x.Publish(It.IsAny<ContactSignOutMessage>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+        await publishEndpoint.DidNotReceive().Publish(Arg.Any<ContactSignOutMessage>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -198,14 +193,13 @@ public sealed class ContactSessionServiceTests
         await service.RemoveSession(42, 2, "world-b");
 
         Assert.IsFalse(contactSessions.TryGetValue(42, out _));
-        publishEndpoint.Verify(
-            x => x.Publish(
-                It.Is<ContactSignOutMessage>(message =>
-                    message.Contact.MasterId == 42 &&
-                    message.SessionGeneration == 2 &&
-                    message.ConnectionId == "world-b"),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
+        await publishEndpoint.Received(1).Publish(
+            Arg.Is<ContactSignOutMessage>(message =>
+                message != null &&
+                message.Contact.MasterId == 42 &&
+                message.SessionGeneration == 2 &&
+                message.ConnectionId == "world-b"),
+            Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -220,14 +214,10 @@ public sealed class ContactSessionServiceTests
         await service.AddWorldSession(1, "instance-a", 1, 42, 2, "world-b");
         await service.AddWorldSession(1, "instance-a", 1, 42, 2, "world-b");
 
-        publishEndpoint.Verify(
-            x => x.Publish(
-                It.Is<ContactSignInMessage>(message => message.Contact.MasterId == 42 && message.Contact.WorldId == 1),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
-        publishEndpoint.Verify(
-            x => x.Publish(It.IsAny<ContactSignOutMessage>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+        await publishEndpoint.Received(1).Publish(
+            Arg.Is<ContactSignInMessage>(message => message != null && message.Contact.MasterId == 42 && message.Contact.WorldId == 1),
+            Arg.Any<CancellationToken>());
+        await publishEndpoint.DidNotReceive().Publish(Arg.Any<ContactSignOutMessage>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -245,12 +235,8 @@ public sealed class ContactSessionServiceTests
         Assert.IsTrue(contactSessions.TryGetValue(42, out var session));
         Assert.AreEqual(2, session.SessionGeneration);
         Assert.AreEqual(1, session.WorldId);
-        publishEndpoint.Verify(
-            x => x.Publish(It.IsAny<ContactSignInMessage>(), It.IsAny<CancellationToken>()),
-            Times.Exactly(2));
-        publishEndpoint.Verify(
-            x => x.Publish(It.IsAny<ContactSignOutMessage>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+        await publishEndpoint.Received(2).Publish(Arg.Any<ContactSignInMessage>(), Arg.Any<CancellationToken>());
+        await publishEndpoint.DidNotReceive().Publish(Arg.Any<ContactSignOutMessage>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -282,7 +268,7 @@ public sealed class ContactSessionServiceTests
         await service.AddWorldSession(1, "instance-a", 1, 42, 2, "world-b");
         await service.AddWorldSession(1, "instance-a", 1, 42, 1, "world-a");
 
-        AssertCurrentWorldPresence(contactSessions, publishEndpoint);
+        await AssertCurrentWorldPresence(contactSessions, publishEndpoint);
     }
 
     [TestMethod]
@@ -297,7 +283,7 @@ public sealed class ContactSessionServiceTests
         await service.AddWorldSession(1, "instance-a", 1, 42, 2, "world-b");
         await service.AddLobbySession(1, "instance-a", 1, 42, 1, "lobby-a");
 
-        AssertCurrentWorldPresence(contactSessions, publishEndpoint);
+        await AssertCurrentWorldPresence(contactSessions, publishEndpoint);
     }
 
     [TestMethod]
@@ -314,9 +300,7 @@ public sealed class ContactSessionServiceTests
         await service.AddWorldSession(1, "instance-a", 1, 42, 3, "world-a");
 
         Assert.IsFalse(contactSessions.TryGetValue(42, out _));
-        publishEndpoint.Verify(
-            x => x.Publish(It.IsAny<ContactSignInMessage>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+        await publishEndpoint.DidNotReceive().Publish(Arg.Any<ContactSignInMessage>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -325,10 +309,10 @@ public sealed class ContactSessionServiceTests
         var contactSessions = new ContactSessionStore();
         var worldSessions = new WorldSessionStore();
         worldSessions.ObserveOnline(new WorldSessionContext(1, "World 1", "instance-a", 1));
-        var characterService = new Mock<ICharacterService>();
+        var characterService = Substitute.For<ICharacterService>();
         characterService
-            .Setup(x => x.FindCharacterByIdAsync(42))
-            .Returns(() =>
+            .FindCharacterByIdAsync(42)
+            .Returns(_ =>
             {
                 worldSessions.ObserveOffline(1, "instance-a", 1);
                 worldSessions.ObserveOnline(new WorldSessionContext(1, "World 1", "instance-b", 2));
@@ -344,62 +328,61 @@ public sealed class ContactSessionServiceTests
         await service.AddWorldSession(1, "instance-a", 1, 42, 3, "world-a");
 
         Assert.IsFalse(contactSessions.TryGetValue(42, out _));
-        publishEndpoint.Verify(
-            x => x.Publish(It.IsAny<ContactSignInMessage>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+        await publishEndpoint.DidNotReceive().Publish(Arg.Any<ContactSignInMessage>(), Arg.Any<CancellationToken>());
     }
 
-    private static void AssertCurrentWorldPresence(ContactSessionStore sessions, Mock<IPublishEndpoint> publishEndpoint)
+    private static async Task AssertCurrentWorldPresence(ContactSessionStore sessions, IPublishEndpoint publishEndpoint)
     {
         Assert.IsTrue(sessions.TryGetValue(42, out var session));
         Assert.AreEqual(2, session.SessionGeneration);
         Assert.AreEqual("world-b", session.ConnectionId);
-        publishEndpoint.Verify(
-            x => x.Publish(It.IsAny<ContactSignInMessage>(), It.IsAny<CancellationToken>()),
-            Times.Once);
-        publishEndpoint.Verify(
-            x => x.Publish(It.IsAny<ContactSignOutMessage>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+        await publishEndpoint.Received(1).Publish(Arg.Any<ContactSignInMessage>(), Arg.Any<CancellationToken>());
+        await publishEndpoint.DidNotReceive().Publish(Arg.Any<ContactSignOutMessage>(), Arg.Any<CancellationToken>());
     }
 
     private static ContactSessionService CreateService(
         ContactSessionStore contactSessions,
         WorldSessionStore worldSessions,
-        Mock<ICharacterService> characterService,
-        Mock<IPublishEndpoint> publishEndpoint)
+        ICharacterService characterService,
+        IPublishEndpoint publishEndpoint)
     {
-        var localizer = new Mock<IStringLocalizer<ContactSessionService>>();
-        localizer.Setup(x => x["Lobby"]).Returns(new LocalizedString("Lobby", "Lobby"));
+        var localizer = Substitute.For<IStringLocalizer<ContactSessionService>>();
+        localizer["Lobby"].Returns(new LocalizedString("Lobby", "Lobby"));
         return new ContactSessionService(
-            characterService.Object,
+            characterService,
             contactSessions,
             worldSessions,
-            publishEndpoint.Object,
-            localizer.Object);
+            publishEndpoint,
+            localizer);
     }
 
-    private static Mock<ICharacterService> CreateCharacterService()
+    private static ICharacterService CreateCharacterService()
     {
-        var characterService = new Mock<ICharacterService>();
+        var characterService = Substitute.For<ICharacterService>();
         characterService
-            .Setup(x => x.FindCharacterByIdAsync(It.IsAny<uint>()))
-            .Returns((uint masterId) => ValueTask.FromResult<CharacterDto?>(new CharacterDto
+            .FindCharacterByIdAsync(Arg.Any<uint>())
+            .Returns(callInfo =>
             {
-                MasterId = masterId,
-                DisplayName = $"User {masterId}"
-            }));
+                var masterId = callInfo.Arg<uint>();
+                return ValueTask.FromResult<CharacterDto?>(new CharacterDto
+                {
+                    MasterId = masterId,
+                    DisplayName = $"User {masterId}"
+                });
+            });
         return characterService;
     }
 
-    private static Mock<IPublishEndpoint> CreatePublishEndpoint()
+    private static IPublishEndpoint CreatePublishEndpoint()
     {
-        var publishEndpoint = new Mock<IPublishEndpoint>();
+        var publishEndpoint = Substitute.For<IPublishEndpoint>();
         publishEndpoint
-            .Setup(x => x.Publish(It.IsAny<ContactSignInMessage>(), It.IsAny<CancellationToken>()))
+            .Publish(Arg.Any<ContactSignInMessage>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
         publishEndpoint
-            .Setup(x => x.Publish(It.IsAny<ContactSignOutMessage>(), It.IsAny<CancellationToken>()))
+            .Publish(Arg.Any<ContactSignOutMessage>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
         return publishEndpoint;
     }
 }
+#pragma warning restore CA2012
