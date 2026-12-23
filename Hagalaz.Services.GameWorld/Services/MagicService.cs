@@ -26,8 +26,10 @@ namespace Hagalaz.Services.GameWorld.Services
         public async Task<IReadOnlyList<EnchantingSpellDto>> FindAllEnchantingSpells() =>
             await _mapper.ProjectTo<EnchantingSpellDto>(_enchantingSpellsRepository.FindAll().AsNoTracking()).ToListAsync();
 
-        public async Task<EnchantingSpellProductDto?> FindEnchantingSpellProductByButtonId(int buttonId) =>
-            await _mapper.ProjectTo<EnchantingSpellProductDto>(_enchantingSpellsProductRepository.FindAll().Where(s => s.ButtonId == buttonId))
+        public async Task<EnchantingSpellProductDto?> FindEnchantingSpellProductByButtonId(int buttonId, int resourceId) =>
+            await _mapper.ProjectTo<EnchantingSpellProductDto>(
+                    _enchantingSpellsProductRepository.FindAll().AsNoTracking()
+                        .Where(s => s.ButtonId == buttonId && s.ResourceId == resourceId))
                 .FirstOrDefaultAsync();
 
         public async Task<IReadOnlyList<EnchantingSpellProductDto>> FindEnchantingSpellProductsByButtonId(int buttonId) =>

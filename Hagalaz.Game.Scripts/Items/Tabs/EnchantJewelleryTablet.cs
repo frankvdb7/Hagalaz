@@ -8,11 +8,12 @@ using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Game.Abstractions.Model.Widgets;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Scripts.Model.Items;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Hagalaz.Game.Scripts.Items.Tabs;
 
 [ItemScriptMetaData([8016, 8017, 8018, 8019, 8020, 8021])]
-public sealed class EnchantJewelleryTablet(IItemBuilder items, IMagicService magicService) : ItemScript
+public sealed class EnchantJewelleryTablet(IItemBuilder items, IServiceScopeFactory scopeFactory) : ItemScript
 {
     public override void ItemClickedInInventory(ComponentClickType clickType, IItem item, ICharacter character)
     {
@@ -42,6 +43,8 @@ public sealed class EnchantJewelleryTablet(IItemBuilder items, IMagicService mag
 
     private async Task EnchantFirstMatchingAsync(ICharacter character, int tabletId, int buttonId, CancellationToken cancellationToken)
     {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var magicService = scope.ServiceProvider.GetRequiredService<IMagicService>();
         var products = await magicService.FindEnchantingSpellProductsByButtonId(buttonId);
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -63,10 +66,11 @@ public sealed class EnchantJewelleryTablet(IItemBuilder items, IMagicService mag
 
     private async Task EnchantTargetAsync(ICharacter character, int tabletId, int buttonId, IItem target, CancellationToken cancellationToken)
     {
-        var products = await magicService.FindEnchantingSpellProductsByButtonId(buttonId);
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var magicService = scope.ServiceProvider.GetRequiredService<IMagicService>();
+        var match = await magicService.FindEnchantingSpellProductByButtonId(buttonId, target.Id);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var match = products.FirstOrDefault(product => product.ResourceId == target.Id);
         if (match is null)
         {
             character.SendChatMessage("You cannot enchant this item with that tablet.");

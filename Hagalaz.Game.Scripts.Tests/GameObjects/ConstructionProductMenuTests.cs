@@ -315,16 +315,25 @@ public sealed class ConstructionProductMenuTests
         var items = new TestItemBuilder((id, count) => new Item(id, count, id is >= 8016 and <= 8021 ? stack : single,
             Substitute.For<IEquipmentDefinition>(), Substitute.For<IItemScript>(), Substitute.For<IEquipmentScript>()));
         var magicService = Substitute.For<IMagicService>();
-        magicService.FindEnchantingSpellProductsByButtonId(buttonId).Returns(
-            Task.FromResult<IReadOnlyList<EnchantingSpellProductDto>>(
-            [
-                new EnchantingSpellProductDto { ButtonId = buttonId, ResourceId = sourceId, ProductId = productId }
-            ]));
+        var product = new EnchantingSpellProductDto { ButtonId = buttonId, ResourceId = sourceId, ProductId = productId };
+        magicService.FindEnchantingSpellProductByButtonId(buttonId, sourceId)
+            .Returns(Task.FromResult<EnchantingSpellProductDto?>(product));
+        magicService.FindEnchantingSpellProductsByButtonId(buttonId)
+            .Returns(Task.FromResult<IReadOnlyList<EnchantingSpellProductDto>>([product]));
+        var scopeFactory = Substitute.For<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>();
+        scopeFactory.CreateScope().Returns(_ =>
+        {
+            var scope = Substitute.For<Microsoft.Extensions.DependencyInjection.IServiceScope>();
+            var provider = Substitute.For<IServiceProvider>();
+            provider.GetService(typeof(IMagicService)).Returns(magicService);
+            scope.ServiceProvider.Returns(provider);
+            return scope;
+        });
         var tablet = items.Create().WithId(tabletId).WithCount(2).Build();
         var wrongItem = items.Create().WithId(526).WithCount(1).Build();
         inventory.SetItem(0, tablet);
         inventory.SetItem(1, wrongItem);
-        var script = new EnchantJewelleryTablet(items, magicService);
+        var script = new EnchantJewelleryTablet(items, scopeFactory);
 
         Assert.IsTrue(script.UseItemOnItem(tablet, wrongItem, owner));
         await RunQueuedAsync();
