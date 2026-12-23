@@ -32,10 +32,7 @@ namespace Hagalaz.Services.Contacts.Tests
             const int worldId = 1;
             _worldSessions.TryAdd(worldId, new WorldSessionContext(worldId, "World 1", "instance-a", 1));
 
-            var context = Substitute.For<ConsumeContext<WorldOfflineMessage>>();
-            context.Message.Returns(new WorldOfflineMessage(worldId, "instance-a", 1));
-
-            await _consumer.Consume(context);
+            await ConsumeOfflineAsync(worldId, "instance-a", 1);
 
             await _contactSessionService.Received(1).RemoveWorldSessions(worldId, "instance-a", 1);
             Assert.IsFalse(_worldSessions.TryGetValue(worldId, out _));
@@ -48,10 +45,7 @@ namespace Hagalaz.Services.Contacts.Tests
             _worldSessions.ObserveOnline(new WorldSessionContext(worldId, "World 1", "instance-a", 1));
             _worldSessions.ObserveOnline(new WorldSessionContext(worldId, "World 1", "instance-b", 2));
 
-            var context = Substitute.For<ConsumeContext<WorldOfflineMessage>>();
-            context.Message.Returns(new WorldOfflineMessage(worldId, "instance-a", 1));
-
-            await _consumer.Consume(context);
+            await ConsumeOfflineAsync(worldId, "instance-a", 1);
 
             Assert.IsTrue(_worldSessions.TryGetValue(worldId, out var replacement));
             Assert.AreEqual("instance-b", replacement!.InstanceId);
@@ -64,13 +58,17 @@ namespace Hagalaz.Services.Contacts.Tests
             const int worldId = 1;
             _worldSessions.ObserveOnline(new WorldSessionContext(worldId, "World 1", "instance-b", 2));
 
-            var context = Substitute.For<ConsumeContext<WorldOfflineMessage>>();
-            context.Message.Returns(new WorldOfflineMessage(worldId, "instance-a", 1));
-
-            await _consumer.Consume(context);
+            await ConsumeOfflineAsync(worldId, "instance-a", 1);
 
             Assert.IsTrue(_worldSessions.TryGetValue(worldId, out var replacement));
             Assert.AreEqual("instance-b", replacement!.InstanceId);
+        }
+
+        private Task ConsumeOfflineAsync(int worldId, string instanceId, long generation)
+        {
+            var context = Substitute.For<ConsumeContext<WorldOfflineMessage>>();
+            context.Message.Returns(new WorldOfflineMessage(worldId, instanceId, generation));
+            return _consumer.Consume(context);
         }
 
         [TestMethod]

@@ -123,24 +123,14 @@ public sealed class SignInUserRequestConsumerTests
     [TestMethod]
     public async Task Consume_WhenTokenGenerationFails_DeletesTheOrphanAuthorization()
     {
-        var passwordGrant = CreateSuccessfulPasswordGrant();
-        var mediator = Substitute.For<IMediator>();
-        mediator.CreateRequestClient<PasswordGrantCommand>(default).Returns(passwordGrant);
         var openIddict = CreateSuccessfulOpenIddictService();
         openIddict
             .DispatchAsync(Arg.Any<ProcessSignInContext>())
             .Returns(_ => ValueTask.FromException(new InvalidOperationException("token generation failed")));
-        var applicationManager = CreateApplicationManager();
         var authorizationManager = CreateAuthorizationManager();
         var tokenManager = CreateTokenManager();
         var context = CreateContext();
-        var consumer = new SignInUserRequestConsumer(
-            mediator,
-            openIddict,
-            applicationManager,
-            authorizationManager,
-            tokenManager,
-            NullLogger<SignInUserRequestConsumer>.Instance);
+        var consumer = CreateConsumer(CreateSuccessfulPasswordGrant(), openIddict, CreateApplicationManager(), authorizationManager, tokenManager);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(
             () => consumer.Consume(context.Context));
@@ -155,24 +145,14 @@ public sealed class SignInUserRequestConsumerTests
     [TestMethod]
     public async Task Consume_WhenAuthorizationIdLookupFails_DeletesTheCreatedAuthorization()
     {
-        var passwordGrant = CreateSuccessfulPasswordGrant();
-        var mediator = Substitute.For<IMediator>();
-        mediator.CreateRequestClient<PasswordGrantCommand>(default).Returns(passwordGrant);
         var openIddict = CreateSuccessfulOpenIddictService();
-        var applicationManager = CreateApplicationManager();
         var authorizationManager = CreateAuthorizationManager();
         authorizationManager
             .GetIdAsync(Arg.Any<OpenIddictEntityFrameworkCoreAuthorization>(), Arg.Any<CancellationToken>())
             .Returns(_ => new ValueTask<string?>((string?)null));
         var tokenManager = CreateTokenManager();
         var context = CreateContext();
-        var consumer = new SignInUserRequestConsumer(
-            mediator,
-            openIddict,
-            applicationManager,
-            authorizationManager,
-            tokenManager,
-            NullLogger<SignInUserRequestConsumer>.Instance);
+        var consumer = CreateConsumer(CreateSuccessfulPasswordGrant(), openIddict, CreateApplicationManager(), authorizationManager, tokenManager);
 
         await consumer.Consume(context.Context);
 
@@ -189,24 +169,14 @@ public sealed class SignInUserRequestConsumerTests
     [TestMethod]
     public async Task Consume_WhenDispatchFailsAfterRequestCancellation_CleansUpWithNonCanceledToken()
     {
-        var passwordGrant = CreateSuccessfulPasswordGrant();
-        var mediator = Substitute.For<IMediator>();
-        mediator.CreateRequestClient<PasswordGrantCommand>(default).Returns(passwordGrant);
         var openIddict = CreateSuccessfulOpenIddictService();
         openIddict
             .DispatchAsync(Arg.Any<ProcessSignInContext>())
             .Returns(_ => ValueTask.FromException(new InvalidOperationException("token generation failed")));
-        var applicationManager = CreateApplicationManager();
         var authorizationManager = CreateAuthorizationManager();
         var tokenManager = CreateTokenManager();
         var context = CreateContext(new CancellationToken(canceled: true));
-        var consumer = new SignInUserRequestConsumer(
-            mediator,
-            openIddict,
-            applicationManager,
-            authorizationManager,
-            tokenManager,
-            NullLogger<SignInUserRequestConsumer>.Instance);
+        var consumer = CreateConsumer(CreateSuccessfulPasswordGrant(), openIddict, CreateApplicationManager(), authorizationManager, tokenManager);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(
             () => consumer.Consume(context.Context));
@@ -216,6 +186,24 @@ public sealed class SignInUserRequestConsumerTests
         await authorizationManager.Received(1).DeleteAsync(
             Arg.Is<OpenIddictEntityFrameworkCoreAuthorization>(authorization => authorization != null && authorization.Id == "authorization-id"),
             Arg.Is<CancellationToken>(token => !token.IsCancellationRequested));
+    }
+
+    private static SignInUserRequestConsumer CreateConsumer(
+        IRequestClient<PasswordGrantCommand> passwordGrant,
+        IOpenIddictService openIddict,
+        OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication> applicationManager,
+        OpenIddictAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization> authorizationManager,
+        OpenIddictTokenManager<OpenIddictEntityFrameworkCoreToken> tokenManager)
+    {
+        var mediator = Substitute.For<IMediator>();
+        mediator.CreateRequestClient<PasswordGrantCommand>(default).Returns(passwordGrant);
+        return new SignInUserRequestConsumer(
+            mediator,
+            openIddict,
+            applicationManager,
+            authorizationManager,
+            tokenManager,
+            NullLogger<SignInUserRequestConsumer>.Instance);
     }
 
     private static IRequestClient<PasswordGrantCommand> CreateSuccessfulPasswordGrant()

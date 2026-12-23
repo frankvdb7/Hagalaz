@@ -22,9 +22,6 @@ public sealed class WorldStatusServiceTests
     {
         const int worldId = 1;
         const uint masterId = 100;
-        using var started = new CancellationTokenSource();
-        var lifetime = Substitute.For<IHostApplicationLifetime>();
-        lifetime.ApplicationStarted.Returns(started.Token);
 
         var bus = Substitute.For<IBus>();
         bus.Publish(Arg.Any<WorldStatusRequest>(), Arg.Any<CancellationToken>())
@@ -58,20 +55,8 @@ public sealed class WorldStatusServiceTests
             worldSessions,
             bus,
             localizer);
-        using var serviceProvider = new ServiceCollection()
-            .AddScoped<IContactSessionService>(_ => contactSessionService)
-            .BuildServiceProvider();
-        var service = new WorldStatusService(
-            bus,
-            Substitute.For<ILogger<WorldStatusService>>(),
-            lifetime,
-            worldSessions,
-            serviceProvider.GetRequiredService<IServiceScopeFactory>());
 
-        await service.StartAsync(CancellationToken.None);
-        started.Cancel();
-        await Task.Delay(TimeSpan.FromMilliseconds(1250));
-        await service.StopAsync(CancellationToken.None);
+        await RunWorldStatusServiceAsync(bus, worldSessions, contactSessionService);
 
         Assert.IsFalse(worldSessions.TryGetValue(worldId, out _));
         await bus.Received(1).Publish(Arg.Any<WorldStatusRequest>(), Arg.Any<CancellationToken>());
@@ -85,10 +70,6 @@ public sealed class WorldStatusServiceTests
     [Timeout(5000)]
     public async Task CleanupFailure_DoesNotStopSubsequentExpiryProcessing()
     {
-        using var started = new CancellationTokenSource();
-        var lifetime = Substitute.For<IHostApplicationLifetime>();
-        lifetime.ApplicationStarted.Returns(started.Token);
-
         var bus = Substitute.For<IBus>();
         bus.Publish(Arg.Any<WorldStatusRequest>(), Arg.Any<CancellationToken>())
             .Returns(_ => Task.FromException(new TimeoutException("status request failed")));
@@ -107,8 +88,24 @@ public sealed class WorldStatusServiceTests
         worldSessions.ObserveOnline(new WorldSessionContext(1, "World 1", "instance-a", 1, expiresAt));
         worldSessions.ObserveOnline(new WorldSessionContext(2, "World 2", "instance-b", 1, expiresAt));
 
+        await RunWorldStatusServiceAsync(bus, worldSessions, cleanupService);
+
+        Assert.AreEqual(2, cleanupCalls);
+        await cleanupService.Received(1).RemoveWorldSessions(1, "instance-a", 1);
+        await cleanupService.Received(1).RemoveWorldSessions(2, "instance-b", 1);
+    }
+
+    private static async Task RunWorldStatusServiceAsync(
+        IBus bus,
+        WorldSessionStore worldSessions,
+        IContactSessionService contactSessionService)
+    {
+        using var started = new CancellationTokenSource();
+        var lifetime = Substitute.For<IHostApplicationLifetime>();
+        lifetime.ApplicationStarted.Returns(started.Token);
+
         using var serviceProvider = new ServiceCollection()
-            .AddScoped<IContactSessionService>(_ => cleanupService)
+            .AddScoped<IContactSessionService>(_ => contactSessionService)
             .BuildServiceProvider();
         var service = new WorldStatusService(
             bus,
@@ -121,9 +118,5 @@ public sealed class WorldStatusServiceTests
         started.Cancel();
         await Task.Delay(TimeSpan.FromMilliseconds(1250));
         await service.StopAsync(CancellationToken.None);
-
-        Assert.AreEqual(2, cleanupCalls);
-        await cleanupService.Received(1).RemoveWorldSessions(1, "instance-a", 1);
-        await cleanupService.Received(1).RemoveWorldSessions(2, "instance-b", 1);
     }
 }

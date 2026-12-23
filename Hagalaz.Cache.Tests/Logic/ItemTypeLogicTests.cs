@@ -151,15 +151,7 @@ namespace Hagalaz.Cache.Tests.Logic
             _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = key switch
-            {
-                ItemConstants.StabAttack => _itemType.GetStabAttack(),
-                ItemConstants.SlashAttack => _itemType.GetSlashAttack(),
-                ItemConstants.CrushAttack => _itemType.GetCrushAttack(),
-                ItemConstants.MagicAttack => _itemType.GetMagicAttack(),
-                ItemConstants.RangeAttack => _itemType.GetRangeAttack(),
-                _ => -1
-            };
+            var result = GetAttackBonus(key);
 
             // Assert
             Assert.Equal(expectedValue, result);
@@ -178,19 +170,21 @@ namespace Hagalaz.Cache.Tests.Logic
             _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = key switch
-            {
-                ItemConstants.StabAttack => _itemType.GetStabAttack(),
-                ItemConstants.SlashAttack => _itemType.GetSlashAttack(),
-                ItemConstants.CrushAttack => _itemType.GetCrushAttack(),
-                ItemConstants.MagicAttack => _itemType.GetMagicAttack(),
-                ItemConstants.RangeAttack => _itemType.GetRangeAttack(),
-                _ => -1
-            };
+            var result = GetAttackBonus(key);
 
             // Assert
             Assert.Equal(0, result);
         }
+
+        private int GetAttackBonus(int key) => key switch
+        {
+            ItemConstants.StabAttack => _itemType.GetStabAttack(),
+            ItemConstants.SlashAttack => _itemType.GetSlashAttack(),
+            ItemConstants.CrushAttack => _itemType.GetCrushAttack(),
+            ItemConstants.MagicAttack => _itemType.GetMagicAttack(),
+            ItemConstants.RangeAttack => _itemType.GetRangeAttack(),
+            _ => -1
+        };
 
         [Theory]
         [InlineData(ItemConstants.StabDefence, 10)]
@@ -206,16 +200,7 @@ namespace Hagalaz.Cache.Tests.Logic
             _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = key switch
-            {
-                ItemConstants.StabDefence => _itemType.GetStabDefence(),
-                ItemConstants.SlashDefence => _itemType.GetSlashDefence(),
-                ItemConstants.CrushDefence => _itemType.GetCrushDefence(),
-                ItemConstants.MagicDefence => _itemType.GetMagicDefence(),
-                ItemConstants.RangeDefence => _itemType.GetRangeDefence(),
-                ItemConstants.SummoningDefence => _itemType.GetSummoningDefence(),
-                _ => -1
-            };
+            var result = GetDefenceBonus(key);
 
             // Assert
             Assert.Equal(expectedValue, result);
@@ -235,20 +220,22 @@ namespace Hagalaz.Cache.Tests.Logic
             _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = key switch
-            {
-                ItemConstants.StabDefence => _itemType.GetStabDefence(),
-                ItemConstants.SlashDefence => _itemType.GetSlashDefence(),
-                ItemConstants.CrushDefence => _itemType.GetCrushDefence(),
-                ItemConstants.MagicDefence => _itemType.GetMagicDefence(),
-                ItemConstants.RangeDefence => _itemType.GetRangeDefence(),
-                ItemConstants.SummoningDefence => _itemType.GetSummoningDefence(),
-                _ => -1
-            };
+            var result = GetDefenceBonus(key);
 
             // Assert
             Assert.Equal(0, result);
         }
+
+        private int GetDefenceBonus(int key) => key switch
+        {
+            ItemConstants.StabDefence => _itemType.GetStabDefence(),
+            ItemConstants.SlashDefence => _itemType.GetSlashDefence(),
+            ItemConstants.CrushDefence => _itemType.GetCrushDefence(),
+            ItemConstants.MagicDefence => _itemType.GetMagicDefence(),
+            ItemConstants.RangeDefence => _itemType.GetRangeDefence(),
+            ItemConstants.SummoningDefence => _itemType.GetSummoningDefence(),
+            _ => -1
+        };
 
         [Theory]
         [InlineData(ItemConstants.AbsorbMeleeBonus, 10)]

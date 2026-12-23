@@ -33,18 +33,7 @@ public sealed class ValidateExistingAuthenticationRequestConsumerTests
                 Arg.Any<CancellationToken>(),
                 Arg.Any<RequestTimeout>())
             .Returns(_ => Task.FromException<Response<GetTokensResponseMessage>>(new OperationCanceledException()));
-        var mediator = Substitute.For<IMediator>();
-        mediator.CreateRequestClient<PasswordGrantCommand>(default).Returns(passwordGrant);
-        mediator.CreateRequestClient<GetTokensRequestMessage>(default).Returns(tokens);
-        var context = Substitute.For<ConsumeContext<ValidateExistingAuthenticationRequestMessage>>();
-        context.CancellationToken.Returns(cancellation.Token);
-        context.Message.Returns(new ValidateExistingAuthenticationRequestMessage(
-            "login",
-            "password",
-            "203.0.113.7",
-            ImmutableArray<string>.Empty,
-            ImmutableArray.Create("world")));
-        var consumer = new ValidateExistingAuthenticationRequestConsumer(mediator);
+        var (consumer, context) = CreateConsumerAndContext(passwordGrant, tokens, cancellation.Token);
 
         await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => consumer.Consume(context));
     }
@@ -69,18 +58,7 @@ public sealed class ValidateExistingAuthenticationRequestConsumerTests
                 cancellation.Token,
                 Arg.Any<RequestTimeout>())
             .Returns(_ => Task.FromException<Response<GetTokensResponseMessage>>(expected));
-        var mediator = Substitute.For<IMediator>();
-        mediator.CreateRequestClient<PasswordGrantCommand>(default).Returns(passwordGrant);
-        mediator.CreateRequestClient<GetTokensRequestMessage>(default).Returns(tokens);
-        var context = Substitute.For<ConsumeContext<ValidateExistingAuthenticationRequestMessage>>();
-        context.CancellationToken.Returns(cancellation.Token);
-        context.Message.Returns(new ValidateExistingAuthenticationRequestMessage(
-            "login",
-            "password",
-            "203.0.113.7",
-            ImmutableArray<string>.Empty,
-            ImmutableArray.Create("world")));
-        var consumer = new ValidateExistingAuthenticationRequestConsumer(mediator);
+        var (consumer, context) = CreateConsumerAndContext(passwordGrant, tokens, cancellation.Token);
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => consumer.Consume(context));
 
@@ -93,6 +71,26 @@ public sealed class ValidateExistingAuthenticationRequestConsumerTests
             Arg.Any<GetTokensRequestMessage>(),
             cancellation.Token,
             Arg.Any<RequestTimeout>());
+    }
+
+    private static (ValidateExistingAuthenticationRequestConsumer Consumer, ConsumeContext<ValidateExistingAuthenticationRequestMessage> Context)
+        CreateConsumerAndContext(
+            IRequestClient<PasswordGrantCommand> passwordGrant,
+            IRequestClient<GetTokensRequestMessage> tokens,
+            CancellationToken cancellationToken)
+    {
+        var mediator = Substitute.For<IMediator>();
+        mediator.CreateRequestClient<PasswordGrantCommand>(default).Returns(passwordGrant);
+        mediator.CreateRequestClient<GetTokensRequestMessage>(default).Returns(tokens);
+        var context = Substitute.For<ConsumeContext<ValidateExistingAuthenticationRequestMessage>>();
+        context.CancellationToken.Returns(cancellationToken);
+        context.Message.Returns(new ValidateExistingAuthenticationRequestMessage(
+            "login",
+            "password",
+            "203.0.113.7",
+            ImmutableArray<string>.Empty,
+            ImmutableArray.Create("world")));
+        return (new ValidateExistingAuthenticationRequestConsumer(mediator), context);
     }
 
     private static Response<T> CreateResponse<T>(T message) where T : class

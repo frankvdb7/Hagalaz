@@ -45,12 +45,7 @@ namespace Hagalaz.Services.Characters.Tests.Controllers
                     Statistics = []
                 }
             };
-            var response = Substitute.For<Response<GetCharacterStatisticsResult>>();
-            response.Message.Returns(expectedResult);
-
-            _getCharacterStatisticsQuery.GetResponse<GetCharacterStatisticsResult>(
-                Arg.Is<GetCharacterStatisticsQuery>(q => q.MasterId == (uint)id), default, default)
-                .Returns(response);
+            SetupCharacterStatisticsResponse(id, expectedResult);
 
             // Act
             var result = await _controller.Get(id);
@@ -70,18 +65,23 @@ namespace Hagalaz.Services.Characters.Tests.Controllers
             {
                 Result = null
             };
-            var response = Substitute.For<Response<GetCharacterStatisticsResult>>();
-            response.Message.Returns(expectedResult);
-
-            _getCharacterStatisticsQuery.GetResponse<GetCharacterStatisticsResult>(
-                Arg.Is<GetCharacterStatisticsQuery>(q => q.MasterId == (uint)id), default, default)
-                .Returns(response);
+            SetupCharacterStatisticsResponse(id, expectedResult);
 
             // Act
             var result = await _controller.Get(id);
 
             // Assert
             Assert.IsInstanceOfType(result.Result, typeof(NotFoundResult));
+        }
+
+        private void SetupCharacterStatisticsResponse(int id, GetCharacterStatisticsResult expectedResult)
+        {
+            var response = Substitute.For<Response<GetCharacterStatisticsResult>>();
+            response.Message.Returns(expectedResult);
+
+            _getCharacterStatisticsQuery.GetResponse<GetCharacterStatisticsResult>(
+                Arg.Is<GetCharacterStatisticsQuery>(q => q.MasterId == (uint)id), default, default)
+                .Returns(response);
         }
 
         [TestMethod]
