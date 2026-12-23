@@ -13,6 +13,8 @@ namespace Hagalaz.Game.Scripts.Dialogues.Generic
     /// <seealso cref="WidgetScript" />
     public class InteractiveDialogueScript : WidgetScript
     {
+        public const int MaximumProducts = 10;
+
         /// <summary>
         /// 
         /// </summary>
@@ -109,7 +111,7 @@ namespace Hagalaz.Game.Scripts.Dialogues.Generic
             InterfaceInstance.DrawString(6, Info ?? DialogueConstants.DefaultInfoString);
             Owner.Configurations.SendGlobalCs2Int(754, (int)Options);
 
-            for (var i = 0; i < 10; i++)
+            for (var i = 0; i < MaximumProducts; i++)
             {
                 if (i >= ProductIds.Length)
                 {
@@ -254,7 +256,7 @@ namespace Hagalaz.Game.Scripts.Dialogues.Generic
         {
             if (_currentCount + amount >= _maxCount) amount = _maxCount - _currentCount;
             if (amount < 0) amount = 0;
-            SetCurrentCount(amount, refresh);
+            SetCurrentCount(_currentCount + amount, refresh);
         }
 
         /// <summary>

@@ -66,6 +66,7 @@ namespace Hagalaz.Services.GameWorld.Logic.Characters.StateMachines
                                 Profile = context.Saga.Profile,
                                 ItemAppearanceCollection = context.Saga.ItemAppearanceCollection,
                                 State = context.Saga.State,
+                                HousePlan = message.HousePlan,
                                 SnapshotRevision = context.Saga.SnapshotRevision
                             },
                             r => r.RequestId = context.Saga.RequestId);

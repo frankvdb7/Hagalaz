@@ -7,6 +7,44 @@ namespace Hagalaz.Services.GameWorld.Tests;
 public sealed class CharacterPersistenceStateTests
 {
     [TestMethod]
+    public async Task WatchNextCommit_IgnoresOlderAndConflictingReceiptsAndAcceptsANewerCapture()
+    {
+        var state = new CharacterPersistenceState();
+        state.Initialize(42, 4, lifecycleGeneration: 3);
+        Assert.IsTrue(state.TryAllocateRevision(42, 3, out var previousRevision));
+        var previous = CreateReceipt(Guid.NewGuid(), previousRevision);
+        Assert.AreEqual(CharacterPersistenceClaimStatus.Claimed,
+            state.TryClaimPending(42, 3, previousRevision, "previous", previous, force: false).Status);
+        var mutation = state.WaitForNextCommitAsync(42, 3);
+        state.Acknowledge(42, previous.CorrelationId, previous.SnapshotRevision, CharacterPersistenceOutcome.Committed);
+        Assert.IsFalse(mutation.IsCompleted);
+
+        Assert.IsTrue(state.TryAllocateRevision(42, 3, out var conflictRevision));
+        var conflict = CreateReceipt(Guid.NewGuid(), conflictRevision);
+        Assert.AreEqual(CharacterPersistenceClaimStatus.Claimed,
+            state.TryClaimPending(42, 3, conflictRevision, "conflict", conflict, force: false).Status);
+        state.Acknowledge(42, conflict.CorrelationId, conflict.SnapshotRevision, CharacterPersistenceOutcome.Conflict);
+        Assert.IsFalse(mutation.IsCompleted);
+
+        Assert.IsTrue(state.TryAllocateRevision(42, 3, out var newerRevision));
+        var newer = CreateReceipt(Guid.NewGuid(), newerRevision);
+        Assert.AreEqual(CharacterPersistenceClaimStatus.Claimed,
+            state.TryClaimPending(42, 3, newerRevision, "later", newer, force: false).Status);
+        state.Acknowledge(42, newer.CorrelationId, newer.SnapshotRevision, CharacterPersistenceOutcome.Duplicate);
+        await mutation.WaitAsync(TimeSpan.FromSeconds(1));
+    }
+
+    [TestMethod]
+    public void WatchNextCommit_CancelsWhenItsSessionIsReleased()
+    {
+        var state = new CharacterPersistenceState();
+        state.Initialize(42, 4, lifecycleGeneration: 3);
+        var mutation = state.WaitForNextCommitAsync(42, 3);
+        Assert.AreEqual(CharacterPersistenceReleaseResult.Released, state.Release(42, 3));
+        Assert.IsTrue(mutation.IsCanceled);
+    }
+
+    [TestMethod]
     public void Acknowledge_RequiresExactCorrelationAndRevision()
     {
         var state = new CharacterPersistenceState();

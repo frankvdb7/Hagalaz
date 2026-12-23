@@ -436,14 +436,7 @@ namespace Hagalaz.Game.Scripts.Skills.Farming
 
             switch (item.Id)
             {
-                case 5333: // watering cans
-                case 5334:
-                case 5335:
-                case 5336:
-                case 5337:
-                case 5338:
-                case 5339:
-                case 5340:
+                case >= WateringCan.FirstCharged and <= WateringCan.Full:
                     {
                         HandlePatchWatering(character, item, patch);
                         return true;
@@ -577,13 +570,7 @@ namespace Hagalaz.Game.Scripts.Skills.Farming
                         return;
                     }
 
-                    var newItemID = item.Id - 1;
-                    if (newItemID == 5332)
-                    {
-                        newItemID = 5331;
-                    }
-
-                    character.Inventory.ReplaceItem(slot, _itemBuilder.Create().WithId(newItemID).Build());
+                    character.Inventory.ReplaceItem(slot, _itemBuilder.Create().WithId(WateringCan.AfterWatering(item.Id)).Build());
                     patch.Refresh();
                 },
                 2));

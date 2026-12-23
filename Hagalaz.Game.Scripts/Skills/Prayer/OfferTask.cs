@@ -21,13 +21,15 @@ namespace Hagalaz.Game.Scripts.Skills.Prayer
         /// <param name="definition">The definition.</param>
         /// <param name="totalOfferCount">The total clean count.</param>
         /// <param name="tickDelay">The tick delay.</param>
-        public OfferTask(ICharacter performer, IGameObject altar, PrayerDto definition, int totalOfferCount, int tickDelay)
+        public OfferTask(ICharacter performer, IGameObject altar, PrayerDto definition, int totalOfferCount, int tickDelay,
+            System.Func<double>? offeringMultiplier = null)
         {
             Performer = performer;
             TickDelay = tickDelay;
             Altar = altar;
             TotalOfferCount = totalOfferCount;
             Definition = definition;
+            _offeringMultiplier = offeringMultiplier;
             TickActionMethod = PerformTickImpl;
             _interruptEvent = performer.RegisterEventHandler<CreatureInterruptedEvent>(_ =>
             {
@@ -40,6 +42,7 @@ namespace Hagalaz.Game.Scripts.Skills.Prayer
         /// 
         /// </summary>
         private readonly EventHappened? _interruptEvent;
+        private readonly System.Func<double>? _offeringMultiplier;
 
         /// <summary>
         ///     Contains performer.
@@ -98,6 +101,13 @@ namespace Hagalaz.Game.Scripts.Skills.Prayer
 
             if (TickCount % TickDelay == 0)
             {
+                var multiplier = _offeringMultiplier?.Invoke() ?? 3.5;
+                if (multiplier <= 0)
+                {
+                    Cancel();
+                    return;
+                }
+
                 PerformAnimation();
                 OfferCount++;
 
@@ -122,7 +132,7 @@ namespace Hagalaz.Game.Scripts.Skills.Prayer
                 }
 
                 Performer.SendChatMessage("The gods are very pleased with your offering.");
-                Performer.Statistics.AddExperience(StatisticsConstants.Prayer, Definition.Experience * 3.5);
+                Performer.Statistics.AddExperience(StatisticsConstants.Prayer, Definition.Experience * multiplier);
             }
         }
 

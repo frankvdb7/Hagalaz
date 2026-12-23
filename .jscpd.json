@@ -7,6 +7,9 @@
   "failOnEmpty": true,
   "threshold": 2,
   "similarity": 0.8,
+  "health": {
+    "complexFile": 250
+  },
   "ignore": [
     "**/bin/**",
     "**/obj/**",

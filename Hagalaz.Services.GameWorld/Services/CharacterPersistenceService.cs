@@ -134,7 +134,10 @@ namespace Hagalaz.Services.GameWorld.Services
                 mapper.Map<ProfileDto>(model.Profile),
                 mapper.Map<ItemAppearanceCollectionDto>(model.ItemAppearanceCollection),
                 mapper.Map<StateDto>(model.State),
-                snapshotRevision);
+                snapshotRevision)
+            {
+                HousePlan = model.HousePlan
+            };
     }
 
     public sealed class CharacterPersistenceState :
@@ -171,6 +174,8 @@ namespace Hagalaz.Services.GameWorld.Services
                 entry.Revision = Math.Max(entry.Revision, persistedRevision);
                 if (lifecycleGeneration > entry.LifecycleGeneration)
                 {
+                    entry.NextCommit?.Completion.TrySetCanceled();
+                    entry.NextCommit = null;
                     entry.LifecycleGeneration = lifecycleGeneration;
                     entry.PersistedFingerprint = null;
                 }
@@ -222,6 +227,7 @@ namespace Hagalaz.Services.GameWorld.Services
                     return CharacterPersistenceReleaseResult.PendingPersistence;
                 }
 
+                entry.NextCommit?.Completion.TrySetCanceled();
                 _entries.Remove(masterId);
                 return CharacterPersistenceReleaseResult.Released;
             }
@@ -308,7 +314,26 @@ namespace Hagalaz.Services.GameWorld.Services
                 if (outcome is CharacterPersistenceOutcome.Committed or CharacterPersistenceOutcome.Duplicate)
                 {
                     entry.PersistedFingerprint = pending.Fingerprint;
+                    if (entry.NextCommit is { } nextCommit && nextCommit.Revision <= snapshotRevision)
+                    {
+                        entry.NextCommit = null;
+                        nextCommit.Completion.TrySetResult();
+                    }
                 }
+            }
+        }
+
+        internal Task WaitForNextCommitAsync(uint masterId, long lifecycleGeneration)
+        {
+            lock (_gate)
+            {
+                var entry = _entries[masterId];
+                if (entry.LifecycleGeneration != lifecycleGeneration || entry.NextCommit is not null)
+                    throw new InvalidOperationException($"Cannot watch the next snapshot for character {masterId}.");
+
+                var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                entry.NextCommit = (checked(entry.Revision + 1), completion);
+                return completion.Task;
             }
         }
 
@@ -379,6 +404,7 @@ namespace Hagalaz.Services.GameWorld.Services
             public long LifecycleGeneration { get; set; }
             public string? PersistedFingerprint { get; set; }
             public PendingSnapshot? Pending { get; set; }
+            public (long Revision, TaskCompletionSource Completion)? NextCommit { get; set; }
         }
 
         private sealed record PendingSnapshot(string Fingerprint, CharacterPersistenceReceipt Receipt);

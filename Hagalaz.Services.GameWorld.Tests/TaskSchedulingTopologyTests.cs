@@ -11,17 +11,7 @@ public sealed class TaskSchedulingTopologyTests
     [TestMethod]
     public void Startup_UsesOneSharedSchedulerForCreatureAndGameWorkerWork()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:cache"] = "localhost:6379"
-            })
-            .Build();
-        var services = new ServiceCollection();
-        services.AddLogging();
-        new Startup(configuration).ConfigureServices(services);
-
-        using var provider = services.BuildServiceProvider();
+        using var provider = CreateServices().BuildServiceProvider();
         var workerScheduler = provider.GetRequiredService<IRsTaskService>();
         var creatureScheduler = provider.GetRequiredService<ICreatureTaskService>();
 
@@ -32,5 +22,19 @@ public sealed class TaskSchedulingTopologyTests
         workerScheduler.Tick();
 
         Assert.IsTrue(executed);
+    }
+
+    private static IServiceCollection CreateServices()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:cache"] = "localhost:6379"
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        new Startup(configuration).ConfigureServices(services);
+        return services;
     }
 }

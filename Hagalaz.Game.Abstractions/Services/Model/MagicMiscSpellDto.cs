@@ -17,5 +17,11 @@ public enum MagicMiscSpellId
     BonesToBananas,
     BonesToPeaches,
     LowLevelAlchemy,
-    HighLevelAlchemy
+    HighLevelAlchemy,
+    EnchantSapphire,
+    EnchantEmerald,
+    EnchantRuby,
+    EnchantDiamond,
+    EnchantDragonstone,
+    EnchantOnyx
 }

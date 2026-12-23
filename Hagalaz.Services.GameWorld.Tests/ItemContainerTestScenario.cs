@@ -14,14 +14,16 @@ internal sealed class Scenario : IDisposable
         private readonly ServiceProvider _services;
         private readonly Dictionary<int, IItemDefinition> _itemDefinitions = [];
         private readonly Dictionary<int, IEquipmentDefinition> _equipmentDefinitions = [];
+        private readonly Dictionary<int, IItemScript> _itemScripts = [];
 
-        public ICharacter Owner { get; } = Substitute.For<ICharacter>();
+        public ICharacter Owner { get; }
         public IItemBuilder Builder { get; }
         public IItemDefinition DefaultItemDefinition { get; }
         public IEquipmentDefinition DefaultEquipmentDefinition { get; }
 
-        public Scenario()
+        public Scenario(ICharacter? owner = null)
         {
+            Owner = owner ?? Substitute.For<ICharacter>();
             Owner.Statistics.Returns(Substitute.For<ICharacterStatistics>());
             DefaultItemDefinition = CreateDefinition(stackable: true);
             DefaultEquipmentDefinition = Substitute.For<IEquipmentDefinition>();
@@ -46,7 +48,7 @@ internal sealed class Scenario : IDisposable
                 return _equipmentDefinitions.TryGetValue(id, out var definition) ? definition : DefaultEquipmentDefinition;
             });
             var itemProvider = Substitute.For<IItemScriptProvider>();
-            itemProvider.FindItemScriptById(Arg.Any<int>()).Returns(itemScript);
+            itemProvider.FindItemScriptById(Arg.Any<int>()).Returns(call => _itemScripts.GetValueOrDefault(call.Arg<int>(), itemScript));
             var equipmentProvider = Substitute.For<IEquipmentScriptProvider>();
             equipmentProvider.FindEquipmentScriptById(Arg.Any<int>()).Returns(equipmentScript);
             _services = new ServiceCollection()
@@ -62,6 +64,7 @@ internal sealed class Scenario : IDisposable
         }
 
         public void DefineItem(int id, IItemDefinition definition) => _itemDefinitions[id] = definition;
+        public void DefineItemScript(int id, IItemScript script) => _itemScripts[id] = script;
 
         public void DefineEquipment(int id, IEquipmentDefinition definition) => _equipmentDefinitions[id] = definition;
 

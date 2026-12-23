@@ -1,4 +1,5 @@
-﻿using Hagalaz.Game.Abstractions.Logic.Characters.Model;
+using Hagalaz.Characters.Messages.Model;
+using Hagalaz.Game.Abstractions.Logic.Characters.Model;
 
 namespace Hagalaz.Services.GameWorld.Logic.Characters.Messages
 {
@@ -6,6 +7,7 @@ namespace Hagalaz.Services.GameWorld.Logic.Characters.Messages
     {
         public required uint MasterId { get; init; }
         public required long SnapshotRevision { get; init; }
+        public PlayerOwnedHousePlan? HousePlan { get; init; }
         public Guid CorrelationId { get; init; } = Guid.NewGuid();
         public required HydratedAppearanceDto Appearance { get; init; }
         public required HydratedDetailsDto Details { get; init; }

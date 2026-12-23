@@ -42,3 +42,13 @@ Before declaring review feedback complete, explicitly verify:
 - No second mechanism or duplicate owner was introduced for an existing responsibility.
 - Temporary, compensating, or now-obsolete review-driven code has been removed.
 - The cumulative diff is still the smallest coherent solution now that all findings are understood together.
+
+### Hagalaz-specific review checks
+
+When reviewing Hagalaz PRs that touch data, migrations, scripts, or gameplay catalogs, also check:
+
+- **EF Core 10 model/snapshot parity**: Confirm `HagalazDbContext`, migrations, and `HagalazDbContextModelSnapshot` agree (especially defaults and JSON columns) and that `dotnet ef migrations has-pending-model-changes` passes.
+- **Seeder DTOs and startup validation**: Flag private mirror records or raw enum ordinals in `Hagalaz.Database.Migrations` seeders that duplicate `Hagalaz.Game.Abstractions` DTOs, and confirm newly added DB-backed content fields are validated at startup.
+- **Hardcoded game data**: Flag gameplay tables, messages, or option lists hardcoded in scripts when an existing catalog/table owns that content.
+- **Dialogue option cap**: Flag `StandardOptionDialogue` menus that can exceed 5 options (4 choices + `Cancel`) without pagination.
+- **Duplication**: Check `jscpd` on non-trivial PRs so new copy-paste clones do not push the repository further over threshold.

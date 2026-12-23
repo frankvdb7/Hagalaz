@@ -33,3 +33,16 @@ if ($code -ne 0) { exit $code }
 When warnings, failures, or incomplete summaries require investigation, inspect more of the full log, including the complete relevant exception and any newly introduced warnings. Never discard failures or change test/analyzer gate behavior just to reduce model input.
 
 For measurement, compare representative tasks using the same model/effort: total and cached input tokens (when available), output tokens, tool-call count, diagnostic output size, verification results, and rework. Do not claim savings without a baseline.
+
+## Hagalaz verification gates
+
+- **EF Core 10 pending model check** (run after `HagalazDbContext`, entity, or migration changes):
+  ```powershell
+  dotnet tool restore
+  dotnet ef migrations has-pending-model-changes --project Hagalaz.Data/Hagalaz.Data.csproj --startup-project Hagalaz.Data/Hagalaz.Data.csproj -- --connection="Server=localhost;Database=hagalaz;Uid=root;Pwd=root;"
+  ```
+- **Copy-paste duplication check** (run on non-trivial PRs to ensure zero new clones in PR files):
+  ```powershell
+  npx -y jscpd --config .jscpd.json --reporters ai --no-tips
+  ```
+- **Docker pre-check before Testcontainers MySQL tests** (`Hagalaz.Database.Migrations.Tests`, `Hagalaz.Services.GameWorld.IntegrationTests`): verify `docker info` exits within a few seconds before launching Testcontainers so a stalled Docker Desktop does not hang the test run.

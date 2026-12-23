@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+    <Using Include="Hagalaz.Testing" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,6 +27,7 @@
 
   <ItemGroup>
     <Compile Include="..\TestSupport\ComposedTestContainer.cs" Link="TestSupport\ComposedTestContainer.cs" />
+    <Compile Include="..\TestSupport\ConstructionTestDefinitions.cs" Link="TestSupport\ConstructionTestDefinitions.cs" />
     <Compile Include="..\TestSupport\MemoryFileStore.cs" Link="TestSupport\MemoryFileStore.cs" />
     <Compile Include="..\TestSupport\TrackedConnections.cs" Link="TestSupport\TrackedConnections.cs" />
     <ProjectReference Include="..\Hagalaz.Services.GameWorld\Hagalaz.Services.GameWorld.csproj" />

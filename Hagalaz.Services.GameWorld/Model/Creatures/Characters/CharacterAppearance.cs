@@ -525,6 +525,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
             SetLook(LookType.FeetLook, hydration.FeetLook);
             SetLook(LookType.LegsLook, hydration.LegsLook);
             SetLook(LookType.HairLook, hydration.HairLook);
+            SetLook(LookType.BeardLook, hydration.BeardLook);
             SetLook(LookType.WristLook, hydration.WristLook);
             SetLook(LookType.ArmsLook, hydration.ArmsLook);
             DisplayTitle = hydration.DisplayTitle;

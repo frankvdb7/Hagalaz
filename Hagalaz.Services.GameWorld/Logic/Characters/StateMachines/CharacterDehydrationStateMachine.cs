@@ -53,7 +53,10 @@ namespace Hagalaz.Services.GameWorld.Logic.Characters.StateMachines
                         var slayer = mapper.Map<SlayerDto>(context.Saga.Slayer);
                         var music = mapper.Map<MusicDto>(context.Saga.Music);
                         var state = mapper.Map<StateDto>(context.Saga.State);
-                        return new UpdateCharacterRequest(context.Saga.CorrelationId, context.Saga.MasterId, appearance, details, statistics, items, familiar, music, farming, slayer, notes, profile, itemAppearanceCollection, state, context.Saga.SnapshotRevision);
+                        return new UpdateCharacterRequest(context.Saga.CorrelationId, context.Saga.MasterId, appearance, details, statistics, items, familiar, music, farming, slayer, notes, profile, itemAppearanceCollection, state, context.Saga.SnapshotRevision)
+                        {
+                            HousePlan = context.Message.HousePlan
+                        };
                     })
                     .TransitionTo(Requested));
 

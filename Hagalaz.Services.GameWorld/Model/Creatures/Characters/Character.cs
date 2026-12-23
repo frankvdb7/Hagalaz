@@ -35,8 +35,9 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
     /// <summary>
     /// Represents a 'character' entity.
     /// </summary>
-    public partial class Character : Creature, ICharacter
+    public partial class Character : Creature, ICharacter, IPlayerOwnedHouseOwner
     {
+        global::Hagalaz.Characters.Messages.Model.PlayerOwnedHousePlan? IPlayerOwnedHouseOwner.HousePlan { get; set; }
         /// <summary>
         /// Contains character scripts.
         /// </summary>

@@ -132,6 +132,14 @@
           "Docker.DotNet.Enhanced.Handler.Abstractions": "4.3.3"
         }
       },
+      "FluentResults": {
+        "type": "Transitive",
+        "resolved": "4.0.0",
+        "contentHash": "wKfdLvDnDVhXlSreU7u/NFNHH6EfoOhAloEID4ePAyk+ZliowKZJvX+aCL4hxhFc9Jj74t62amS4LyOYTjXGCg==",
+        "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "2.1.1"
+        }
+      },
       "Google.Protobuf": {
         "type": "Transitive",
         "resolved": "3.35.0",
@@ -960,6 +968,11 @@
         "resolved": "1.4.2",
         "contentHash": "yjj+3zgz8zgXpiiC3ZdF/iyTBbz2fFvMxZFEBPUcwZjIvXOf37Ylm+K58hqMfIBt5JgU/Z2uoUS67JmTLe973A=="
       },
+      "SixLabors.ImageSharp": {
+        "type": "Transitive",
+        "resolved": "3.1.12",
+        "contentHash": "iAg6zifihXEFS/t7fiHhZBGAdCp3FavsF4i2ZIDp0JfeYeDVzvmlbY1CNhhIKimaIzrzSi5M/NBFcWvZT2rB/A=="
+      },
       "SSH.NET": {
         "type": "Transitive",
         "resolved": "2025.1.0",
@@ -1036,6 +1049,12 @@
         "resolved": "0.8.8",
         "contentHash": "UIDFkA5DC3en3tOJ3Mof11yBx9kUQLsaeo/oFdvN6Bbkr9E9+VCqfIadHci8cu+I51K2Sl7XYWVl2R/mA75NBQ=="
       },
+      "hagalaz.cache.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "SixLabors.ImageSharp": "[3.1.12, )"
+        }
+      },
       "hagalaz.data": {
         "type": "Project",
         "dependencies": {
@@ -1061,7 +1080,18 @@
         "dependencies": {
           "Hagalaz.Data": "[1.0.0, )",
           "Hagalaz.Data.Extensions": "[1.0.0, )",
+          "Hagalaz.Game.Abstractions": "[1.0.0, )",
           "Hagalaz.ServiceDefaults": "[1.0.0, )"
+        }
+      },
+      "hagalaz.game.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "FluentResults": "[4.0.0, )",
+          "Hagalaz.Cache.Abstractions": "[1.0.0, )",
+          "Hagalaz.Utilities": "[1.0.0, )",
+          "Microsoft.Extensions.DependencyInjection": "[10.0.10, )",
+          "Raido.Common": "[1.0.0, )"
         }
       },
       "hagalaz.security": {
@@ -1089,6 +1119,12 @@
           "Polly": "[8.7.0, )",
           "Scalar.AspNetCore": "[2.16.16, )"
         }
+      },
+      "hagalaz.utilities": {
+        "type": "Project"
+      },
+      "raido.common": {
+        "type": "Project"
       }
     }
   }
