@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798028572417,
+  "lastUpdate": 1798040350591,
   "repoUrl": "https://github.com/frankvdb7/Hagalaz",
   "entries": {
     "Hagalaz Performance Benchmarks": [
@@ -73680,6 +73680,546 @@ window.BENCHMARK_DATA = {
             "value": 931.25,
             "unit": "ns",
             "range": "± 512.4817882943094"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "5363672+frankvdb7@users.noreply.github.com",
+            "name": "Frank",
+            "username": "frankvdb7"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f5fa5742b23985a4b547b8380d760091072d68aa",
+          "message": "Persist player owned house plans (#732)\n\n* Persist construction house plans\n\n* fix and consilidate migrations\n\n* Expand player-owned house furnishings\n\nAdd dining bench seating and fireplace lighting, and seed Parlour rugs and bookcase flatpacks. Reuse the housing catalog and save path for multi-piece furnishings.\n\n* Reuse shared delegating unit of work in character tests\n\n* fix comments\n\n* sync\n\n* sync\n\n* sync\n\n* sync\n\n* sync\n\n* sync\n\n* sync\n\n* sync\n\n* sync\n\n* sync\n\n* Move construction content into definitions\n\n* Address construction review feedback\n\n* Fix configured house kitchen item handling\n\n* Harden construction kitchen interactions\n\n* Consolidate kitchen identity validation test\n\n* Address housing PR review feedback\n\n* Refactor player owned house construction boundaries\n\n* Share house visit validation and plan commit guards\n\n* Rename house kitchen item catalog IDs\n\n* Update construction catalog integration tests\n\n* Move kitchen item script IDs into content definition\n\n* Address player-owned house review feedback\n\n* Fix player-owned house review findings\n\n* Avoid duplicated house plan validation\n\n* Use flatpack IDs for installation choices\n\n* Move construction eligibility into skill boundary\n\n* Remove redundant construction action cast\n\n* Clarify construction kitchen script item naming\n\n* Consolidate construction action policy\n\n* Clarify house kitchen script item naming\n\n* Address construction review feedback\n\n* Simplify kitchen script item identity and snapshots\n\n* Address player-owned house review feedback\n\n* Remove duplicated logout test setup\n\n* Share house purchase eligibility check\n\n* Fix CodeQL findings in house construction\n\n* Address housing PR review follow-ups\n\n* Unify construction placement action rules\n\n* Reuse resolved house room projections\n\n* Reuse resolved room definitions for connectivity\n\n* Tighten house projection and snapshot ownership\n\n* Refine player owned house lifecycle boundaries\n\n* Use house topology contract and localize exit menu\n\n* Address housing PR review feedback\n\n* Address housing PR review follow-ups\n\n* Consolidate construction content checks\n\n* Centralize house room removal policy\n\n* Filter visited rooms during topology traversal\n\n* Trim house preparation and housekeeping paths\n\n* Consolidate construction gameplay validation\n\n* Strengthen construction validator tests\n\n* Fix construction test build warnings\n\n* Complete full-house Construction catalog, database config, and OpenSpec archive\n\n* Deduplicate Construction and Magic misc spell clones for jscpd\n\n* Paginate HouseConstructionMenu.OfferChoices to keep Cancel visible\n\n* Fix upstairs Chapel/ThroneRoom rules, costume withdrawal disambiguation, and DB ranging messages\n\n* Refactor Construction architecture: content validation, shared seeder DTOs, floor markers, and IHouseFeatureService\n\n* Update Hagalaz engineering and PR review skills with EF Core, seeder, dialogue, and verification gates\n\n* Add EnchantJewelleryTablet item script for lectern enchantment tablets 8016-8021\n\n* Address PR review comments and deduplicate StandardPrayerOfferingItem for jscpd\n\n* Scope EnchantJewelleryTablet DbContext lookups and match ResourceId in spellbook enchanting",
+          "timestamp": "2026-12-23T16:25:23+01:00",
+          "tree_id": "1a95344609b77f3d7cd35dc7f5f96ac461a30143",
+          "url": "https://github.com/frankvdb7/Hagalaz/commit/f5fa5742b23985a4b547b8380d760091072d68aa"
+        },
+        "date": 1798040347913,
+        "tool": "benchmarkdotnet",
+        "benches": [
+          {
+            "name": "Hagalaz.Benchmarks.CacheArchiveSnapshotLruBenchmarks.ReconstructThreeArchives",
+            "value": 23160.460823567708,
+            "unit": "ns",
+            "range": "± 822.9676076635384"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.CacheArchiveSnapshotLruBenchmarks.EvictAndReloadThreeArchives",
+            "value": 23987.364196777347,
+            "unit": "ns",
+            "range": "± 326.90659433617026"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.CacheObjectDefinitionWorkloadBenchmarks.LegacyObjectDefinitionWorkload",
+            "value": 25539.058025742474,
+            "unit": "ns",
+            "range": "± 320.64600410107266"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.CacheObjectDefinitionWorkloadBenchmarks.ZeroRetentionObjectDefinitionWorkload",
+            "value": 25673.550598487505,
+            "unit": "ns",
+            "range": "± 1056.0309848970564"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.CacheObjectDefinitionWorkloadBenchmarks.WarmSnapshotObjectDefinitionWorkload",
+            "value": 353.57094408899684,
+            "unit": "ns",
+            "range": "± 11.096211310621444"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.CacheReferenceTableMemoizationBenchmarks.DecodeReferenceTableWithoutMemoization",
+            "value": 1893405.1958007812,
+            "unit": "ns",
+            "range": "± 27136.944783462553"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.CacheReferenceTableMemoizationBenchmarks.ReadMemoizedReferenceTable",
+            "value": 15.058928978443145,
+            "unit": "ns",
+            "range": "± 0.22421148194116045"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.CacheSnapshotConcurrentReadBenchmarks.ConcurrentArchiveReconstruction",
+            "value": 3636195.59453125,
+            "unit": "ns",
+            "range": "± 174503.5323430595"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.CacheSnapshotConcurrentReadBenchmarks.ConcurrentColdSameArchiveRead",
+            "value": 306945.1315917969,
+            "unit": "ns",
+            "range": "± 7279.344095712381"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.CacheSnapshotConcurrentReadBenchmarks.ConcurrentWarmSameArchiveRead",
+            "value": 1832.1132278442383,
+            "unit": "ns",
+            "range": "± 33.37475812722128"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.CacheSnapshotMemberReadBenchmarks.ArchiveReconstructionBaseline",
+            "value": 24241.960198974608,
+            "unit": "ns",
+            "range": "± 923.1170744865587"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.CacheSnapshotMemberReadBenchmarks.ColdSingleMemberRead",
+            "value": 24460.024792480468,
+            "unit": "ns",
+            "range": "± 345.5482736994767"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.CacheSnapshotMemberReadBenchmarks.WarmSingleMemberRead",
+            "value": 52.52324731647968,
+            "unit": "ns",
+            "range": "± 0.09141493884867245"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ListContains(N: 100)",
+            "value": 3.5491190522909166,
+            "unit": "ns",
+            "range": "± 0.04010621864576588"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ListHashSetContains(N: 100)",
+            "value": 1.7038550777360797,
+            "unit": "ns",
+            "range": "± 0.026496257270615785"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ConcurrentStoreIteration(N: 100)",
+            "value": 425.21190416812897,
+            "unit": "ns",
+            "range": "± 5.80384865169289"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ListHashSetIteration(N: 100)",
+            "value": 29.631422579288483,
+            "unit": "ns",
+            "range": "± 0.13282024688628674"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ToListHashSet_Benchmark(N: 100)",
+            "value": 554.2183958053589,
+            "unit": "ns",
+            "range": "± 9.916419350329011"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.EnumerableIndexOf(N: 100)",
+            "value": 56.26948754191399,
+            "unit": "ns",
+            "range": "± 0.2624057734512379"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.HashSetAddRange(N: 100)",
+            "value": 449.69419651031495,
+            "unit": "ns",
+            "range": "± 8.872079192415642"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.EnumerableForEach(N: 100)",
+            "value": 61.63389999866486,
+            "unit": "ns",
+            "range": "± 0.9824106139463751"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ArrayUtilities_MakeArray(N: 100)",
+            "value": 25.568531721830368,
+            "unit": "ns",
+            "range": "± 1.0496202031126485"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.CreatureWithinRange_1x1_WorstCase_v2(N: 100)",
+            "value": 0.32825967390090227,
+            "unit": "ns",
+            "range": "± 0.004584317385066562"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.CreatureWithinRange_3x3_WorstCase_v2(N: 100)",
+            "value": 0.5975092086009681,
+            "unit": "ns",
+            "range": "± 0.005469858780096282"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.FileStore_Read_Small_v4(N: 100)",
+            "value": 1669.9857836914064,
+            "unit": "ns",
+            "range": "± 13.861830822653053"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.FileStore_Read_Large_v4(N: 100)",
+            "value": 15501.968919921876,
+            "unit": "ns",
+            "range": "± 209.75085927525868"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.FileStore_Write_Small_v4(N: 100)",
+            "value": 394324.6078125,
+            "unit": "ns",
+            "range": "± 2435.3445896915664"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.FileStore_Write_Large_v4(N: 100)",
+            "value": 508912.45734375,
+            "unit": "ns",
+            "range": "± 8966.873068911227"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ComputeHash_Benchmark(N: 100)",
+            "value": 364.0247675895691,
+            "unit": "ns",
+            "range": "± 3.52731901011892"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.GetStringInBetween(N: 100)",
+            "value": 36.36900794506073,
+            "unit": "ns",
+            "range": "± 0.8276277485199552"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.SelectIntFromString(N: 100)",
+            "value": 1310.822343826294,
+            "unit": "ns",
+            "range": "± 12.982559340373825"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.DecodeBoolValues(N: 100)",
+            "value": 875.7499685287476,
+            "unit": "ns",
+            "range": "± 6.157698849280147"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.DecodeIntValues_StringDelegate(N: 100)",
+            "value": 1455.7082141876222,
+            "unit": "ns",
+            "range": "± 14.717760014974054"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.DecodeIntValues_SpanDelegate(N: 100)",
+            "value": 1129.7136278152466,
+            "unit": "ns",
+            "range": "± 9.992533305925905"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.EncodeIntValues(N: 100)",
+            "value": 711.6890422821045,
+            "unit": "ns",
+            "range": "± 7.485233016101101"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.EncodeBoolValues(N: 100)",
+            "value": 75.20130679011345,
+            "unit": "ns",
+            "range": "± 1.5587455222695052"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.Viewport_Old_List(N: 100)",
+            "value": 1039.7344574928284,
+            "unit": "ns",
+            "range": "± 14.047013635773354"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.Viewport_New_ListHashSet(N: 100)",
+            "value": 532.9800815582275,
+            "unit": "ns",
+            "range": "± 5.8839669921749405"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ViewportUpdateTick_Linq(N: 100)",
+            "value": 566.0403864383698,
+            "unit": "ns",
+            "range": "± 13.63275829419477"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ViewportUpdateTick_Manual(N: 100)",
+            "value": 358.62986574172976,
+            "unit": "ns",
+            "range": "± 16.54609014965692"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ViewportTypedAccess_Cast_Baseline(N: 100)",
+            "value": 2105.3756176757815,
+            "unit": "ns",
+            "range": "± 18.614800131925932"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ViewportTypedAccess_Direct_Optimized(N: 100)",
+            "value": 0.19760842971503734,
+            "unit": "ns",
+            "range": "± 0.004613186986211247"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ListContains(N: 1000)",
+            "value": 22.780188001692295,
+            "unit": "ns",
+            "range": "± 0.1646597524437942"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ListHashSetContains(N: 1000)",
+            "value": 1.8192717604339124,
+            "unit": "ns",
+            "range": "± 0.05026715676734539"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ConcurrentStoreIteration(N: 1000)",
+            "value": 4003.632637023926,
+            "unit": "ns",
+            "range": "± 22.001905557416404"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ListHashSetIteration(N: 1000)",
+            "value": 288.5583366394043,
+            "unit": "ns",
+            "range": "± 3.760760857983089"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ToListHashSet_Benchmark(N: 1000)",
+            "value": 5537.05608215332,
+            "unit": "ns",
+            "range": "± 84.76903778527635"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.EnumerableIndexOf(N: 1000)",
+            "value": 527.973815202713,
+            "unit": "ns",
+            "range": "± 3.817868230827232"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.HashSetAddRange(N: 1000)",
+            "value": 4587.952882766724,
+            "unit": "ns",
+            "range": "± 17.55342213502016"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.EnumerableForEach(N: 1000)",
+            "value": 578.9644172668457,
+            "unit": "ns",
+            "range": "± 3.5114354611207057"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ArrayUtilities_MakeArray(N: 1000)",
+            "value": 166.56585187911986,
+            "unit": "ns",
+            "range": "± 23.86944036597303"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.CreatureWithinRange_1x1_WorstCase_v2(N: 1000)",
+            "value": 0.33473934466019273,
+            "unit": "ns",
+            "range": "± 0.004968743814212895"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.CreatureWithinRange_3x3_WorstCase_v2(N: 1000)",
+            "value": 0.6278962902724743,
+            "unit": "ns",
+            "range": "± 0.012766455847757813"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.FileStore_Read_Small_v4(N: 1000)",
+            "value": 1624.0379887695312,
+            "unit": "ns",
+            "range": "± 28.886494157104035"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.FileStore_Read_Large_v4(N: 1000)",
+            "value": 15968.542263671876,
+            "unit": "ns",
+            "range": "± 250.79607609807198"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.FileStore_Write_Small_v4(N: 1000)",
+            "value": 412849.7115234375,
+            "unit": "ns",
+            "range": "± 2626.6539922304287"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.FileStore_Write_Large_v4(N: 1000)",
+            "value": 522994.26289062505,
+            "unit": "ns",
+            "range": "± 15283.178973153139"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ComputeHash_Benchmark(N: 1000)",
+            "value": 364.8442421913147,
+            "unit": "ns",
+            "range": "± 2.9867871908498467"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.GetStringInBetween(N: 1000)",
+            "value": 154.6426404953003,
+            "unit": "ns",
+            "range": "± 4.878343293634323"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.SelectIntFromString(N: 1000)",
+            "value": 12865.46813583374,
+            "unit": "ns",
+            "range": "± 52.282989161589704"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.DecodeBoolValues(N: 1000)",
+            "value": 9069.20934677124,
+            "unit": "ns",
+            "range": "± 44.90182484516197"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.DecodeIntValues_StringDelegate(N: 1000)",
+            "value": 14966.851974487305,
+            "unit": "ns",
+            "range": "± 94.53188208849285"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.DecodeIntValues_SpanDelegate(N: 1000)",
+            "value": 10065.313671875,
+            "unit": "ns",
+            "range": "± 69.10497668362892"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.EncodeIntValues(N: 1000)",
+            "value": 7487.50662689209,
+            "unit": "ns",
+            "range": "± 211.0383185434742"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.EncodeBoolValues(N: 1000)",
+            "value": 821.2015099525452,
+            "unit": "ns",
+            "range": "± 7.328439169953277"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.Viewport_Old_List(N: 1000)",
+            "value": 3943.750567626953,
+            "unit": "ns",
+            "range": "± 49.17940298623078"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.Viewport_New_ListHashSet(N: 1000)",
+            "value": 511.38235301971434,
+            "unit": "ns",
+            "range": "± 3.495504669158424"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ViewportUpdateTick_Linq(N: 1000)",
+            "value": 5348.547175598144,
+            "unit": "ns",
+            "range": "± 161.38723735043814"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ViewportUpdateTick_Manual(N: 1000)",
+            "value": 2923.901679992676,
+            "unit": "ns",
+            "range": "± 104.59726091101489"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ViewportTypedAccess_Cast_Baseline(N: 1000)",
+            "value": 18144.3424609375,
+            "unit": "ns",
+            "range": "± 130.39339529888753"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HagalazBenchmarks.ViewportTypedAccess_Direct_Optimized(N: 1000)",
+            "value": 0.19302064716815948,
+            "unit": "ns",
+            "range": "± 0.002179605851626902"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HuffmanBenchmark.Decode(Length: 10)",
+            "value": 53.78265570104122,
+            "unit": "ns",
+            "range": "± 1.6246004762749915"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HuffmanBenchmark.Decode(Length: 100)",
+            "value": 423.50611820220945,
+            "unit": "ns",
+            "range": "± 7.5961211421522"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.HuffmanBenchmark.Decode(Length: 500)",
+            "value": 1987.7561744689942,
+            "unit": "ns",
+            "range": "± 17.057170865169997"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.MapAppearanceRequestBenchmarks.IndividualRequests32",
+            "value": 134121.92431640625,
+            "unit": "ns",
+            "range": "± 998.3772538522645"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.MapAppearanceRequestBenchmarks.BatchRequest32",
+            "value": 104098.892578125,
+            "unit": "ns",
+            "range": "± 1600.471552115731"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.MapTerrainDecodeBenchmarks.DecodeTerrain",
+            "value": 62411.75979614258,
+            "unit": "ns",
+            "range": "± 466.2084051903597"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.MapTerrainDecodeBenchmarks.DecodeLandscape",
+            "value": 46977.73680114746,
+            "unit": "ns",
+            "range": "± 1123.7533677607769"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.ProcessStatesBenchmark.Old_ProcessStates(StateCount: 0)",
+            "value": 683.75,
+            "unit": "ns",
+            "range": "± 154.90938211311368"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.ProcessStatesBenchmark.New_ProcessStates_Manual_ArrayPool(StateCount: 0)",
+            "value": 67.75,
+            "unit": "ns",
+            "range": "± 33.069371529155696"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.ProcessStatesBenchmark.Old_ProcessStates(StateCount: 1)",
+            "value": 951,
+            "unit": "ns",
+            "range": "± 356.45523328088944"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.ProcessStatesBenchmark.New_ProcessStates_Manual_ArrayPool(StateCount: 1)",
+            "value": 1506,
+            "unit": "ns",
+            "range": "± 984.9604052955632"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.ProcessStatesBenchmark.Old_ProcessStates(StateCount: 5)",
+            "value": 2944.25,
+            "unit": "ns",
+            "range": "± 215.63916620131883"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.ProcessStatesBenchmark.New_ProcessStates_Manual_ArrayPool(StateCount: 5)",
+            "value": 2021,
+            "unit": "ns",
+            "range": "± 581.6063961133852"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.ProcessStatesBenchmark.Old_ProcessStates(StateCount: 20)",
+            "value": 2669.25,
+            "unit": "ns",
+            "range": "± 21.914607000811127"
+          },
+          {
+            "name": "Hagalaz.Benchmarks.ProcessStatesBenchmark.New_ProcessStates_Manual_ArrayPool(StateCount: 20)",
+            "value": 668.75,
+            "unit": "ns",
+            "range": "± 279.350884492365"
           }
         ]
       }
