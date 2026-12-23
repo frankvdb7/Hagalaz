@@ -6,7 +6,7 @@ using Hagalaz.Cache.Extensions;
 using Hagalaz.Cache.Logic.Codecs;
 using Hagalaz.Cache.Models;
 using Microsoft.Extensions.Options;
-using Moq;
+using NSubstitute;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests;
@@ -691,12 +691,12 @@ public sealed class CacheApiSnapshotTests
 
     private sealed class CacheApiFixture : IDisposable
     {
-        private readonly Mock<IFileStore> _store = new();
-        private readonly Mock<IReferenceTableProvider> _referenceTableProvider = new();
-        private readonly Mock<ICacheWriter> _writer = new();
-        private readonly Mock<IContainerDecoder> _containerDecoder = new();
-        private readonly Mock<IReferenceTableCodec> _referenceTableCodec = new();
-        private readonly Mock<IArchiveDecoder> _archiveDecoder = new();
+        private readonly IFileStore _store = Substitute.For<IFileStore>();
+        private readonly IReferenceTableProvider _referenceTableProvider = Substitute.For<IReferenceTableProvider>();
+        private readonly ICacheWriter _writer = Substitute.For<ICacheWriter>();
+        private readonly IContainerDecoder _containerDecoder = Substitute.For<IContainerDecoder>();
+        private readonly IReferenceTableCodec _referenceTableCodec = Substitute.For<IReferenceTableCodec>();
+        private readonly IArchiveDecoder _archiveDecoder = Substitute.For<IArchiveDecoder>();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(int IndexId, int ArchiveId), byte[]> _archiveBytes = new();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(int IndexId, int ArchiveId), int> _memberCounts = new();
         private int _archiveDecodeCount;
@@ -707,10 +707,12 @@ public sealed class CacheApiSnapshotTests
 
         public CacheApiFixture(long capacityBytes = 1024 * 1024, IContainerDecoder? containerDecoder = null)
         {
-            _store.SetupGet(store => store.IndexFileCount).Returns(255);
-            _store.Setup(store => store.Read(It.IsAny<int>(), It.IsAny<int>()))
-                .Returns((int indexId, int archiveId) =>
+            _store.IndexFileCount.Returns(255);
+            _store.Read(Arg.Any<int>(), Arg.Any<int>())
+                .Returns(callInfo =>
                 {
+                    var indexId = callInfo.ArgAt<int>(0);
+                    var archiveId = callInfo.ArgAt<int>(1);
                     Interlocked.Increment(ref _storeReadCount);
                     if (!_archiveBytes.TryGetValue((indexId, archiveId), out var bytes))
                     {
@@ -721,56 +723,61 @@ public sealed class CacheApiSnapshotTests
                     Volatile.Write(ref _lastStoreReadStream, stream);
                     return stream;
                 });
-            _store.Setup(store => store.Write(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<MemoryStream>()))
-                .Callback<int, int, MemoryStream>((indexId, fileId, data) =>
+            _store.When(store => store.Write(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<MemoryStream>()))
+                .Do(callInfo =>
                 {
+                    var indexId = callInfo.ArgAt<int>(0);
+                    var fileId = callInfo.ArgAt<int>(1);
+                    var data = callInfo.ArgAt<MemoryStream>(2);
                     Volatile.Write(ref _lastStoreWriteStream, data);
                     RawWriteAction?.Invoke(indexId, fileId, data);
                     _archiveBytes[(indexId, fileId)] = data.ToArray();
                 });
-            _referenceTableProvider.Setup(provider => provider.ReadReferenceTable(It.IsAny<int>()))
-                .Returns((int indexId) =>
+            _referenceTableProvider.ReadReferenceTable(Arg.Any<int>())
+                .Returns(callInfo =>
                 {
+                    var indexId = callInfo.Arg<int>();
                     Interlocked.Increment(ref _referenceTableReadCount);
                     BeforeReferenceTableRead?.Invoke();
-                    var table = new Mock<IReferenceTable>();
-                    table.SetupGet(referenceTable => referenceTable.Capacity).Returns(4096);
-                    table.Setup(referenceTable => referenceTable.GetEntry(It.IsAny<int>()))
-                        .Returns((int archiveId) =>
+                    var table = Substitute.For<IReferenceTable>();
+                    table.Capacity.Returns(4096);
+                    table.GetEntry(Arg.Any<int>())
+                        .Returns(entryCall =>
                         {
+                            var archiveId = entryCall.Arg<int>();
                             if (!_memberCounts.TryGetValue((indexId, archiveId), out var memberCount))
                             {
                                 return null;
                             }
 
-                            var entry = new Mock<IReferenceTableEntry>();
-                            entry.SetupGet(reference => reference.Capacity).Returns(memberCount);
-                            return entry.Object;
+                            var entry = new ReferenceTableEntry(archiveId);
+                            entry.InitializeEntries(memberCount);
+                            return entry;
                         });
-                    return table.Object;
+                    return table;
                 });
-            _containerDecoder.Setup(decoder => decoder.Decode(It.IsAny<MemoryStream>()))
-                .Returns((MemoryStream stream) =>
+            _containerDecoder.Decode(Arg.Any<MemoryStream>())
+                .Returns(callInfo =>
                 {
                     BeforeContainerDecode?.Invoke();
-                    return new Container(new MemoryStream(stream.ToArray()));
+                    return new Container(new MemoryStream(callInfo.Arg<MemoryStream>()!.ToArray()));
                 });
-            _archiveDecoder.Setup(decoder => decoder.Decode(It.IsAny<IContainer>(), It.IsAny<int>()))
-                .Returns((IContainer container, int memberCount) =>
+            _archiveDecoder.Decode(Arg.Any<IContainer>(), Arg.Any<int>())
+                .Returns(callInfo =>
                 {
                     Interlocked.Increment(ref _archiveDecodeCount);
-                    return new ArchiveDecoder().Decode(container, memberCount);
+                    return new ArchiveDecoder().Decode(callInfo.ArgAt<IContainer>(0), callInfo.ArgAt<int>(1));
                 });
-            _writer.Setup(writer => writer.Write(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<IContainer>()))
-                .Callback<int, int, IContainer>((indexId, archiveId, container) => WriteAction?.Invoke(indexId, archiveId, container));
+            _writer.When(writer => writer.Write(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IContainer>()))
+                .Do(callInfo => WriteAction?.Invoke(callInfo.ArgAt<int>(0), callInfo.ArgAt<int>(1), callInfo.ArgAt<IContainer>(2)));
 
             Cache = new CacheApi(
-                _store.Object,
-                _referenceTableProvider.Object,
-                _writer.Object,
-                containerDecoder ?? _containerDecoder.Object,
-                _referenceTableCodec.Object,
-                _archiveDecoder.Object,
+                _store,
+                _referenceTableProvider,
+                _writer,
+                containerDecoder ?? _containerDecoder,
+                _referenceTableCodec,
+                _archiveDecoder,
                 Options.Create(new CacheOptions { ArchiveSnapshotCacheSizeBytes = capacityBytes }));
         }
 
@@ -796,7 +803,7 @@ public sealed class CacheApiSnapshotTests
         public void Dispose()
         {
             Cache.Dispose();
-            _store.Object.Dispose();
+            _store.Dispose();
         }
     }
 }

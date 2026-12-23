@@ -6,7 +6,7 @@ Historical compiler warnings make global warnings-as-errors impractical. Pull re
 
 ## What Changes
 
-Use Reviewdog's built-in .NET diagnostic parser and added-line filtering to reject compiler and analyzer warnings on added or modified lines in pull requests. Reuse the existing CI build and report findings as GitHub Actions annotations.
+Use Reviewdog's built-in .NET diagnostic parser and added-line filtering to reject compiler and analyzer warnings on added or modified lines in pull requests. Reuse the existing CI build and post inline PR review comments via `github-pr-review`, falling back to GitHub Actions annotations when write permissions are unavailable (forked and read-only bot pull requests).
 
 ## Capabilities
 
@@ -16,15 +16,15 @@ Use Reviewdog's built-in .NET diagnostic parser and added-line filtering to reje
 
 ## Impact
 
-The existing .NET CI job only. Reuse its build output, Reviewdog and GitHub Actions annotations.
+The existing .NET CI job only, with job-scoped `pull-requests: write` permission. Reuse its build output, Reviewdog, inline PR review comments and GitHub Actions annotation fallback.
 
 ## Acceptance criteria
 
-- Warnings located on added or modified lines fail pull-request CI and are annotated.
-- Warnings located exclusively on unchanged lines do not fail this gate.
+- Warnings located on added or modified lines fail pull-request CI and are posted as inline PR review comments (or annotations when write permissions are unavailable).
+- Warnings located exclusively on unchanged lines do not produce review comments or fail this gate.
 - Build failures still fail CI, and existing tests and unrelated checks remain intact.
-- No second compilation, diagnostic baseline, custom parser or application dependency is introduced.
-- Fork pull requests can use the same read-only annotation and enforcement path.
+- No second compilation, diagnostic baseline, custom parser, personal access token, `pull_request_target` trigger, or application dependency is introduced.
+- Fork pull requests fall back to read-only annotations while enforcing the same changed-line warning gate.
 
 ## Non-goals and stop conditions
 

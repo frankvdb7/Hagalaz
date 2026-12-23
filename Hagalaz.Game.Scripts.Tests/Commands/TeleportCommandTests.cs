@@ -4,37 +4,37 @@ using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Scripts.Commands;
-using Moq;
+using NSubstitute;
 
 namespace Hagalaz.Game.Scripts.Tests.Commands
 {
     [TestClass]
     public class TeleportCommandTests
     {
-        private Mock<ITeleportBuilder> _teleportBuilderMock = null!;
-        private Mock<ITeleportType> _teleportTypeMock = null!;
-        private Mock<ITeleportY> _teleportYMock = null!;
-        private Mock<ITeleportOptional> _teleportOptionalMock = null!;
-        private Mock<ITeleport> _teleportMock = null!;
+        private ITeleportBuilder _teleportBuilder = null!;
+        private ITeleportType _teleportType = null!;
+        private ITeleportY _teleportY = null!;
+        private ITeleportOptional _teleportOptional = null!;
+        private ITeleport _teleport = null!;
         private TeleportCommand _teleportCommand = null!;
 
         [TestInitialize]
         public void Setup()
         {
-            _teleportBuilderMock = new Mock<ITeleportBuilder>();
-            _teleportTypeMock = new Mock<ITeleportType>();
-            _teleportYMock = new Mock<ITeleportY>();
-            _teleportOptionalMock = new Mock<ITeleportOptional>();
-            _teleportMock = new Mock<ITeleport>();
+            _teleportBuilder = Substitute.For<ITeleportBuilder>();
+            _teleportType = Substitute.For<ITeleportType>();
+            _teleportY = Substitute.For<ITeleportY>();
+            _teleportOptional = Substitute.For<ITeleportOptional>();
+            _teleport = Substitute.For<ITeleport>();
 
-            _teleportCommand = new TeleportCommand(_teleportBuilderMock.Object);
+            _teleportCommand = new TeleportCommand(_teleportBuilder);
 
-            _teleportBuilderMock.Setup(b => b.Create()).Returns(_teleportTypeMock.Object);
-            _teleportTypeMock.Setup(t => t.WithX(It.IsAny<int>())).Returns(_teleportYMock.Object);
-            _teleportYMock.Setup(y => y.WithY(It.IsAny<int>())).Returns(_teleportOptionalMock.Object);
-            _teleportOptionalMock.Setup(o => o.WithZ(It.IsAny<int>())).Returns(_teleportOptionalMock.Object);
-            _teleportOptionalMock.Setup(o => o.WithDimension(It.IsAny<int>())).Returns(_teleportOptionalMock.Object);
-            _teleportOptionalMock.Setup(o => o.Build()).Returns(_teleportMock.Object);
+            _teleportBuilder.Create().Returns(_teleportType);
+            _teleportType.WithX(Arg.Any<int>()).Returns(_teleportY);
+            _teleportY.WithY(Arg.Any<int>()).Returns(_teleportOptional);
+            _teleportOptional.WithZ(Arg.Any<int>()).Returns(_teleportOptional);
+            _teleportOptional.WithDimension(Arg.Any<int>()).Returns(_teleportOptional);
+            _teleportOptional.Build().Returns(_teleport);
         }
 
         [TestMethod]
@@ -55,69 +55,69 @@ namespace Hagalaz.Game.Scripts.Tests.Commands
         public async Task Execute_WithXY_ShouldTeleportCharacterToCorrectLocation()
         {
             // Arrange
-            var characterMock = new Mock<ICharacter>();
-            var movementMock = new Mock<IMovement>();
+            var character = Substitute.For<ICharacter>();
+            var movement = Substitute.For<IMovement>();
             var location = new Location(10, 20, 0, 0);
-            characterMock.Setup(c => c.Location).Returns(location);
-            characterMock.Setup(c => c.Movement).Returns(movementMock.Object);
+            character.Location.Returns(location);
+            character.Movement.Returns(movement);
 
-            var args = new GameCommandArgs(characterMock.Object, new[] { "123", "456" });
+            var args = new GameCommandArgs(character, new[] { "123", "456" });
 
             // Act
             await _teleportCommand.Execute(args);
 
             // Assert
-            _teleportTypeMock.Verify(t => t.WithX(123), Times.Once);
-            _teleportYMock.Verify(y => y.WithY(456), Times.Once);
-            _teleportOptionalMock.Verify(o => o.WithZ(0), Times.Once);
-            _teleportOptionalMock.Verify(o => o.WithDimension(0), Times.Once);
-            movementMock.Verify(m => m.Teleport(_teleportMock.Object), Times.Once);
+            _teleportType.Received(1).WithX(123);
+            _teleportY.Received(1).WithY(456);
+            _teleportOptional.Received(1).WithZ(0);
+            _teleportOptional.Received(1).WithDimension(0);
+            movement.Received(1).Teleport(_teleport);
         }
 
         [TestMethod]
         public async Task Execute_WithXYZ_ShouldTeleportCharacterToCorrectLocation()
         {
             // Arrange
-            var characterMock = new Mock<ICharacter>();
-            var movementMock = new Mock<IMovement>();
+            var character = Substitute.For<ICharacter>();
+            var movement = Substitute.For<IMovement>();
             var location = new Location(10, 20, 0, 0);
-            characterMock.Setup(c => c.Location).Returns(location);
-            characterMock.Setup(c => c.Movement).Returns(movementMock.Object);
+            character.Location.Returns(location);
+            character.Movement.Returns(movement);
 
-            var args = new GameCommandArgs(characterMock.Object, new[] { "123", "456", "7" });
+            var args = new GameCommandArgs(character, new[] { "123", "456", "7" });
 
             // Act
             await _teleportCommand.Execute(args);
 
             // Assert
-            _teleportTypeMock.Verify(t => t.WithX(123), Times.Once);
-            _teleportYMock.Verify(y => y.WithY(456), Times.Once);
-            _teleportOptionalMock.Verify(o => o.WithZ(7), Times.Once);
-            _teleportOptionalMock.Verify(o => o.WithDimension(0), Times.Once);
-            movementMock.Verify(m => m.Teleport(_teleportMock.Object), Times.Once);
+            _teleportType.Received(1).WithX(123);
+            _teleportY.Received(1).WithY(456);
+            _teleportOptional.Received(1).WithZ(7);
+            _teleportOptional.Received(1).WithDimension(0);
+            movement.Received(1).Teleport(_teleport);
         }
 
         [TestMethod]
         public async Task Execute_WithXYZDim_ShouldTeleportCharacterToCorrectLocation()
         {
             // Arrange
-            var characterMock = new Mock<ICharacter>();
-            var movementMock = new Mock<IMovement>();
+            var character = Substitute.For<ICharacter>();
+            var movement = Substitute.For<IMovement>();
             var location = new Location(10, 20, 0, 0);
-            characterMock.Setup(c => c.Location).Returns(location);
-            characterMock.Setup(c => c.Movement).Returns(movementMock.Object);
+            character.Location.Returns(location);
+            character.Movement.Returns(movement);
 
-            var args = new GameCommandArgs(characterMock.Object, new[] { "123", "456", "7", "1" });
+            var args = new GameCommandArgs(character, new[] { "123", "456", "7", "1" });
 
             // Act
             await _teleportCommand.Execute(args);
 
             // Assert
-            _teleportTypeMock.Verify(t => t.WithX(123), Times.Once);
-            _teleportYMock.Verify(y => y.WithY(456), Times.Once);
-            _teleportOptionalMock.Verify(o => o.WithZ(7), Times.Once);
-            _teleportOptionalMock.Verify(o => o.WithDimension(1), Times.Once);
-            movementMock.Verify(m => m.Teleport(_teleportMock.Object), Times.Once);
+            _teleportType.Received(1).WithX(123);
+            _teleportY.Received(1).WithY(456);
+            _teleportOptional.Received(1).WithZ(7);
+            _teleportOptional.Received(1).WithDimension(1);
+            movement.Received(1).Teleport(_teleport);
         }
     }
 }

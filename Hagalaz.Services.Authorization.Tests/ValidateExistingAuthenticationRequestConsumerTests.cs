@@ -6,7 +6,7 @@ using Hagalaz.Services.Authorization.Mediator.Commands;
 using Hagalaz.Services.Authorization.Model;
 using MassTransit;
 using MassTransit.Mediator;
-using Moq;
+using NSubstitute;
 using OpenIddict.Abstractions;
 
 namespace Hagalaz.Services.Authorization.Tests;
@@ -18,87 +18,85 @@ public sealed class ValidateExistingAuthenticationRequestConsumerTests
     public async Task Consume_WhenExistingTokenLookupIsCanceled_PropagatesCancellation()
     {
         using var cancellation = new CancellationTokenSource();
-        var passwordGrant = new Mock<IRequestClient<PasswordGrantCommand>>();
+        var passwordGrant = Substitute.For<IRequestClient<PasswordGrantCommand>>();
         passwordGrant
-            .Setup(client => client.GetResponse<PasswordGrantResult>(
-                It.IsAny<PasswordGrantCommand>(),
-                It.IsAny<CancellationToken>(),
-                It.IsAny<RequestTimeout>()))
-            .ReturnsAsync(CreateResponse(new PasswordGrantResult(new ClaimsPrincipal(
+            .GetResponse<PasswordGrantResult>(
+                Arg.Any<PasswordGrantCommand>(),
+                Arg.Any<CancellationToken>(),
+                Arg.Any<RequestTimeout>())
+            .Returns(_ => CreateResponse(new PasswordGrantResult(new ClaimsPrincipal(
                 new ClaimsIdentity([new Claim(OpenIddictConstants.Claims.Subject, "42")])))));
-        var tokens = new Mock<IRequestClient<GetTokensRequestMessage>>();
+        var tokens = Substitute.For<IRequestClient<GetTokensRequestMessage>>();
         tokens
-            .Setup(client => client.GetResponse<GetTokensResponseMessage>(
-                It.IsAny<GetTokensRequestMessage>(),
-                It.IsAny<CancellationToken>(),
-                It.IsAny<RequestTimeout>()))
-            .ThrowsAsync(new OperationCanceledException());
-        var mediator = new Mock<IMediator>();
-        mediator.Setup(value => value.CreateRequestClient<PasswordGrantCommand>(default)).Returns(passwordGrant.Object);
-        mediator.Setup(value => value.CreateRequestClient<GetTokensRequestMessage>(default)).Returns(tokens.Object);
-        var context = new Mock<ConsumeContext<ValidateExistingAuthenticationRequestMessage>>();
-        context.SetupGet(value => value.CancellationToken).Returns(cancellation.Token);
-        context.SetupGet(value => value.Message).Returns(new ValidateExistingAuthenticationRequestMessage(
-            "login",
-            "password",
-            "203.0.113.7",
-            ImmutableArray<string>.Empty,
-            ImmutableArray.Create("world")));
-        var consumer = new ValidateExistingAuthenticationRequestConsumer(mediator.Object);
+            .GetResponse<GetTokensResponseMessage>(
+                Arg.Any<GetTokensRequestMessage>(),
+                Arg.Any<CancellationToken>(),
+                Arg.Any<RequestTimeout>())
+            .Returns(_ => Task.FromException<Response<GetTokensResponseMessage>>(new OperationCanceledException()));
+        var (consumer, context) = CreateConsumerAndContext(passwordGrant, tokens, cancellation.Token);
 
-        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => consumer.Consume(context.Object));
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => consumer.Consume(context));
     }
 
     [TestMethod]
     public async Task Consume_WhenExistingTokenLookupFails_PropagatesInfrastructureFailure()
     {
         using var cancellation = new CancellationTokenSource();
-        var passwordGrant = new Mock<IRequestClient<PasswordGrantCommand>>();
+        var passwordGrant = Substitute.For<IRequestClient<PasswordGrantCommand>>();
         passwordGrant
-            .Setup(client => client.GetResponse<PasswordGrantResult>(
-                It.IsAny<PasswordGrantCommand>(),
+            .GetResponse<PasswordGrantResult>(
+                Arg.Any<PasswordGrantCommand>(),
                 cancellation.Token,
-                It.IsAny<RequestTimeout>()))
-            .ReturnsAsync(CreateResponse(new PasswordGrantResult(new ClaimsPrincipal(
+                Arg.Any<RequestTimeout>())
+            .Returns(_ => CreateResponse(new PasswordGrantResult(new ClaimsPrincipal(
                 new ClaimsIdentity([new Claim(OpenIddictConstants.Claims.Subject, "42")])))));
         var expected = new InvalidOperationException("token store unavailable");
-        var tokens = new Mock<IRequestClient<GetTokensRequestMessage>>();
+        var tokens = Substitute.For<IRequestClient<GetTokensRequestMessage>>();
         tokens
-            .Setup(client => client.GetResponse<GetTokensResponseMessage>(
-                It.IsAny<GetTokensRequestMessage>(),
+            .GetResponse<GetTokensResponseMessage>(
+                Arg.Any<GetTokensRequestMessage>(),
                 cancellation.Token,
-                It.IsAny<RequestTimeout>()))
-            .ThrowsAsync(expected);
-        var mediator = new Mock<IMediator>();
-        mediator.Setup(value => value.CreateRequestClient<PasswordGrantCommand>(default)).Returns(passwordGrant.Object);
-        mediator.Setup(value => value.CreateRequestClient<GetTokensRequestMessage>(default)).Returns(tokens.Object);
-        var context = new Mock<ConsumeContext<ValidateExistingAuthenticationRequestMessage>>();
-        context.SetupGet(value => value.CancellationToken).Returns(cancellation.Token);
-        context.SetupGet(value => value.Message).Returns(new ValidateExistingAuthenticationRequestMessage(
+                Arg.Any<RequestTimeout>())
+            .Returns(_ => Task.FromException<Response<GetTokensResponseMessage>>(expected));
+        var (consumer, context) = CreateConsumerAndContext(passwordGrant, tokens, cancellation.Token);
+
+        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => consumer.Consume(context));
+
+        Assert.AreSame(expected, exception);
+        await passwordGrant.Received(1).GetResponse<PasswordGrantResult>(
+            Arg.Any<PasswordGrantCommand>(),
+            cancellation.Token,
+            Arg.Any<RequestTimeout>());
+        await tokens.Received(1).GetResponse<GetTokensResponseMessage>(
+            Arg.Any<GetTokensRequestMessage>(),
+            cancellation.Token,
+            Arg.Any<RequestTimeout>());
+    }
+
+    private static (ValidateExistingAuthenticationRequestConsumer Consumer, ConsumeContext<ValidateExistingAuthenticationRequestMessage> Context)
+        CreateConsumerAndContext(
+            IRequestClient<PasswordGrantCommand> passwordGrant,
+            IRequestClient<GetTokensRequestMessage> tokens,
+            CancellationToken cancellationToken)
+    {
+        var mediator = Substitute.For<IMediator>();
+        mediator.CreateRequestClient<PasswordGrantCommand>(default).Returns(passwordGrant);
+        mediator.CreateRequestClient<GetTokensRequestMessage>(default).Returns(tokens);
+        var context = Substitute.For<ConsumeContext<ValidateExistingAuthenticationRequestMessage>>();
+        context.CancellationToken.Returns(cancellationToken);
+        context.Message.Returns(new ValidateExistingAuthenticationRequestMessage(
             "login",
             "password",
             "203.0.113.7",
             ImmutableArray<string>.Empty,
             ImmutableArray.Create("world")));
-        var consumer = new ValidateExistingAuthenticationRequestConsumer(mediator.Object);
-
-        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => consumer.Consume(context.Object));
-
-        Assert.AreSame(expected, exception);
-        passwordGrant.Verify(client => client.GetResponse<PasswordGrantResult>(
-            It.IsAny<PasswordGrantCommand>(),
-            cancellation.Token,
-            It.IsAny<RequestTimeout>()), Times.Once);
-        tokens.Verify(client => client.GetResponse<GetTokensResponseMessage>(
-            It.IsAny<GetTokensRequestMessage>(),
-            cancellation.Token,
-            It.IsAny<RequestTimeout>()), Times.Once);
+        return (new ValidateExistingAuthenticationRequestConsumer(mediator), context);
     }
 
     private static Response<T> CreateResponse<T>(T message) where T : class
     {
-        var response = new Mock<Response<T>>();
-        response.SetupGet(value => value.Message).Returns(message);
-        return response.Object;
+        var response = Substitute.For<Response<T>>();
+        response.Message.Returns(message);
+        return response;
     }
 }

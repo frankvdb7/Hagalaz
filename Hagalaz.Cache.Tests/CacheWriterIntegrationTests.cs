@@ -10,7 +10,7 @@ using Hagalaz.Cache.Utilities;
 using Hagalaz.Security;
 using Hagalaz.TestSupport;
 using Microsoft.Extensions.Options;
-using Moq;
+using NSubstitute;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests;
@@ -98,13 +98,16 @@ public sealed class CacheWriterIntegrationTests
         var initialArchiveBytes = ArchiveTestData.EncodeArchive([1, 2]);
         SeedCache(backingStore, tableCodec, initialArchiveBytes);
         var failure = new IOException("reference-table persistence failed");
-        var store = new Mock<IFileStore>();
-        store.SetupGet(current => current.IndexFileCount).Returns(backingStore.IndexFileCount);
-        store.Setup(current => current.Read(It.IsAny<int>(), It.IsAny<int>()))
-            .Returns((int indexId, int fileId) => backingStore.Read(indexId, fileId));
-        store.Setup(current => current.Write(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<MemoryStream>()))
-            .Callback<int, int, MemoryStream>((indexId, fileId, data) =>
+        var store = Substitute.For<IFileStore>();
+        store.IndexFileCount.Returns(backingStore.IndexFileCount);
+        store.Read(Arg.Any<int>(), Arg.Any<int>())
+            .Returns(callInfo => backingStore.Read(callInfo.ArgAt<int>(0), callInfo.ArgAt<int>(1)));
+        store.When(current => current.Write(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<MemoryStream>()))
+            .Do(callInfo =>
             {
+                var indexId = callInfo.ArgAt<int>(0);
+                var fileId = callInfo.ArgAt<int>(1);
+                var data = callInfo.ArgAt<MemoryStream>(2);
                 if (indexId == 255 && fileId == 16)
                 {
                     throw failure;
@@ -112,8 +115,8 @@ public sealed class CacheWriterIntegrationTests
 
                 backingStore.Write(indexId, fileId, data);
             });
-        using var storeObject = store.Object;
-        using var cache = CreateCache(store.Object);
+        using var storeObject = store;
+        using var cache = CreateCache(store);
 
         var cachedTable = cache.ReadReferenceTable(16);
         var cachedEntry = cachedTable.GetEntry(1)!;
@@ -223,9 +226,9 @@ public sealed class CacheWriterIntegrationTests
         using var decoderStarted = new ManualResetEventSlim();
         using var releaseDecoder = new ManualResetEventSlim();
         var realDecoder = new ContainerDecoder();
-        var containerDecoder = new Mock<IContainerDecoder>();
-        containerDecoder.Setup(current => current.Decode(It.IsAny<MemoryStream>()))
-            .Returns((MemoryStream stream) =>
+        var containerDecoder = Substitute.For<IContainerDecoder>();
+        containerDecoder.Decode(Arg.Any<MemoryStream>())
+            .Returns(callInfo =>
             {
                 decoderStarted.Set();
                 if (!releaseDecoder.Wait(TimeSpan.FromSeconds(10)))
@@ -233,15 +236,15 @@ public sealed class CacheWriterIntegrationTests
                     throw new TimeoutException("The test did not release the reference-table container decode.");
                 }
 
-                return realDecoder.Decode(stream);
+                return realDecoder.Decode(callInfo.Arg<MemoryStream>()!);
             });
-        var referenceTableProvider = new ReferenceTableProvider(store, containerDecoder.Object, tableCodec);
-        var cacheWriter = new Mock<ICacheWriter>().Object;
+        var referenceTableProvider = new ReferenceTableProvider(store, containerDecoder, tableCodec);
+        var cacheWriter = Substitute.For<ICacheWriter>();
         using var cache = new CacheApi(
             store,
             referenceTableProvider,
             cacheWriter,
-            containerDecoder.Object,
+            containerDecoder,
             tableCodec,
             new ArchiveDecoder(),
             Options.Create(new CacheOptions()));

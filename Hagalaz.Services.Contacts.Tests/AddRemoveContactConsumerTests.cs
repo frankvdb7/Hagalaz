@@ -1,3 +1,4 @@
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
 using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Contacts.Messages.Model;
@@ -6,7 +7,7 @@ using Hagalaz.Services.Contacts.Services;
 using Hagalaz.Services.Contacts.Store;
 using Hagalaz.Services.Contacts.Store.Model;
 using MassTransit;
-using Moq;
+using NSubstitute;
 using ContactDto = Hagalaz.Services.Contacts.Services.Model.ContactDto;
 using MsgContactDto = Hagalaz.Contacts.Messages.Model.ContactDto;
 using ContactSettingsDto = Hagalaz.Services.Contacts.Services.Model.ContactSettingsDto;
@@ -16,20 +17,20 @@ namespace Hagalaz.Services.Contacts.Tests
     [TestClass]
     public class AddRemoveContactConsumerTests
     {
-        private Mock<IContactService> _contactServiceMock = null!;
-        private Mock<ICharacterService> _characterServiceMock = null!;
-        private Mock<IMapper> _mapperMock = null!;
+        private IContactService _contactService = null!;
+        private ICharacterService _characterService = null!;
+        private IMapper _mapper = null!;
         private ContactSessionStore _contactSessions = null!;
         private AddRemoveContactConsumer _consumer = null!;
 
         [TestInitialize]
         public void Initialize()
         {
-            _contactServiceMock = new Mock<IContactService>();
-            _characterServiceMock = new Mock<ICharacterService>();
-            _mapperMock = new Mock<IMapper>();
+            _contactService = Substitute.For<IContactService>();
+            _characterService = Substitute.For<ICharacterService>();
+            _mapper = Substitute.For<IMapper>();
             _contactSessions = new ContactSessionStore();
-            _consumer = new AddRemoveContactConsumer(_contactSessions, _contactServiceMock.Object, _characterServiceMock.Object, _mapperMock.Object);
+            _consumer = new AddRemoveContactConsumer(_contactSessions, _contactService, _characterService, _mapper);
         }
 
         [TestMethod]
@@ -45,32 +46,36 @@ namespace Hagalaz.Services.Contacts.Tests
             var masterCharacter = new Services.Model.CharacterDto { MasterId = masterId, DisplayName = "Master" };
             var contactCharacter = new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName };
 
-            _characterServiceMock.Setup(x => x.FindCharacterByIdAsync(masterId)).ReturnsAsync(masterCharacter);
-            _characterServiceMock.Setup(x => x.FindCharacterByDisplayName(contactName)).ReturnsAsync(contactCharacter);
-            _contactServiceMock.Setup(x => x.AddContactAsync(masterId, contactId, false)).ReturnsAsync(Common.Model.Result.Success);
+            _characterService.FindCharacterByIdAsync(masterId).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(masterCharacter));
+            _characterService.FindCharacterByDisplayName(contactName).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(contactCharacter));
+            _contactService.AddContactAsync(masterId, contactId, false).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
 
             _contactSessions.TrySetNewerSession(new ContactSessionContext(masterId, masterWorldId, "World 1", 1, "master"));
             _contactSessions.TrySetNewerSession(new ContactSessionContext(contactId, contactWorldId, "World 2", 1, "contact"));
 
-            _mapperMock.Setup(m => m.Map<MsgContactDto>(contactCharacter)).Returns(new MsgContactDto { MasterId = contactId, DisplayName = contactName });
-            _mapperMock.Setup(m => m.Map<MsgContactDto>(masterCharacter)).Returns(new MsgContactDto { MasterId = masterId, DisplayName = "Master" });
+            _mapper.Map<MsgContactDto>(contactCharacter).Returns(new MsgContactDto { MasterId = contactId, DisplayName = contactName });
+            _mapper.Map<MsgContactDto>(masterCharacter).Returns(new MsgContactDto { MasterId = masterId, DisplayName = "Master" });
 
-            var contextMock = CreateAddContactRequestContext(masterId, contactName);
+            var context = CreateAddContactRequestContext(masterId, contactName);
             AddContactResponse? response = null;
-            contextMock
-                .Setup(x => x.RespondAsync(It.IsAny<AddContactResponse>()))
-                .Callback<AddContactResponse>(message => response = message)
-                .Returns(Task.CompletedTask);
+            context
+                .RespondAsync(Arg.Any<AddContactResponse>())
+                .Returns(callInfo =>
+                {
+                    response = callInfo.Arg<AddContactResponse>();
+                    return Task.CompletedTask;
+                });
 
             // Act
-            await _consumer.Consume(contextMock.Object);
+            await _consumer.Consume(context);
 
             // Assert
             Assert.IsNotNull(response);
             Assert.AreEqual(contactWorldId, response.Contact.WorldId);
             Assert.AreEqual(1L, response.Contact.SessionGeneration);
             Assert.AreEqual("contact", response.Contact.SessionConnectionId);
-            contextMock.Verify(x => x.Publish(It.Is<ContactAddedMessage>(m =>
+            await context.Received(1).Publish(Arg.Is<ContactAddedMessage>(m =>
+                m != null &&
                 m.Master.MasterId == masterId &&
                 m.Master.WorldId == masterWorldId &&
                 m.Master.SessionGeneration == 1 &&
@@ -79,7 +84,7 @@ namespace Hagalaz.Services.Contacts.Tests
                 m.Contact.WorldId == contactWorldId &&
                 m.Contact.SessionGeneration == 1 &&
                 m.Contact.SessionConnectionId == "contact"
-            ), It.IsAny<CancellationToken>()), Times.Once);
+            ), Arg.Any<CancellationToken>());
         }
 
         [TestMethod]
@@ -91,17 +96,18 @@ namespace Hagalaz.Services.Contacts.Tests
             uint contactId = 200;
             string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactServiceMock.Setup(x => x.AddContactAsync(masterId, contactId, false)).ReturnsAsync(Common.Model.Result.Success);
-            _contactServiceMock.Setup(x => x.FindFriendByIdAsync(contactId, masterId))
-                .ReturnsAsync(reciprocal ? new ContactDto { MasterId = contactId, DisplayName = contactName } : null);
+            _contactService.AddContactAsync(masterId, contactId, false).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
+            _contactService.FindFriendByIdAsync(contactId, masterId)
+                .Returns(_ => ValueTask.FromResult(reciprocal ? new ContactDto { MasterId = contactId, DisplayName = contactName } : null));
 
-            var contextMock = CreateAddContactRequestContext(masterId, contactName);
+            var context = CreateAddContactRequestContext(masterId, contactName);
 
-            await _consumer.Consume(contextMock.Object);
+            await _consumer.Consume(context);
 
-            contextMock.Verify(x => x.Publish(It.Is<ContactAddedMessage>(m =>
+            await context.Received(1).Publish(Arg.Is<ContactAddedMessage>(m =>
+                m != null &&
                 m.Master.AreMutualFriends == expectedMutual &&
-                m.Contact.AreMutualFriends == expectedMutual), It.IsAny<CancellationToken>()), Times.Once);
+                m.Contact.AreMutualFriends == expectedMutual), Arg.Any<CancellationToken>());
         }
 
         [TestMethod]
@@ -111,17 +117,17 @@ namespace Hagalaz.Services.Contacts.Tests
             uint contactId = 200;
             string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactServiceMock.Setup(x => x.AddContactAsync(masterId, contactId, true)).ReturnsAsync(Common.Model.Result.Success);
-            _contactServiceMock.Setup(x => x.FindFriendByIdAsync(contactId, masterId))
-                .ReturnsAsync(new ContactDto { MasterId = contactId, DisplayName = contactName });
+            _contactService.AddContactAsync(masterId, contactId, true).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
+            _contactService.FindFriendByIdAsync(contactId, masterId)
+                .Returns(_ => ValueTask.FromResult<ContactDto?>(new ContactDto { MasterId = contactId, DisplayName = contactName }));
 
-            var contextMock = new Mock<ConsumeContext<AddContactRequest>>();
-            contextMock.Setup(x => x.Message).Returns(new AddContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = true });
+            var context = Substitute.For<ConsumeContext<AddContactRequest>>();
+            context.Message.Returns(new AddContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = true });
 
-            await _consumer.Consume(contextMock.Object);
+            await _consumer.Consume(context);
 
-            contextMock.Verify(x => x.RespondAsync(It.IsAny<AddContactResponse>()), Times.Once);
-            contextMock.Verify(x => x.Publish(It.IsAny<ContactAddedMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+            await context.Received(1).RespondAsync(Arg.Any<AddContactResponse>());
+            await context.DidNotReceive().Publish(Arg.Any<ContactAddedMessage>(), Arg.Any<CancellationToken>());
         }
 
         [TestMethod]
@@ -130,20 +136,20 @@ namespace Hagalaz.Services.Contacts.Tests
             uint masterId = 100;
             uint contactId = 200;
             string contactName = "ContactUser";
-            _characterServiceMock.Setup(x => x.FindCharacterByIdAsync(masterId))
-                .ReturnsAsync(new Services.Model.CharacterDto { MasterId = masterId, DisplayName = "Master" });
-            _characterServiceMock.Setup(x => x.FindCharacterByDisplayName(contactName))
-                .ReturnsAsync(new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName });
-            _contactServiceMock.Setup(x => x.AddContactAsync(masterId, contactId, false)).ReturnsAsync(Common.Model.Result.Fail);
+            _characterService.FindCharacterByIdAsync(masterId)
+                .Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(new Services.Model.CharacterDto { MasterId = masterId, DisplayName = "Master" }));
+            _characterService.FindCharacterByDisplayName(contactName)
+                .Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName }));
+            _contactService.AddContactAsync(masterId, contactId, false).Returns(_ => ValueTask.FromResult(Common.Model.Result.Fail));
 
-            var contextMock = new Mock<ConsumeContext<AddContactRequest>>();
-            contextMock.Setup(x => x.Message).Returns(new AddContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
+            var context = Substitute.For<ConsumeContext<AddContactRequest>>();
+            context.Message.Returns(new AddContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
 
-            await _consumer.Consume(contextMock.Object);
+            await _consumer.Consume(context);
 
-            contextMock.Verify(x => x.RespondAsync(It.Is<ContactMutationFailedResponse>(r => r.MasterId == masterId)), Times.Once);
-            contextMock.Verify(x => x.RespondAsync(It.IsAny<AddContactResponse>()), Times.Never);
-            contextMock.Verify(x => x.Publish(It.IsAny<ContactAddedMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+            await context.Received(1).RespondAsync(Arg.Is<ContactMutationFailedResponse>(r => r != null && r.MasterId == masterId));
+            await context.DidNotReceive().RespondAsync(Arg.Any<AddContactResponse>());
+            await context.DidNotReceive().Publish(Arg.Any<ContactAddedMessage>(), Arg.Any<CancellationToken>());
         }
 
         [TestMethod]
@@ -152,42 +158,42 @@ namespace Hagalaz.Services.Contacts.Tests
             uint masterId = 100;
             uint contactId = 200;
             string contactName = "ContactUser";
-            _characterServiceMock.Setup(x => x.FindCharacterByIdAsync(masterId))
-                .ReturnsAsync(new Services.Model.CharacterDto { MasterId = masterId, DisplayName = "Master" });
-            _characterServiceMock.Setup(x => x.FindCharacterByDisplayName(contactName))
-                .ReturnsAsync(new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName });
-            _contactServiceMock.Setup(x => x.RemoveContactAsync(masterId, contactId)).ReturnsAsync(Common.Model.Result.Fail);
+            _characterService.FindCharacterByIdAsync(masterId)
+                .Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(new Services.Model.CharacterDto { MasterId = masterId, DisplayName = "Master" }));
+            _characterService.FindCharacterByDisplayName(contactName)
+                .Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName }));
+            _contactService.RemoveContactAsync(masterId, contactId).Returns(_ => ValueTask.FromResult(Common.Model.Result.Fail));
 
-            var contextMock = new Mock<ConsumeContext<RemoveContactRequest>>();
-            contextMock.Setup(x => x.Message).Returns(new RemoveContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
+            var context = Substitute.For<ConsumeContext<RemoveContactRequest>>();
+            context.Message.Returns(new RemoveContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
 
-            await _consumer.Consume(contextMock.Object);
+            await _consumer.Consume(context);
 
-            contextMock.Verify(x => x.RespondAsync(It.Is<ContactMutationFailedResponse>(r => r.MasterId == masterId)), Times.Once);
-            contextMock.Verify(x => x.RespondAsync(It.IsAny<RemoveContactResponse>()), Times.Never);
-            contextMock.Verify(x => x.Publish(It.IsAny<ContactRemovedMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+            await context.Received(1).RespondAsync(Arg.Is<ContactMutationFailedResponse>(r => r != null && r.MasterId == masterId));
+            await context.DidNotReceive().RespondAsync(Arg.Any<RemoveContactResponse>());
+            await context.DidNotReceive().Publish(Arg.Any<ContactRemovedMessage>(), Arg.Any<CancellationToken>());
         }
 
         private void SetupCharacters(uint masterId, uint contactId, string contactName)
         {
             var master = new Services.Model.CharacterDto { MasterId = masterId, DisplayName = "Master" };
             var contact = new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName };
-            _characterServiceMock.Setup(x => x.FindCharacterByIdAsync(masterId)).ReturnsAsync(master);
-            _characterServiceMock.Setup(x => x.FindCharacterByDisplayName(contactName)).ReturnsAsync(contact);
-            _mapperMock.Setup(m => m.Map<MsgContactDto>(master)).Returns(new MsgContactDto { MasterId = masterId, DisplayName = "Master" });
-            _mapperMock.Setup(m => m.Map<MsgContactDto>(contact)).Returns(new MsgContactDto { MasterId = contactId, DisplayName = contactName });
+            _characterService.FindCharacterByIdAsync(masterId).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(master));
+            _characterService.FindCharacterByDisplayName(contactName).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(contact));
+            _mapper.Map<MsgContactDto>(master).Returns(new MsgContactDto { MasterId = masterId, DisplayName = "Master" });
+            _mapper.Map<MsgContactDto>(contact).Returns(new MsgContactDto { MasterId = contactId, DisplayName = contactName });
         }
 
-        private static Mock<ConsumeContext<AddContactRequest>> CreateAddContactRequestContext(uint masterId, string contactName)
+        private static ConsumeContext<AddContactRequest> CreateAddContactRequestContext(uint masterId, string contactName)
         {
-            var contextMock = new Mock<ConsumeContext<AddContactRequest>>();
-            contextMock.Setup(x => x.Message).Returns(new AddContactRequest
+            var context = Substitute.For<ConsumeContext<AddContactRequest>>();
+            context.Message.Returns(new AddContactRequest
             {
                 MasterId = masterId,
                 ContactDisplayName = contactName,
                 Ignore = false
             });
-            return contextMock;
+            return context;
         }
 
         [TestMethod]
@@ -197,17 +203,17 @@ namespace Hagalaz.Services.Contacts.Tests
             uint contactId = 200;
             string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactServiceMock.Setup(x => x.RemoveContactAsync(masterId, contactId)).ReturnsAsync(Common.Model.Result.Success);
+            _contactService.RemoveContactAsync(masterId, contactId).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
 
-            var contextMock = new Mock<ConsumeContext<RemoveContactRequest>>();
-            contextMock.Setup(x => x.Message).Returns(new RemoveContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
+            var context = Substitute.For<ConsumeContext<RemoveContactRequest>>();
+            context.Message.Returns(new RemoveContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
 
-            await _consumer.Consume(contextMock.Object);
+            await _consumer.Consume(context);
 
-            contextMock.Verify(x => x.RespondAsync(It.Is<RemoveContactResponse>(r => r.MasterId == masterId && r.Contact.MasterId == contactId)), Times.Once);
-            contextMock.Verify(x => x.RespondAsync(It.IsAny<ContactMutationFailedResponse>()), Times.Never);
-            contextMock.Verify(x => x.Publish(It.Is<ContactRemovedMessage>(m =>
-                m.Master.MasterId == masterId && m.Contact.MasterId == contactId), It.IsAny<CancellationToken>()), Times.Once);
+            await context.Received(1).RespondAsync(Arg.Is<RemoveContactResponse>(r => r != null && r.MasterId == masterId && r.Contact.MasterId == contactId));
+            await context.DidNotReceive().RespondAsync(Arg.Any<ContactMutationFailedResponse>());
+            await context.Received(1).Publish(Arg.Is<ContactRemovedMessage>(m =>
+                m != null && m.Master.MasterId == masterId && m.Contact.MasterId == contactId), Arg.Any<CancellationToken>());
         }
 
         [TestMethod]
@@ -217,18 +223,18 @@ namespace Hagalaz.Services.Contacts.Tests
             uint contactId = 200;
             string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactServiceMock.SetupSequence(x => x.RemoveContactAsync(masterId, contactId))
-                .ReturnsAsync(Common.Model.Result.Success)
-                .ReturnsAsync(Common.Model.Result.NotFound);
+            _contactService.RemoveContactAsync(masterId, contactId)
+                .Returns(Common.Model.Result.Success, Common.Model.Result.NotFound);
 
-            var contextMock = new Mock<ConsumeContext<RemoveContactRequest>>();
-            contextMock.Setup(x => x.Message).Returns(new RemoveContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
+            var context = Substitute.For<ConsumeContext<RemoveContactRequest>>();
+            context.Message.Returns(new RemoveContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
 
-            await _consumer.Consume(contextMock.Object);
-            await Assert.ThrowsExactlyAsync<Exceptions.NotFoundException>(() => _consumer.Consume(contextMock.Object));
+            await _consumer.Consume(context);
+            await Assert.ThrowsExactlyAsync<Exceptions.NotFoundException>(() => _consumer.Consume(context));
 
-            contextMock.Verify(x => x.Publish(It.IsAny<ContactRemovedMessage>(), It.IsAny<CancellationToken>()), Times.Once);
-            contextMock.Verify(x => x.RespondAsync(It.IsAny<RemoveContactResponse>()), Times.Once);
+            await _contactService.Received(2).RemoveContactAsync(masterId, contactId);
+            await context.Received(1).Publish(Arg.Any<ContactRemovedMessage>(), Arg.Any<CancellationToken>());
+            await context.Received(1).RespondAsync(Arg.Any<RemoveContactResponse>());
         }
 
         [TestMethod]
@@ -238,19 +244,19 @@ namespace Hagalaz.Services.Contacts.Tests
             uint contactId = 200;
             string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactServiceMock.SetupSequence(x => x.AddContactAsync(masterId, contactId, false))
-                .ReturnsAsync(Common.Model.Result.Success)
-                .ReturnsAsync(Common.Model.Result.Fail);
+            _contactService.AddContactAsync(masterId, contactId, false)
+                .Returns(Common.Model.Result.Success, Common.Model.Result.Fail);
 
-            var contextMock = new Mock<ConsumeContext<AddContactRequest>>();
-            contextMock.Setup(x => x.Message).Returns(new AddContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
+            var context = Substitute.For<ConsumeContext<AddContactRequest>>();
+            context.Message.Returns(new AddContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
 
-            await _consumer.Consume(contextMock.Object);
-            await _consumer.Consume(contextMock.Object);
+            await _consumer.Consume(context);
+            await _consumer.Consume(context);
 
-            contextMock.Verify(x => x.Publish(It.IsAny<ContactAddedMessage>(), It.IsAny<CancellationToken>()), Times.Once);
-            contextMock.Verify(x => x.RespondAsync(It.IsAny<AddContactResponse>()), Times.Once);
-            contextMock.Verify(x => x.RespondAsync(It.IsAny<ContactMutationFailedResponse>()), Times.Once);
+            await _contactService.Received(2).AddContactAsync(masterId, contactId, false);
+            await context.Received(1).Publish(Arg.Any<ContactAddedMessage>(), Arg.Any<CancellationToken>());
+            await context.Received(1).RespondAsync(Arg.Any<AddContactResponse>());
+            await context.Received(1).RespondAsync(Arg.Any<ContactMutationFailedResponse>());
         }
 
         [TestMethod]
@@ -259,17 +265,18 @@ namespace Hagalaz.Services.Contacts.Tests
             uint masterId = 100;
             uint contactId = 200;
             string contactName = "ContactUser";
-            _characterServiceMock.Setup(x => x.FindCharacterByIdAsync(masterId))
-                .ReturnsAsync(new Services.Model.CharacterDto { MasterId = masterId, DisplayName = "Master" });
-            _characterServiceMock.Setup(x => x.FindCharacterByDisplayName(contactName))
-                .ReturnsAsync(new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName });
-            _contactServiceMock.Setup(x => x.AddContactAsync(masterId, contactId, false)).ThrowsAsync(new InvalidOperationException("db down"));
+            _characterService.FindCharacterByIdAsync(masterId)
+                .Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(new Services.Model.CharacterDto { MasterId = masterId, DisplayName = "Master" }));
+            _characterService.FindCharacterByDisplayName(contactName)
+                .Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName }));
+            _contactService.AddContactAsync(masterId, contactId, false)
+                .Returns(_ => ValueTask.FromException<Common.Model.Result>(new InvalidOperationException("db down")));
 
-            var contextMock = new Mock<ConsumeContext<AddContactRequest>>();
-            contextMock.Setup(x => x.Message).Returns(new AddContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
+            var context = Substitute.For<ConsumeContext<AddContactRequest>>();
+            context.Message.Returns(new AddContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
 
-            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _consumer.Consume(contextMock.Object));
-            contextMock.Verify(x => x.Publish(It.IsAny<ContactAddedMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _consumer.Consume(context));
+            await context.DidNotReceive().Publish(Arg.Any<ContactAddedMessage>(), Arg.Any<CancellationToken>());
         }
 
         [TestMethod]
@@ -280,7 +287,7 @@ namespace Hagalaz.Services.Contacts.Tests
             const uint contactId = 200;
             const string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactServiceMock.Setup(x => x.AddContactAsync(masterId, contactId, false)).ReturnsAsync(Common.Model.Result.Success);
+            _contactService.AddContactAsync(masterId, contactId, false).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
 
             // Contact has Friends-only availability
             var contactFriendOfMaster = new ContactDto
@@ -289,17 +296,17 @@ namespace Hagalaz.Services.Contacts.Tests
                 DisplayName = contactName,
                 Settings = new ContactSettingsDto { Availability = new ContactSettingsDto.AvailabilitySettingsDto { Friends = true, Everyone = false, Off = false } }
             };
-            _contactServiceMock.Setup(x => x.FindFriendByIdAsync(contactId, masterId)).ReturnsAsync(contactFriendOfMaster);
+            _contactService.FindFriendByIdAsync(contactId, masterId).Returns(_ => ValueTask.FromResult<ContactDto?>(contactFriendOfMaster));
 
-            var contextMock = CreateAddContactRequestContext(masterId, contactName);
+            var context = CreateAddContactRequestContext(masterId, contactName);
 
             // Act
-            await _consumer.Consume(contextMock.Object);
+            await _consumer.Consume(context);
 
             // Assert
-            contextMock.Verify(x => x.Publish(It.Is<ContactAddedMessage>(m =>
-                m.Contact.Settings != null && m.Contact.Settings.Availability == ContactAvailability.Friends
-            ), It.IsAny<CancellationToken>()), Times.Once);
+            await context.Received(1).Publish(Arg.Is<ContactAddedMessage>(m =>
+                m != null && m.Contact.Settings != null && m.Contact.Settings.Availability == ContactAvailability.Friends
+            ), Arg.Any<CancellationToken>());
         }
 
         [TestMethod]
@@ -310,21 +317,22 @@ namespace Hagalaz.Services.Contacts.Tests
             const uint contactId = 200;
             const string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactServiceMock.Setup(x => x.AddContactAsync(masterId, contactId, false)).ReturnsAsync(Common.Model.Result.Success);
+            _contactService.AddContactAsync(masterId, contactId, false).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
 
             // contactSettings is NOT null, but Availability IS null
             var contactSettings = new ContactSettingsDto { Availability = null! };
-            _contactServiceMock.Setup(x => x.FindContactSettingsAsync(contactId)).ReturnsAsync(contactSettings);
+            _contactService.FindContactSettingsAsync(contactId).Returns(_ => ValueTask.FromResult<ContactSettingsDto?>(contactSettings));
 
-            var contextMock = CreateAddContactRequestContext(masterId, contactName);
+            var context = CreateAddContactRequestContext(masterId, contactName);
 
             // Act
-            await _consumer.Consume(contextMock.Object);
+            await _consumer.Consume(context);
 
             // Assert
-            contextMock.Verify(x => x.Publish(It.Is<ContactAddedMessage>(m =>
-                m.Contact.Settings != null && m.Contact.Settings.Availability == ContactAvailability.Everyone
-            ), It.IsAny<CancellationToken>()), Times.Once);
+            await context.Received(1).Publish(Arg.Is<ContactAddedMessage>(m =>
+                m != null && m.Contact.Settings != null && m.Contact.Settings.Availability == ContactAvailability.Everyone
+            ), Arg.Any<CancellationToken>());
         }
     }
 }
+#pragma warning restore CA2012

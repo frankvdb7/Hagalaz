@@ -4,7 +4,7 @@ using Hagalaz.Cache.Abstractions.Model;
 using Hagalaz.Cache.Logic.Codecs;
 using Hagalaz.Cache.Models;
 using Hagalaz.Cache.Types.Providers;
-using Moq;
+using NSubstitute;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests;
@@ -14,18 +14,18 @@ public sealed class ReferenceTableProviderTests
     [Fact]
     public void ReadReferenceTable_DecodesASeparateTableForEveryCall()
     {
-        var store = new Mock<IFileStore>();
-        var containerDecoder = new Mock<IContainerDecoder>();
+        var store = Substitute.For<IFileStore>();
+        var containerDecoder = Substitute.For<IContainerDecoder>();
         var codec = new ReferenceTableCodec();
         var encodedTables = new[] { EncodeTable(codec, 1), EncodeTable(codec, 2) };
         var decodeCount = 0;
 
-        store.SetupGet(current => current.IndexFileCount).Returns(255);
-        store.Setup(current => current.Read(255, 16)).Returns(() => new MemoryStream([1]));
-        containerDecoder.Setup(current => current.Decode(It.IsAny<MemoryStream>()))
-            .Returns(() => new Container(new MemoryStream(encodedTables[Interlocked.Increment(ref decodeCount) - 1])));
+        store.IndexFileCount.Returns(255);
+        store.Read(255, 16).Returns(_ => new MemoryStream([1]));
+        containerDecoder.Decode(Arg.Any<MemoryStream>())
+            .Returns(_ => new Container(new MemoryStream(encodedTables[Interlocked.Increment(ref decodeCount) - 1])));
 
-        var provider = new ReferenceTableProvider(store.Object, containerDecoder.Object, codec);
+        var provider = new ReferenceTableProvider(store, containerDecoder, codec);
 
         var first = provider.ReadReferenceTable(16);
         var second = provider.ReadReferenceTable(16);
@@ -38,7 +38,7 @@ public sealed class ReferenceTableProviderTests
         Assert.Equal(21, first.GetEntry(1, 1)!.Id);
         Assert.Equal(22, second.GetEntry(2, 2)!.Id);
         Assert.Equal(2, decodeCount);
-        store.Verify(current => current.Read(255, 16), Times.Exactly(2));
+        store.Received(2).Read(255, 16);
     }
 
     [Fact]
@@ -48,21 +48,21 @@ public sealed class ReferenceTableProviderTests
         fileBuffer.WriteByte(1);
         fileBuffer.Position = 0;
         using var containerData = new MemoryStream(EncodeTable(new ReferenceTableCodec(), 7));
-        var container = new Mock<IContainer>();
-        container.SetupGet(current => current.Data).Returns(containerData);
-        var store = new Mock<IFileStore>();
-        store.SetupGet(current => current.IndexFileCount).Returns(255);
-        store.Setup(current => current.Read(255, 16)).Returns(fileBuffer);
-        var containerDecoder = new Mock<IContainerDecoder>();
-        containerDecoder.Setup(current => current.Decode(fileBuffer)).Returns(container.Object);
+        var container = Substitute.For<IContainer>();
+        container.Data.Returns(containerData);
+        var store = Substitute.For<IFileStore>();
+        store.IndexFileCount.Returns(255);
+        store.Read(255, 16).Returns(fileBuffer);
+        var containerDecoder = Substitute.For<IContainerDecoder>();
+        containerDecoder.Decode(fileBuffer).Returns(container);
 
-        var provider = new ReferenceTableProvider(store.Object, containerDecoder.Object, new ReferenceTableCodec());
+        var provider = new ReferenceTableProvider(store, containerDecoder, new ReferenceTableCodec());
 
         var result = provider.ReadReferenceTable(16);
 
         Assert.Equal(7, result.Version);
         Assert.True(fileBuffer.IsDisposed);
-        container.Verify(current => current.Dispose(), Times.Once);
+        container.Received(1).Dispose();
     }
 
     [Fact]
@@ -72,39 +72,39 @@ public sealed class ReferenceTableProviderTests
         fileBuffer.WriteByte(1);
         fileBuffer.Position = 0;
         using var containerData = new MemoryStream([1]);
-        var container = new Mock<IContainer>();
-        container.SetupGet(current => current.Data).Returns(containerData);
-        var store = new Mock<IFileStore>();
-        store.SetupGet(current => current.IndexFileCount).Returns(255);
-        store.Setup(current => current.Read(255, 16)).Returns(fileBuffer);
-        var containerDecoder = new Mock<IContainerDecoder>();
-        containerDecoder.Setup(current => current.Decode(fileBuffer)).Returns(container.Object);
+        var container = Substitute.For<IContainer>();
+        container.Data.Returns(containerData);
+        var store = Substitute.For<IFileStore>();
+        store.IndexFileCount.Returns(255);
+        store.Read(255, 16).Returns(fileBuffer);
+        var containerDecoder = Substitute.For<IContainerDecoder>();
+        containerDecoder.Decode(fileBuffer).Returns(container);
         var failure = new InvalidDataException("corrupt reference table");
-        var codec = new Mock<IReferenceTableCodec>();
-        codec.Setup(current => current.Decode(containerData, true)).Throws(failure);
-        var provider = new ReferenceTableProvider(store.Object, containerDecoder.Object, codec.Object);
+        var codec = Substitute.For<IReferenceTableCodec>();
+        codec.Decode(containerData, true).Returns(_ => throw failure);
+        var provider = new ReferenceTableProvider(store, containerDecoder, codec);
 
         var actual = Assert.Throws<InvalidDataException>(() => provider.ReadReferenceTable(16));
 
         Assert.Same(failure, actual);
         Assert.True(fileBuffer.IsDisposed);
-        container.Verify(current => current.Dispose(), Times.Once);
+        container.Received(1).Dispose();
     }
 
     [Fact]
     public void ReadReferenceTable_PreservesInvalidAndReservedIndexFailures()
     {
-        var store = new Mock<IFileStore>();
-        store.SetupGet(current => current.IndexFileCount).Returns(256);
+        var store = Substitute.For<IFileStore>();
+        store.IndexFileCount.Returns(256);
         var provider = new ReferenceTableProvider(
-            store.Object,
-            new Mock<IContainerDecoder>().Object,
-            new Mock<IReferenceTableCodec>().Object);
+            store,
+            Substitute.For<IContainerDecoder>(),
+            Substitute.For<IReferenceTableCodec>());
 
         Assert.Throws<IndexOutOfRangeException>(() => provider.ReadReferenceTable(-1));
         Assert.Throws<FileNotFoundException>(() => provider.ReadReferenceTable(256));
         Assert.Throws<IOException>(() => provider.ReadReferenceTable(255));
-        store.Verify(current => current.Read(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
+        store.DidNotReceive().Read(Arg.Any<int>(), Arg.Any<int>());
     }
 
     private static byte[] EncodeTable(ReferenceTableCodec codec, int version)

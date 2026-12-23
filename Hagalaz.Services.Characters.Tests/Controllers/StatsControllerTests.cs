@@ -5,31 +5,31 @@ using Hagalaz.Services.Characters.Model;
 using MassTransit;
 using MassTransit.Mediator;
 using Microsoft.AspNetCore.Mvc;
-using Moq;
+using NSubstitute;
 
 namespace Hagalaz.Services.Characters.Tests.Controllers
 {
     [TestClass]
     public class StatsControllerTests
     {
-        private Mock<IMediator> _mediatorMock = null!;
-        private Mock<IRequestClient<GetCharacterStatisticsQuery>> _getCharacterStatisticsQueryMock = null!;
-        private Mock<IRequestClient<GetAllCharacterStatisticsQuery>> _getAllCharacterStatisticsQueryMock = null!;
+        private IMediator _mediator = null!;
+        private IRequestClient<GetCharacterStatisticsQuery> _getCharacterStatisticsQuery = null!;
+        private IRequestClient<GetAllCharacterStatisticsQuery> _getAllCharacterStatisticsQuery = null!;
         private StatsController _controller = null!;
 
         [TestInitialize]
         public void Initialize()
         {
-            _mediatorMock = new Mock<IMediator>();
-            _getCharacterStatisticsQueryMock = new Mock<IRequestClient<GetCharacterStatisticsQuery>>();
-            _getAllCharacterStatisticsQueryMock = new Mock<IRequestClient<GetAllCharacterStatisticsQuery>>();
+            _mediator = Substitute.For<IMediator>();
+            _getCharacterStatisticsQuery = Substitute.For<IRequestClient<GetCharacterStatisticsQuery>>();
+            _getAllCharacterStatisticsQuery = Substitute.For<IRequestClient<GetAllCharacterStatisticsQuery>>();
 
-            _mediatorMock.Setup(m => m.CreateRequestClient<GetCharacterStatisticsQuery>(default))
-                .Returns(_getCharacterStatisticsQueryMock.Object);
-            _mediatorMock.Setup(m => m.CreateRequestClient<GetAllCharacterStatisticsQuery>(default))
-                .Returns(_getAllCharacterStatisticsQueryMock.Object);
+            _mediator.CreateRequestClient<GetCharacterStatisticsQuery>(default)
+                .Returns(_getCharacterStatisticsQuery);
+            _mediator.CreateRequestClient<GetAllCharacterStatisticsQuery>(default)
+                .Returns(_getAllCharacterStatisticsQuery);
 
-            _controller = new StatsController(_mediatorMock.Object);
+            _controller = new StatsController(_mediator);
         }
 
         [TestMethod]
@@ -45,12 +45,7 @@ namespace Hagalaz.Services.Characters.Tests.Controllers
                     Statistics = []
                 }
             };
-            var responseMock = new Mock<Response<GetCharacterStatisticsResult>>();
-            responseMock.Setup(r => r.Message).Returns(expectedResult);
-
-            _getCharacterStatisticsQueryMock.Setup(c => c.GetResponse<GetCharacterStatisticsResult>(
-                It.Is<GetCharacterStatisticsQuery>(q => q.MasterId == (uint)id), default, default))
-                .ReturnsAsync(responseMock.Object);
+            SetupCharacterStatisticsResponse(id, expectedResult);
 
             // Act
             var result = await _controller.Get(id);
@@ -70,18 +65,23 @@ namespace Hagalaz.Services.Characters.Tests.Controllers
             {
                 Result = null
             };
-            var responseMock = new Mock<Response<GetCharacterStatisticsResult>>();
-            responseMock.Setup(r => r.Message).Returns(expectedResult);
-
-            _getCharacterStatisticsQueryMock.Setup(c => c.GetResponse<GetCharacterStatisticsResult>(
-                It.Is<GetCharacterStatisticsQuery>(q => q.MasterId == (uint)id), default, default))
-                .ReturnsAsync(responseMock.Object);
+            SetupCharacterStatisticsResponse(id, expectedResult);
 
             // Act
             var result = await _controller.Get(id);
 
             // Assert
             Assert.IsInstanceOfType(result.Result, typeof(NotFoundResult));
+        }
+
+        private void SetupCharacterStatisticsResponse(int id, GetCharacterStatisticsResult expectedResult)
+        {
+            var response = Substitute.For<Response<GetCharacterStatisticsResult>>();
+            response.Message.Returns(expectedResult);
+
+            _getCharacterStatisticsQuery.GetResponse<GetCharacterStatisticsResult>(
+                Arg.Is<GetCharacterStatisticsQuery>(q => q != null && q.MasterId == (uint)id), default, default)
+                .Returns(response);
         }
 
         [TestMethod]
@@ -102,12 +102,12 @@ namespace Hagalaz.Services.Characters.Tests.Controllers
                 Results = [],
                 MetaData = new PagingMetaDataModel(0, 1, 10)
             };
-            var responseMock = new Mock<Response<GetAllCharacterStatisticsResult>>();
-            responseMock.Setup(r => r.Message).Returns(expectedResult);
+            var response = Substitute.For<Response<GetAllCharacterStatisticsResult>>();
+            response.Message.Returns(expectedResult);
 
-            _getAllCharacterStatisticsQueryMock.Setup(c => c.GetResponse<GetAllCharacterStatisticsResult>(
-                It.Is<GetAllCharacterStatisticsQuery>(q => q.Sort != null && q.Sort.Experience == SortType.Desc), default, default))
-                .ReturnsAsync(responseMock.Object);
+            _getAllCharacterStatisticsQuery.GetResponse<GetAllCharacterStatisticsResult>(
+                Arg.Is<GetAllCharacterStatisticsQuery>(q => q != null && q.Sort != null && q.Sort.Experience == SortType.Desc), default, default)
+                .Returns(response);
 
             // Act
             var result = await _controller.GetAll(request);

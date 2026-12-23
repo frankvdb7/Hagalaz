@@ -1,3 +1,4 @@
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
 using System.Collections.Immutable;
 using System.Security.Claims;
 using Hagalaz.Authorization.Messages;
@@ -8,7 +9,7 @@ using Hagalaz.Services.Authorization.Services;
 using MassTransit;
 using MassTransit.Mediator;
 using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
+using NSubstitute;
 using OpenIddict.Abstractions;
 using OpenIddict.Core;
 using OpenIddict.EntityFrameworkCore.Models;
@@ -23,43 +24,43 @@ public sealed class SignInUserRequestConsumerTests
     [TestMethod]
     public async Task Consume_WhenCredentialsAreInvalid_ReturnsCredentialFailureWithoutCreatingAuthorization()
     {
-        var passwordGrant = new Mock<IRequestClient<PasswordGrantCommand>>();
+        var passwordGrant = Substitute.For<IRequestClient<PasswordGrantCommand>>();
         passwordGrant
-            .Setup(client => client.GetResponse<PasswordGrantResult>(
-                It.IsAny<PasswordGrantCommand>(), It.IsAny<CancellationToken>(), It.IsAny<RequestTimeout>()))
-            .ReturnsAsync(CreateResponse(PasswordGrantResult.CredentialsInvalid));
-        var mediator = new Mock<IMediator>();
-        mediator.Setup(value => value.CreateRequestClient<PasswordGrantCommand>(default)).Returns(passwordGrant.Object);
-        var openIddict = new Mock<IOpenIddictService>();
-        var applicationManager = CreateApplicationManager().Object;
-        var authorizationManager = CreateAuthorizationManager().Object;
+            .GetResponse<PasswordGrantResult>(
+                Arg.Any<PasswordGrantCommand>(), Arg.Any<CancellationToken>(), Arg.Any<RequestTimeout>())
+            .Returns(_ => CreateResponse(PasswordGrantResult.CredentialsInvalid));
+        var mediator = Substitute.For<IMediator>();
+        mediator.CreateRequestClient<PasswordGrantCommand>(default).Returns(passwordGrant);
+        var openIddict = Substitute.For<IOpenIddictService>();
+        var applicationManager = CreateApplicationManager();
+        var authorizationManager = CreateAuthorizationManager();
         var context = CreateContext();
 
         var consumer = new SignInUserRequestConsumer(
-            mediator.Object,
-            openIddict.Object,
+            mediator,
+            openIddict,
             applicationManager,
             authorizationManager,
-            CreateTokenManager().Object,
+            CreateTokenManager(),
             NullLogger<SignInUserRequestConsumer>.Instance);
 
-        await consumer.Consume(context.Context.Object);
+        await consumer.Consume(context.Context);
 
         Assert.IsNotNull(context.Response);
         Assert.IsFalse(context.Response!.Succeeded);
         Assert.IsTrue(context.Response.AreCredentialsInvalid);
-        openIddict.Verify(service => service.CreateTransactionAsync(), Times.Never);
-        Mock.Get(authorizationManager).Verify(manager => manager.CreateAsync(
-            It.IsAny<ClaimsPrincipal>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
-            It.IsAny<ImmutableArray<string>>(), It.IsAny<CancellationToken>()), Times.Never);
+        await openIddict.DidNotReceive().CreateTransactionAsync();
+        await authorizationManager.DidNotReceive().CreateAsync(
+            Arg.Any<ClaimsPrincipal>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(),
+            Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
     public async Task Consume_WhenCredentialsAreValid_ReturnsAuthorizationIdAndAssociatesItWithPrincipal()
     {
         var passwordGrant = CreateSuccessfulPasswordGrant();
-        var mediator = new Mock<IMediator>();
-        mediator.Setup(value => value.CreateRequestClient<PasswordGrantCommand>(default)).Returns(passwordGrant.Object);
+        var mediator = Substitute.For<IMediator>();
+        mediator.CreateRequestClient<PasswordGrantCommand>(default).Returns(passwordGrant);
         var openIddict = CreateSuccessfulOpenIddictService();
         var applicationManager = CreateApplicationManager();
         var authorizationManager = CreateAuthorizationManager();
@@ -67,14 +68,14 @@ public sealed class SignInUserRequestConsumerTests
         var before = DateTimeOffset.UtcNow;
 
         var consumer = new SignInUserRequestConsumer(
-            mediator.Object,
-            openIddict.Object,
-            applicationManager.Object,
-            authorizationManager.Object,
-            CreateTokenManager().Object,
+            mediator,
+            openIddict,
+            applicationManager,
+            authorizationManager,
+            CreateTokenManager(),
             NullLogger<SignInUserRequestConsumer>.Instance);
 
-        await consumer.Consume(context.Context.Object);
+        await consumer.Consume(context.Context);
         var after = DateTimeOffset.UtcNow;
 
         Assert.IsNotNull(context.Response);
@@ -83,34 +84,34 @@ public sealed class SignInUserRequestConsumerTests
         Assert.AreEqual("42", context.Response.Subject);
         Assert.IsGreaterThanOrEqualTo(before.AddHours(1), context.Response.ExpireDate!.Value);
         Assert.IsLessThanOrEqualTo(after.AddHours(1), context.Response.ExpireDate.Value);
-        openIddict.Verify(service => service.DispatchAsync(It.Is<ProcessSignInContext>(value =>
-            value.Principal!.GetAuthorizationId() == "authorization-id")), Times.Once);
-        authorizationManager.Verify(manager => manager.CreateAsync(
-            It.Is<ClaimsPrincipal>(principal => principal.FindFirst(OpenIddictConstants.Claims.Subject)!.Value == "42"),
+        await openIddict.Received(1).DispatchAsync(Arg.Is<ProcessSignInContext>(value =>
+            value != null && value.Principal!.GetAuthorizationId() == "authorization-id"));
+        await authorizationManager.Received(1).CreateAsync(
+            Arg.Is<ClaimsPrincipal>(principal => principal != null && principal.FindFirst(OpenIddictConstants.Claims.Subject)!.Value == "42"),
             "42", "application-id", OpenIddictConstants.AuthorizationTypes.AdHoc,
-            It.IsAny<ImmutableArray<string>>(), It.IsAny<CancellationToken>()), Times.Once);
+            Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
     public async Task Consume_WhenExpiresInIsProvided_TreatsItAsSecondsFromSignIn()
     {
         var passwordGrant = CreateSuccessfulPasswordGrant();
-        var mediator = new Mock<IMediator>();
-        mediator.Setup(value => value.CreateRequestClient<PasswordGrantCommand>(default)).Returns(passwordGrant.Object);
+        var mediator = Substitute.For<IMediator>();
+        mediator.CreateRequestClient<PasswordGrantCommand>(default).Returns(passwordGrant);
         var openIddict = CreateSuccessfulOpenIddictService(3600);
         var applicationManager = CreateApplicationManager();
         var authorizationManager = CreateAuthorizationManager();
         var context = CreateContext();
         var consumer = new SignInUserRequestConsumer(
-            mediator.Object,
-            openIddict.Object,
-            applicationManager.Object,
-            authorizationManager.Object,
-            CreateTokenManager().Object,
+            mediator,
+            openIddict,
+            applicationManager,
+            authorizationManager,
+            CreateTokenManager(),
             NullLogger<SignInUserRequestConsumer>.Instance);
         var before = DateTimeOffset.UtcNow;
 
-        await consumer.Consume(context.Context.Object);
+        await consumer.Consume(context.Context);
 
         var after = DateTimeOffset.UtcNow;
         Assert.IsNotNull(context.Response);
@@ -122,196 +123,187 @@ public sealed class SignInUserRequestConsumerTests
     [TestMethod]
     public async Task Consume_WhenTokenGenerationFails_DeletesTheOrphanAuthorization()
     {
-        var passwordGrant = CreateSuccessfulPasswordGrant();
-        var mediator = new Mock<IMediator>();
-        mediator.Setup(value => value.CreateRequestClient<PasswordGrantCommand>(default)).Returns(passwordGrant.Object);
         var openIddict = CreateSuccessfulOpenIddictService();
         openIddict
-            .Setup(service => service.DispatchAsync(It.IsAny<ProcessSignInContext>()))
-            .ThrowsAsync(new InvalidOperationException("token generation failed"));
-        var applicationManager = CreateApplicationManager();
+            .DispatchAsync(Arg.Any<ProcessSignInContext>())
+            .Returns(_ => ValueTask.FromException(new InvalidOperationException("token generation failed")));
         var authorizationManager = CreateAuthorizationManager();
         var tokenManager = CreateTokenManager();
         var context = CreateContext();
-        var consumer = new SignInUserRequestConsumer(
-            mediator.Object,
-            openIddict.Object,
-            applicationManager.Object,
-            authorizationManager.Object,
-            tokenManager.Object,
-            NullLogger<SignInUserRequestConsumer>.Instance);
+        var consumer = CreateConsumer(CreateSuccessfulPasswordGrant(), openIddict, CreateApplicationManager(), authorizationManager, tokenManager);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(
-            () => consumer.Consume(context.Context.Object));
+            () => consumer.Consume(context.Context));
 
-        authorizationManager.Verify(manager => manager.DeleteAsync(
-            It.Is<OpenIddictEntityFrameworkCoreAuthorization>(authorization => authorization.Id == "authorization-id"),
-            It.Is<CancellationToken>(token => !token.IsCancellationRequested)), Times.Once);
-        tokenManager.Verify(manager => manager.RevokeByAuthorizationIdAsync(
-            "authorization-id", It.Is<CancellationToken>(token => !token.IsCancellationRequested)), Times.Once);
+        await authorizationManager.Received(1).DeleteAsync(
+            Arg.Is<OpenIddictEntityFrameworkCoreAuthorization>(authorization => authorization != null && authorization.Id == "authorization-id"),
+            Arg.Is<CancellationToken>(token => !token.IsCancellationRequested));
+        await tokenManager.Received(1).RevokeByAuthorizationIdAsync(
+            "authorization-id", Arg.Is<CancellationToken>(token => !token.IsCancellationRequested));
     }
 
     [TestMethod]
     public async Task Consume_WhenAuthorizationIdLookupFails_DeletesTheCreatedAuthorization()
     {
-        var passwordGrant = CreateSuccessfulPasswordGrant();
-        var mediator = new Mock<IMediator>();
-        mediator.Setup(value => value.CreateRequestClient<PasswordGrantCommand>(default)).Returns(passwordGrant.Object);
         var openIddict = CreateSuccessfulOpenIddictService();
-        var applicationManager = CreateApplicationManager();
         var authorizationManager = CreateAuthorizationManager();
         authorizationManager
-            .Setup(manager => manager.GetIdAsync(
-                It.IsAny<OpenIddictEntityFrameworkCoreAuthorization>(), It.IsAny<CancellationToken>()))
-            .Returns(new ValueTask<string?>((string?)null));
+            .GetIdAsync(Arg.Any<OpenIddictEntityFrameworkCoreAuthorization>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new ValueTask<string?>((string?)null));
         var tokenManager = CreateTokenManager();
         var context = CreateContext();
-        var consumer = new SignInUserRequestConsumer(
-            mediator.Object,
-            openIddict.Object,
-            applicationManager.Object,
-            authorizationManager.Object,
-            tokenManager.Object,
-            NullLogger<SignInUserRequestConsumer>.Instance);
+        var consumer = CreateConsumer(CreateSuccessfulPasswordGrant(), openIddict, CreateApplicationManager(), authorizationManager, tokenManager);
 
-        await consumer.Consume(context.Context.Object);
+        await consumer.Consume(context.Context);
 
         Assert.IsNotNull(context.Response);
         Assert.IsFalse(context.Response!.Succeeded);
-        authorizationManager.Verify(manager => manager.DeleteAsync(
-            It.Is<OpenIddictEntityFrameworkCoreAuthorization>(authorization => authorization.Id == "authorization-id"),
-            It.Is<CancellationToken>(token => !token.IsCancellationRequested)), Times.Once);
-        tokenManager.Verify(manager => manager.RevokeByAuthorizationIdAsync(
-            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-        openIddict.Verify(service => service.DispatchAsync(It.IsAny<ProcessSignInContext>()), Times.Never);
+        await authorizationManager.Received(1).DeleteAsync(
+            Arg.Is<OpenIddictEntityFrameworkCoreAuthorization>(authorization => authorization != null && authorization.Id == "authorization-id"),
+            Arg.Is<CancellationToken>(token => !token.IsCancellationRequested));
+        await tokenManager.DidNotReceive().RevokeByAuthorizationIdAsync(
+            Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await openIddict.DidNotReceive().DispatchAsync(Arg.Any<ProcessSignInContext>());
     }
 
     [TestMethod]
     public async Task Consume_WhenDispatchFailsAfterRequestCancellation_CleansUpWithNonCanceledToken()
     {
-        var passwordGrant = CreateSuccessfulPasswordGrant();
-        var mediator = new Mock<IMediator>();
-        mediator.Setup(value => value.CreateRequestClient<PasswordGrantCommand>(default)).Returns(passwordGrant.Object);
         var openIddict = CreateSuccessfulOpenIddictService();
         openIddict
-            .Setup(service => service.DispatchAsync(It.IsAny<ProcessSignInContext>()))
-            .ThrowsAsync(new InvalidOperationException("token generation failed"));
-        var applicationManager = CreateApplicationManager();
+            .DispatchAsync(Arg.Any<ProcessSignInContext>())
+            .Returns(_ => ValueTask.FromException(new InvalidOperationException("token generation failed")));
         var authorizationManager = CreateAuthorizationManager();
         var tokenManager = CreateTokenManager();
         var context = CreateContext(new CancellationToken(canceled: true));
-        var consumer = new SignInUserRequestConsumer(
-            mediator.Object,
-            openIddict.Object,
-            applicationManager.Object,
-            authorizationManager.Object,
-            tokenManager.Object,
-            NullLogger<SignInUserRequestConsumer>.Instance);
+        var consumer = CreateConsumer(CreateSuccessfulPasswordGrant(), openIddict, CreateApplicationManager(), authorizationManager, tokenManager);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(
-            () => consumer.Consume(context.Context.Object));
+            () => consumer.Consume(context.Context));
 
-        tokenManager.Verify(manager => manager.RevokeByAuthorizationIdAsync(
-            "authorization-id", It.Is<CancellationToken>(token => !token.IsCancellationRequested)), Times.Once);
-        authorizationManager.Verify(manager => manager.DeleteAsync(
-            It.Is<OpenIddictEntityFrameworkCoreAuthorization>(authorization => authorization.Id == "authorization-id"),
-            It.Is<CancellationToken>(token => !token.IsCancellationRequested)), Times.Once);
+        await tokenManager.Received(1).RevokeByAuthorizationIdAsync(
+            "authorization-id", Arg.Is<CancellationToken>(token => !token.IsCancellationRequested));
+        await authorizationManager.Received(1).DeleteAsync(
+            Arg.Is<OpenIddictEntityFrameworkCoreAuthorization>(authorization => authorization != null && authorization.Id == "authorization-id"),
+            Arg.Is<CancellationToken>(token => !token.IsCancellationRequested));
     }
 
-    private static Mock<IRequestClient<PasswordGrantCommand>> CreateSuccessfulPasswordGrant()
+    private static SignInUserRequestConsumer CreateConsumer(
+        IRequestClient<PasswordGrantCommand> passwordGrant,
+        IOpenIddictService openIddict,
+        OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication> applicationManager,
+        OpenIddictAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization> authorizationManager,
+        OpenIddictTokenManager<OpenIddictEntityFrameworkCoreToken> tokenManager)
     {
-        var passwordGrant = new Mock<IRequestClient<PasswordGrantCommand>>();
+        var mediator = Substitute.For<IMediator>();
+        mediator.CreateRequestClient<PasswordGrantCommand>(default).Returns(passwordGrant);
+        return new SignInUserRequestConsumer(
+            mediator,
+            openIddict,
+            applicationManager,
+            authorizationManager,
+            tokenManager,
+            NullLogger<SignInUserRequestConsumer>.Instance);
+    }
+
+    private static IRequestClient<PasswordGrantCommand> CreateSuccessfulPasswordGrant()
+    {
+        var passwordGrant = Substitute.For<IRequestClient<PasswordGrantCommand>>();
         passwordGrant
-            .Setup(client => client.GetResponse<PasswordGrantResult>(
-                It.IsAny<PasswordGrantCommand>(), It.IsAny<CancellationToken>(), It.IsAny<RequestTimeout>()))
-            .ReturnsAsync(CreateResponse(new PasswordGrantResult(new ClaimsPrincipal(
+            .GetResponse<PasswordGrantResult>(
+                Arg.Any<PasswordGrantCommand>(), Arg.Any<CancellationToken>(), Arg.Any<RequestTimeout>())
+            .Returns(_ => CreateResponse(new PasswordGrantResult(new ClaimsPrincipal(
                 new ClaimsIdentity([new Claim(OpenIddictConstants.Claims.Subject, "42")])))));
         return passwordGrant;
     }
 
-    private static Mock<IOpenIddictService> CreateSuccessfulOpenIddictService(long? expiresIn = null)
+    private static IOpenIddictService CreateSuccessfulOpenIddictService(long? expiresIn = null)
     {
-        var openIddict = new Mock<IOpenIddictService>();
+        var openIddict = Substitute.For<IOpenIddictService>();
         openIddict
-            .Setup(service => service.CreateTransactionAsync())
-            .Returns(new ValueTask<OpenIddictServerTransaction>(new OpenIddictServerTransaction()));
+            .CreateTransactionAsync()
+            .Returns(_ => new ValueTask<OpenIddictServerTransaction>(new OpenIddictServerTransaction()));
         openIddict
-            .Setup(service => service.DispatchAsync(It.IsAny<ProcessSignInContext>()))
-            .Callback<ProcessSignInContext>(context =>
+            .DispatchAsync(Arg.Any<ProcessSignInContext>())
+            .Returns(callInfo =>
             {
+                var context = callInfo.Arg<ProcessSignInContext>()!;
                 context.Response.IdToken = "new-id-token";
                 context.Response.AccessToken = "new-access-token";
                 context.Response.Scope = "openid";
                 context.Response.TokenType = "Bearer";
                 context.Response.ExpiresIn = expiresIn;
+                return ValueTask.CompletedTask;
             });
         return openIddict;
     }
 
-    private static Mock<OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication>> CreateApplicationManager()
+    private static OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication> CreateApplicationManager()
     {
         var application = new OpenIddictEntityFrameworkCoreApplication { Id = "application-id" };
-        var manager = new Mock<OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication>>(
-            new Mock<IOpenIddictApplicationCache<OpenIddictEntityFrameworkCoreApplication>>().Object,
+        var manager = Substitute.For<OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication>>(
+            Substitute.For<IOpenIddictApplicationCache<OpenIddictEntityFrameworkCoreApplication>>(),
             NullLogger<OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication>>.Instance,
-            new Mock<Microsoft.Extensions.Options.IOptionsMonitor<OpenIddictCoreOptions>>().Object,
-            new Mock<IOpenIddictApplicationStore<OpenIddictEntityFrameworkCoreApplication>>().Object);
-        manager.Setup(value => value.FindByClientIdAsync("game-client", It.IsAny<CancellationToken>()))
-            .Returns(new ValueTask<OpenIddictEntityFrameworkCoreApplication?>(application));
-        manager.Setup(value => value.GetIdAsync(application, It.IsAny<CancellationToken>()))
-            .Returns(new ValueTask<string?>("application-id"));
+            Substitute.For<Microsoft.Extensions.Options.IOptionsMonitor<OpenIddictCoreOptions>>(),
+            Substitute.For<IOpenIddictApplicationStore<OpenIddictEntityFrameworkCoreApplication>>());
+        manager.FindByClientIdAsync("game-client", Arg.Any<CancellationToken>())
+            .Returns(_ => new ValueTask<OpenIddictEntityFrameworkCoreApplication?>(application));
+        manager.GetIdAsync(application, Arg.Any<CancellationToken>())
+            .Returns(_ => new ValueTask<string?>("application-id"));
         return manager;
     }
 
-    private static Mock<OpenIddictTokenManager<OpenIddictEntityFrameworkCoreToken>> CreateTokenManager()
+    private static OpenIddictTokenManager<OpenIddictEntityFrameworkCoreToken> CreateTokenManager()
     {
-        var manager = new Mock<OpenIddictTokenManager<OpenIddictEntityFrameworkCoreToken>>(
-            new Mock<IOpenIddictTokenCache<OpenIddictEntityFrameworkCoreToken>>().Object,
+        var manager = Substitute.For<OpenIddictTokenManager<OpenIddictEntityFrameworkCoreToken>>(
+            Substitute.For<IOpenIddictTokenCache<OpenIddictEntityFrameworkCoreToken>>(),
             NullLogger<OpenIddictTokenManager<OpenIddictEntityFrameworkCoreToken>>.Instance,
-            new Mock<Microsoft.Extensions.Options.IOptionsMonitor<OpenIddictCoreOptions>>().Object,
-            new Mock<IOpenIddictTokenStore<OpenIddictEntityFrameworkCoreToken>>().Object);
-        manager.Setup(value => value.RevokeByAuthorizationIdAsync(
-                It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns(new ValueTask<long>(1));
+            Substitute.For<Microsoft.Extensions.Options.IOptionsMonitor<OpenIddictCoreOptions>>(),
+            Substitute.For<IOpenIddictTokenStore<OpenIddictEntityFrameworkCoreToken>>());
+        manager.RevokeByAuthorizationIdAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new ValueTask<long>(1));
         return manager;
     }
 
-    private static Mock<OpenIddictAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization>> CreateAuthorizationManager()
+    private static OpenIddictAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization> CreateAuthorizationManager()
     {
         var authorization = new OpenIddictEntityFrameworkCoreAuthorization { Id = "authorization-id" };
-        var manager = new Mock<OpenIddictAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization>>(
-            new Mock<IOpenIddictAuthorizationCache<OpenIddictEntityFrameworkCoreAuthorization>>().Object,
+        var manager = Substitute.For<OpenIddictAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization>>(
+            Substitute.For<IOpenIddictAuthorizationCache<OpenIddictEntityFrameworkCoreAuthorization>>(),
             NullLogger<OpenIddictAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization>>.Instance,
-            new Mock<Microsoft.Extensions.Options.IOptionsMonitor<OpenIddictCoreOptions>>().Object,
-            new Mock<IOpenIddictAuthorizationStore<OpenIddictEntityFrameworkCoreAuthorization>>().Object);
-        manager.Setup(value => value.CreateAsync(
-                It.IsAny<ClaimsPrincipal>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
-                It.IsAny<ImmutableArray<string>>(), It.IsAny<CancellationToken>()))
-            .Returns(new ValueTask<OpenIddictEntityFrameworkCoreAuthorization>(authorization));
-        manager.Setup(value => value.GetIdAsync(authorization, It.IsAny<CancellationToken>()))
-            .Returns(new ValueTask<string?>("authorization-id"));
-        manager.Setup(value => value.DeleteAsync(authorization, It.IsAny<CancellationToken>()))
-            .Returns(ValueTask.CompletedTask);
+            Substitute.For<Microsoft.Extensions.Options.IOptionsMonitor<OpenIddictCoreOptions>>(),
+            Substitute.For<IOpenIddictAuthorizationStore<OpenIddictEntityFrameworkCoreAuthorization>>());
+        manager.CreateAsync(
+                Arg.Any<ClaimsPrincipal>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(),
+                Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new ValueTask<OpenIddictEntityFrameworkCoreAuthorization>(authorization));
+        manager.GetIdAsync(authorization, Arg.Any<CancellationToken>())
+            .Returns(_ => new ValueTask<string?>("authorization-id"));
+        manager.DeleteAsync(authorization, Arg.Any<CancellationToken>())
+            .Returns(_ => ValueTask.CompletedTask);
         return manager;
     }
 
     private static ContextFixture CreateContext(CancellationToken cancellationToken = default)
     {
-        var context = new Mock<ConsumeContext<SignInUserRequestMessage>>();
+        var context = Substitute.For<ConsumeContext<SignInUserRequestMessage>>();
         var fixture = new ContextFixture(context);
-        context.SetupGet(value => value.Message).Returns(CreateRequest());
-        context.SetupGet(value => value.CancellationToken).Returns(cancellationToken);
-        context.Setup(value => value.RespondAsync(It.IsAny<SignInUserResponseMessage>()))
-            .Callback<SignInUserResponseMessage>(message => fixture.Response = message)
-            .Returns(Task.CompletedTask);
+        context.Message.Returns(CreateRequest());
+        context.CancellationToken.Returns(cancellationToken);
+        context.RespondAsync(Arg.Any<SignInUserResponseMessage>())
+            .Returns(callInfo =>
+            {
+                fixture.Response = callInfo.Arg<SignInUserResponseMessage>();
+                return Task.CompletedTask;
+            });
         return fixture;
     }
 
     private static Response<T> CreateResponse<T>(T message) where T : class
     {
-        var response = new Mock<Response<T>>();
-        response.SetupGet(value => value.Message).Returns(message);
-        return response.Object;
+        var response = Substitute.For<Response<T>>();
+        response.Message.Returns(message);
+        return response;
     }
 
     private static SignInUserRequestMessage CreateRequest() => new(
@@ -320,8 +312,9 @@ public sealed class SignInUserRequestConsumerTests
 
     private sealed class ContextFixture
     {
-        public ContextFixture(Mock<ConsumeContext<SignInUserRequestMessage>> context) => Context = context;
-        public Mock<ConsumeContext<SignInUserRequestMessage>> Context { get; }
+        public ContextFixture(ConsumeContext<SignInUserRequestMessage> context) => Context = context;
+        public ConsumeContext<SignInUserRequestMessage> Context { get; }
         public SignInUserResponseMessage? Response { get; set; }
     }
 }
+#pragma warning restore CA2012

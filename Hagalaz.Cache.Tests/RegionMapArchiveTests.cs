@@ -4,7 +4,7 @@ using Hagalaz.Cache.Logic.Codecs;
 using Hagalaz.Cache.Maps;
 using Hagalaz.Cache.Models;
 using Hagalaz.Cache.Types;
-using Moq;
+using NSubstitute;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests;
@@ -22,24 +22,24 @@ public sealed class RegionMapArchiveTests
     [InlineData(RegionMapFile.UnderwaterLandscape, "ul50_50")]
     public void Locate_FindsEachKindByItsStoredName(RegionMapFile kind, string name)
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store(name, [1]);
 
-        Assert.Equal(index.FileOf(name), new RegionMapArchive(index.Cache.Object).Locate(Region, kind));
-        Assert.Null(new RegionMapArchive(index.Cache.Object).Locate(Region + 1, kind));
+        Assert.Equal(index.FileOf(name), new RegionMapArchive(index.Cache).Locate(Region, kind));
+        Assert.Null(new RegionMapArchive(index.Cache).Locate(Region + 1, kind));
     }
 
     [Fact]
     public void ListRegions_ListsRegionsWithTerrainOrLandscapeFromOneTableRead()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("m50_50", [1]);
         index.Store("l50_50", [1]);
         index.Store("m50_51", [1]);
         index.Store("um50_52", [1]);
         index.Store("n50_53", [1]);
 
-        var regions = new RegionMapArchive(index.Cache.Object).ListRegions().Value;
+        var regions = new RegionMapArchive(index.Cache).ListRegions().Value;
 
         Assert.Equal(
             [new RegionMapEntry(Region, 50, 50, index.FileOf("m50_50"), index.FileOf("l50_50")), new RegionMapEntry(Region + 1, 50, 51, index.FileOf("m50_51"), null)],
@@ -50,22 +50,22 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ListRegions_FailsWithoutNamedReferenceMetadata()
     {
-        var index = new FakeIndex { Named = false };
+        using var index = new FakeIndex { Named = false };
 
-        Assert.True(new RegionMapArchive(index.Cache.Object).ListRegions().HasError<RegionMapNamesMissingError>());
-        Assert.False(new RegionMapArchive(index.Cache.Object).HasNamedFiles);
+        Assert.True(new RegionMapArchive(index.Cache).ListRegions().HasError<RegionMapNamesMissingError>());
+        Assert.False(new RegionMapArchive(index.Cache).HasNamedFiles);
     }
 
     [Fact]
     public void Revisions_ReadsTheVersionsOfSeveralRegionsFromOneTableRead()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("m50_50", [1]);
         index.Store("m50_50", [2]);
         index.Store("l50_50", [1]);
         index.Store("m50_51", [1]);
 
-        var revisions = new RegionMapArchive(index.Cache.Object).Revisions([Region, Region + 1, Region + 2]);
+        var revisions = new RegionMapArchive(index.Cache).Revisions([Region, Region + 1, Region + 2]);
 
         Assert.Equal(new RegionMapRevision(1, 0), revisions[Region]);
         Assert.Equal(new RegionMapRevision(0, -1), revisions[Region + 1]);
@@ -76,10 +76,10 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ReadTerrain_DecodesTheTilesAndTrailer()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("m50_50", StoredTerrain);
 
-        var terrain = new RegionMapArchive(index.Cache.Object).ReadTerrain(Region).Value;
+        var terrain = new RegionMapArchive(index.Cache).ReadTerrain(Region).Value;
 
         Assert.Equal(DecodeTerrain(StoredTerrain)[0].Underlays, terrain.Planes[0].Underlays);
         Assert.NotNull(terrain.Atmosphere);
@@ -89,10 +89,10 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ReadTerrain_ReportsATruncatedTrailerAsTerrainWithDefaultLighting()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("m50_50", [.. new byte[4 * 64 * 64], 0, 1]);
 
-        var terrain = new RegionMapArchive(index.Cache.Object).ReadTerrain(Region).Value;
+        var terrain = new RegionMapArchive(index.Cache).ReadTerrain(Region).Value;
 
         Assert.True(terrain.TrailerTruncated);
         Assert.Null(terrain.Atmosphere);
@@ -101,9 +101,9 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void Reads_ReportAbsentAndUnreadableFilesWithTheirRegionAndKind()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("m50_50", [51]);
-        var archive = new RegionMapArchive(index.Cache.Object);
+        var archive = new RegionMapArchive(index.Cache);
 
         var unreadable = Assert.Single(archive.ReadTerrain(Region).Errors.OfType<RegionMapFileUnreadableError>());
         var absent = Assert.Single(archive.ReadLandscape(Region).Errors.OfType<RegionMapFileAbsentError>());
@@ -116,11 +116,11 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ReadLandscape_TreatsAPlacementOutsideTheSourcePlanesAsUnreadable()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         // Object 0 at location (plane 4, 0, 0): the location step is (4 << 12) + 1 as a two-byte smart.
         index.Store("l50_50", [0x01, 0xC0, 0x01, 0x00, 0x00, 0x00]);
 
-        var error = Assert.Single(new RegionMapArchive(index.Cache.Object).ReadLandscape(Region).Errors.OfType<RegionMapFileUnreadableError>());
+        var error = Assert.Single(new RegionMapArchive(index.Cache).ReadLandscape(Region).Errors.OfType<RegionMapFileUnreadableError>());
 
         Assert.IsType<InvalidDataException>(error.Cause);
     }
@@ -128,34 +128,34 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ReadUnderwaterLandscape_PropagatesCancellation()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("ul50_50", StoredLandscape);
 
-        Assert.Throws<OperationCanceledException>(() => new RegionMapArchive(index.Cache.Object).ReadUnderwaterLandscape(Region, new CancellationToken(true)));
+        Assert.Throws<OperationCanceledException>(() => new RegionMapArchive(index.Cache).ReadUnderwaterLandscape(Region, new CancellationToken(true)));
     }
 
     [Fact]
     public void ApplyTerrain_WritesTheChangeAndReportsItVerified()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("m50_50", StoredTerrain);
 
-        Assert.True(new RegionMapArchive(index.Cache.Object).ApplyTerrain(Region, [new MapTerrainTileChange(0, 10, 20, Underlay: 3)], 0).IsSuccess);
+        Assert.True(new RegionMapArchive(index.Cache).ApplyTerrain(Region, [new MapTerrainTileChange(0, 10, 20, Underlay: 3)], 0).IsSuccess);
 
         var planes = DecodeTerrain(index.Read("m50_50"));
         Assert.Equal(3, planes[0].Underlays[10 * 64 + 20]);
         Assert.Equal(CompressionType.Gzip, index.CompressionOf("m50_50"));
-        index.Cache.Verify(api => api.Write(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<IContainer>()), Times.Never);
+        index.Cache.DidNotReceive().Write(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IContainer>());
     }
 
     [Fact]
     public void ApplyTerrain_RefusesAFileWrittenSinceItWasLoaded()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("m50_50", StoredTerrain);
         index.Store("m50_50", StoredTerrain);
 
-        var result = new RegionMapArchive(index.Cache.Object).ApplyTerrain(Region, [new MapTerrainTileChange(0, 10, 20, Underlay: 3)], 0);
+        var result = new RegionMapArchive(index.Cache).ApplyTerrain(Region, [new MapTerrainTileChange(0, 10, 20, Underlay: 3)], 0);
 
         var conflict = Assert.Single(result.Errors.OfType<RegionMapFileConflictError>());
         Assert.Equal((Region, RegionMapFile.Terrain, 0, 1), (conflict.Region, conflict.Kind, conflict.ExpectedVersion, conflict.CurrentVersion));
@@ -165,9 +165,9 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ApplyTerrain_RefusesWhenAnotherChangeLandsBeforeTheWrite()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("m50_50", StoredTerrain);
-        var archive = new RegionMapArchive(index.Cache.Object);
+        var archive = new RegionMapArchive(index.Cache);
         index.BeforeReplace = () =>
         {
             // Another tile change is written after this one read the file but before it writes.
@@ -186,11 +186,11 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ApplyTerrain_ReportsAWriteThatReopensDifferentlyAsUnverified()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("m50_50", StoredTerrain);
         index.AfterReplace = () => index.Store("m50_50", StoredTerrain);
 
-        var result = new RegionMapArchive(index.Cache.Object).ApplyTerrain(Region, [new MapTerrainTileChange(0, 10, 20, Underlay: 3)], 0);
+        var result = new RegionMapArchive(index.Cache).ApplyTerrain(Region, [new MapTerrainTileChange(0, 10, 20, Underlay: 3)], 0);
 
         Assert.True(result.HasError<RegionMapWriteUnverifiedError>());
     }
@@ -198,10 +198,10 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ApplyTerrain_ReportsUnreadableTerrainWithoutWriting()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("m50_50", [51]);
 
-        var result = new RegionMapArchive(index.Cache.Object).ApplyTerrain(Region, [new MapTerrainTileChange(0, 0, 0, Underlay: 3)], 0);
+        var result = new RegionMapArchive(index.Cache).ApplyTerrain(Region, [new MapTerrainTileChange(0, 0, 0, Underlay: 3)], 0);
 
         Assert.True(result.HasError<RegionMapFileUnreadableError>());
         Assert.Equal(0, index.Replacements);
@@ -210,11 +210,11 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ApplyTerrain_WritesNothingWhenTheTilesAlreadyHoldTheChange()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("m50_50", StoredTerrain);
         var underlay = DecodeTerrain(StoredTerrain)[0].Underlays[10 * 64 + 20];
 
-        Assert.True(new RegionMapArchive(index.Cache.Object).ApplyTerrain(Region, [new MapTerrainTileChange(0, 10, 20, Underlay: underlay)], 0).IsSuccess);
+        Assert.True(new RegionMapArchive(index.Cache).ApplyTerrain(Region, [new MapTerrainTileChange(0, 10, 20, Underlay: underlay)], 0).IsSuccess);
 
         Assert.Equal(0, index.Replacements);
     }
@@ -222,23 +222,23 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ApplyTerrain_ReportsAnAbsentTerrain()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
 
-        Assert.True(new RegionMapArchive(index.Cache.Object).ApplyTerrain(Region, [], 0).HasError<RegionMapFileAbsentError>());
+        Assert.True(new RegionMapArchive(index.Cache).ApplyTerrain(Region, [], 0).HasError<RegionMapFileAbsentError>());
     }
 
     [Fact]
     public void ReplaceLandscape_WritesPlacementsKeepingTheStoredCompression()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("l50_50", StoredLandscape, CompressionType.Bzip2);
         MapRenderPlacement[] mine = [new(1, 10, 0, 1, 1, 0)];
 
-        Assert.True(new RegionMapArchive(index.Cache.Object).ReplaceLandscape(Region, mine, 0).IsSuccess);
+        Assert.True(new RegionMapArchive(index.Cache).ReplaceLandscape(Region, mine, 0).IsSuccess);
 
         Assert.Equal(mine, DecodeLandscape(index.Read("l50_50")));
         Assert.Equal(CompressionType.Bzip2, index.CompressionOf("l50_50"));
-        index.Cache.Verify(api => api.Write(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<IContainer>()), Times.Never);
+        index.Cache.DidNotReceive().Write(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IContainer>());
     }
 
     private static readonly int[] Keys = [11, 22, 33, 44];
@@ -246,11 +246,11 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ReplaceLandscape_WithKeysReadsAndWritesTheProtectedFileWithThem()
     {
-        var index = new FakeIndex { ProtectedWith = Keys };
+        using var index = new FakeIndex { ProtectedWith = Keys };
         index.Store("l50_50", StoredLandscape, CompressionType.Bzip2);
         MapRenderPlacement[] mine = [new(1, 10, 0, 1, 1, 0)];
 
-        Assert.True(new RegionMapArchive(index.Cache.Object).ReplaceLandscape(Region, mine, 0, Keys).IsSuccess);
+        Assert.True(new RegionMapArchive(index.Cache).ReplaceLandscape(Region, mine, 0, Keys).IsSuccess);
 
         Assert.Equal(mine, DecodeLandscape(index.Read("l50_50")));
         Assert.Equal(1, index.Replacements);
@@ -259,10 +259,10 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ReplaceLandscape_WithoutKeysRefusesAProtectedFileWithoutWriting()
     {
-        var index = new FakeIndex { ProtectedWith = Keys, BeforeRead = () => throw new InvalidDataException("Encrypted bytes do not decompress.") };
+        using var index = new FakeIndex { ProtectedWith = Keys, BeforeRead = () => throw new InvalidDataException("Encrypted bytes do not decompress.") };
         index.Store("l50_50", StoredLandscape, CompressionType.Bzip2);
 
-        var result = new RegionMapArchive(index.Cache.Object).ReplaceLandscape(Region, [], 0);
+        var result = new RegionMapArchive(index.Cache).ReplaceLandscape(Region, [], 0);
 
         Assert.True(result.HasError<RegionMapFileUnreadableError>());
         Assert.Equal(0, index.Replacements);
@@ -271,11 +271,11 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ReplaceLandscape_WithWrongKeysRefusesWithoutWriting()
     {
-        var index = new FakeIndex { ProtectedWith = Keys };
+        using var index = new FakeIndex { ProtectedWith = Keys };
         index.Store("l50_50", StoredLandscape, CompressionType.Bzip2);
         var before = index.Read("l50_50");
 
-        var result = new RegionMapArchive(index.Cache.Object).ReplaceLandscape(Region, [], 0, [1, 2, 3, 4]);
+        var result = new RegionMapArchive(index.Cache).ReplaceLandscape(Region, [], 0, [1, 2, 3, 4]);
 
         Assert.True(result.HasError<RegionMapFileUnreadableError>());
         Assert.Equal(0, index.Replacements);
@@ -285,10 +285,10 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ReplaceLandscape_WithKeysRefusesAnUncompressedFileThatCannotConfirmThem()
     {
-        var index = new FakeIndex { ProtectedWith = Keys };
+        using var index = new FakeIndex { ProtectedWith = Keys };
         index.Store("l50_50", StoredLandscape, CompressionType.None);
 
-        var result = new RegionMapArchive(index.Cache.Object).ReplaceLandscape(Region, [], 0, Keys);
+        var result = new RegionMapArchive(index.Cache).ReplaceLandscape(Region, [], 0, Keys);
 
         Assert.True(result.HasError<RegionMapFileUnreadableError>());
         Assert.Equal(0, index.Replacements);
@@ -299,19 +299,19 @@ public sealed class RegionMapArchiveTests
     [InlineData(new[] { 1, 2, 3 })]
     public void ReplaceLandscape_RejectsUnusableKeysBeforeReading(int[] keys)
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("l50_50", StoredLandscape);
 
-        Assert.Throws<ArgumentException>(() => new RegionMapArchive(index.Cache.Object).ReplaceLandscape(Region, [], 0, keys));
+        Assert.Throws<ArgumentException>(() => new RegionMapArchive(index.Cache).ReplaceLandscape(Region, [], 0, keys));
         Assert.Equal(0, index.ContainerReads);
     }
 
     [Fact]
     public void ReplaceLandscape_RefusesAStaleVersionWithoutOverwritingTheNewerLandscape()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("l50_50", StoredLandscape);
-        var archive = new RegionMapArchive(index.Cache.Object);
+        var archive = new RegionMapArchive(index.Cache);
         index.BeforeReplace = () =>
         {
             index.BeforeReplace = () => { };
@@ -327,9 +327,9 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ReplaceLandscape_RefusesWhenAnotherSaveLandsBetweenTheLoadAndTheRead()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("l50_50", StoredLandscape);
-        var archive = new RegionMapArchive(index.Cache.Object);
+        var archive = new RegionMapArchive(index.Cache);
         MapRenderPlacement[] newer = [new(2, 10, 0, 2, 2, 0)];
         index.BeforeRead = () =>
         {
@@ -346,11 +346,11 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ReplaceLandscape_ReportsAWriteThatReopensUnreadableAsUnverified()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("l50_50", StoredLandscape);
         index.AfterReplace = () => index.Store("l50_50", [0x80]);
 
-        var result = new RegionMapArchive(index.Cache.Object).ReplaceLandscape(Region, [new MapRenderPlacement(1, 10, 0, 1, 1, 0)], 0);
+        var result = new RegionMapArchive(index.Cache).ReplaceLandscape(Region, [new MapRenderPlacement(1, 10, 0, 1, 1, 0)], 0);
 
         Assert.True(result.HasError<RegionMapWriteUnverifiedError>());
     }
@@ -358,7 +358,7 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ReplaceLandscape_RefusesALandscapeReplacedByAnUnreadableOneBeforeTheWrite()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("l50_50", StoredLandscape);
         index.BeforeReplace = () =>
         {
@@ -366,7 +366,7 @@ public sealed class RegionMapArchiveTests
             index.Store("l50_50", [0x80]);
         };
 
-        var result = new RegionMapArchive(index.Cache.Object).ReplaceLandscape(Region, [], 0);
+        var result = new RegionMapArchive(index.Cache).ReplaceLandscape(Region, [], 0);
 
         Assert.True(result.HasError<RegionMapFileConflictError>());
         Assert.Equal([0x80], index.Read("l50_50"));
@@ -375,10 +375,10 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ReplaceLandscape_WritesNothingWhenThePlacementsAreTheStoredOnes()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
         index.Store("l50_50", StoredLandscape);
 
-        var result = new RegionMapArchive(index.Cache.Object).ReplaceLandscape(Region, DecodeLandscape(StoredLandscape), 0);
+        var result = new RegionMapArchive(index.Cache).ReplaceLandscape(Region, DecodeLandscape(StoredLandscape), 0);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(0, index.Replacements);
@@ -387,9 +387,9 @@ public sealed class RegionMapArchiveTests
     [Fact]
     public void ReplaceLandscape_ReportsAnAbsentLandscape()
     {
-        var index = new FakeIndex();
+        using var index = new FakeIndex();
 
-        Assert.True(new RegionMapArchive(index.Cache.Object).ReplaceLandscape(Region, [], 0).HasError<RegionMapFileAbsentError>());
+        Assert.True(new RegionMapArchive(index.Cache).ReplaceLandscape(Region, [], 0).HasError<RegionMapFileAbsentError>());
     }
 
     private static MapRenderPlacement[] DecodeLandscape(byte[] data)
@@ -407,34 +407,42 @@ public sealed class RegionMapArchiveTests
     private static byte[] Fixture(string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "maps", name));
 
     /// <summary>Index 5 in memory: named files whose version rises with every write, and a compare-and-swap like the cache's.</summary>
-    private sealed class FakeIndex
+    private sealed class FakeIndex : IDisposable
     {
         private readonly Dictionary<string, (int File, byte[] Data, CompressionType Compression, int Version)> _files = new();
 
         public FakeIndex()
         {
-            Cache.Setup(api => api.GetFileId(5, It.IsAny<string>())).Returns((int _, string name) => _files.TryGetValue(name, out var file) ? file.File : -1);
-            Cache.Setup(api => api.ReadReferenceTable(5)).Returns(() =>
+            Cache.GetFileId(5, Arg.Any<string>()).Returns(callInfo =>
+                _files.TryGetValue(callInfo.Arg<string>()!, out var file) ? file.File : -1);
+            Cache.ReadReferenceTable(5).Returns(_ =>
             {
                 TableReads++;
                 return Table();
             });
-            Cache.Setup(api => api.ReadContainer(5, It.IsAny<int>())).Returns((int _, int file) =>
+            Cache.ReadContainer(5, Arg.Any<int>()).Returns(callInfo =>
             {
                 BeforeRead();
                 ContainerReads++;
+                var file = callInfo.ArgAt<int>(1);
                 var stored = _files.Values.Single(entry => entry.File == file);
                 return new Container(stored.Compression, new MemoryStream(stored.Data));
             });
-            Cache.Setup(api => api.ReadContainer(5, It.IsAny<int>(), It.IsAny<int[]>())).Returns((int _, int file, int[] keys) =>
+            Cache.ReadContainer(5, Arg.Any<int>(), Arg.Any<int[]>()).Returns(callInfo =>
             {
+                var file = callInfo.ArgAt<int>(1);
+                var keys = callInfo.ArgAt<int[]>(2);
                 if (ProtectedWith is null || !keys.SequenceEqual(ProtectedWith)) throw new InvalidDataException("Wrong XTEA keys.");
                 var stored = _files.Values.Single(entry => entry.File == file);
                 return new Container(stored.Compression, new MemoryStream(stored.Data));
             });
-            Cache.Setup(api => api.TryReplaceContainer(5, It.IsAny<int>(), It.IsAny<byte[]>(), It.IsAny<IContainer>(), It.IsAny<int[]>()))
-                .Returns((int _, int file, byte[] expected, IContainer replacement, int[] keys) =>
+            Cache.TryReplaceContainer(5, Arg.Any<int>(), Arg.Any<byte[]>(), Arg.Any<IContainer>(), Arg.Any<int[]>())
+                .Returns(callInfo =>
                 {
+                    var file = callInfo.ArgAt<int>(1);
+                    var expected = callInfo.ArgAt<byte[]>(2);
+                    var replacement = callInfo.ArgAt<IContainer>(3);
+                    var keys = callInfo.ArgAt<int[]>(4);
                     Assert.Equal(ProtectedWith, keys);
                     var name = _files.Single(entry => entry.Value.File == file).Key;
                     if (!expected.AsSpan().SequenceEqual(_files[name].Data)) return false;
@@ -442,10 +450,13 @@ public sealed class RegionMapArchiveTests
                     Store(name, replacement.Data.ToArray(), replacement.CompressionType);
                     return true;
                 });
-            Cache.Setup(api => api.TryReplaceContainer(5, It.IsAny<int>(), It.IsAny<byte[]>(), It.IsAny<IContainer>()))
-                .Returns((int _, int file, byte[] expected, IContainer replacement) =>
+            Cache.TryReplaceContainer(5, Arg.Any<int>(), Arg.Any<byte[]>(), Arg.Any<IContainer>())
+                .Returns(callInfo =>
                 {
                     BeforeReplace();
+                    var file = callInfo.ArgAt<int>(1);
+                    var expected = callInfo.ArgAt<byte[]>(2);
+                    var replacement = callInfo.ArgAt<IContainer>(3);
                     var name = _files.Single(entry => entry.Value.File == file).Key;
                     if (!expected.AsSpan().SequenceEqual(_files[name].Data)) return false;
                     Replacements++;
@@ -456,7 +467,7 @@ public sealed class RegionMapArchiveTests
         }
 
         public int[]? ProtectedWith { get; set; }
-        public Mock<ICacheAPI> Cache { get; } = new(MockBehavior.Strict);
+        public ICacheAPI Cache { get; } = Substitute.For<ICacheAPI>();
         public bool Named { get; init; } = true;
         public Action BeforeReplace { get; set; } = () => { };
         public Action AfterReplace { get; set; } = () => { };
@@ -475,17 +486,45 @@ public sealed class RegionMapArchiveTests
         public byte[] Read(string name) => _files[name].Data;
         public CompressionType CompressionOf(string name) => _files[name].Compression;
 
+        public void Dispose()
+        {
+            foreach (var call in Cache.ReceivedCalls())
+            {
+                var name = call.GetMethodInfo().Name;
+                var args = call.GetArguments();
+                Assert.True(
+                    name is nameof(ICacheAPI.GetFileId) or nameof(ICacheAPI.ReadReferenceTable) or nameof(ICacheAPI.ReadContainer) or nameof(ICacheAPI.TryReplaceContainer)
+                    && args.Length > 0 && args[0] is 5,
+                    $"Unexpected ICacheAPI call: {name}({string.Join(", ", args)})");
+            }
+        }
+
         private IReferenceTable Table()
         {
-            var table = new Mock<IReferenceTable>();
-            table.Setup(t => t.Flags).Returns(Named ? ReferenceTableFlags.Identifiers : 0);
-            table.Setup(t => t.Entries).Returns(() => _files.ToDictionary(
+            var table = Substitute.For<IReferenceTable>();
+            table.Flags.Returns(Named ? ReferenceTableFlags.Identifiers : 0);
+            table.Entries.Returns(_ => _files.ToDictionary(
                 entry => entry.Value.File,
-                entry => Mock.Of<IReferenceTableEntry>(e => e.Id == ReferenceTable.CalculateId(entry.Key) && e.Version == entry.Value.Version)));
-            table.Setup(t => t.GetFileId(It.IsAny<string>())).Returns((string name) => _files.TryGetValue(name, out var file) ? file.File : -1);
-            table.Setup(t => t.GetEntry(It.IsAny<int>())).Returns((int file) =>
-                _files.Values.Where(entry => entry.File == file).Select(entry => Mock.Of<IReferenceTableEntry>(e => e.Version == entry.Version)).SingleOrDefault());
-            return table.Object;
+                entry =>
+                {
+                    var tableEntry = Substitute.For<IReferenceTableEntry>();
+                    tableEntry.Id.Returns(ReferenceTable.CalculateId(entry.Key));
+                    tableEntry.Version.Returns(entry.Value.Version);
+                    return tableEntry;
+                }));
+            table.GetFileId(Arg.Any<string>()).Returns(callInfo =>
+                _files.TryGetValue(callInfo.Arg<string>()!, out var file) ? file.File : -1);
+            table.GetEntry(Arg.Any<int>()).Returns(callInfo =>
+            {
+                var file = callInfo.Arg<int>();
+                return _files.Values.Where(entry => entry.File == file).Select(entry =>
+                {
+                    var tableEntry = Substitute.For<IReferenceTableEntry>();
+                    tableEntry.Version.Returns(entry.Version);
+                    return tableEntry;
+                }).SingleOrDefault();
+            });
+            return table;
         }
     }
 }

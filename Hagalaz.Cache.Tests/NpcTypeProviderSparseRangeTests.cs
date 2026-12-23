@@ -5,7 +5,7 @@ using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Cache.Abstractions.Types.Factories;
 using Hagalaz.Cache.Models;
 using Hagalaz.Cache.Types.Providers;
-using Moq;
+using NSubstitute;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests;
@@ -20,42 +20,43 @@ public sealed class NpcTypeProviderSparseRangeTests
         Assert.Null(table.GetEntry(1));
         Assert.NotNull(table.GetEntry(2));
 
-        var cache = new Mock<ICacheAPI>();
-        cache.Setup(current => current.ReadReferenceTable(18)).Returns(table);
+        var cache = Substitute.For<ICacheAPI>();
+        cache.ReadReferenceTable(18).Returns(table);
         var firstArchive = CreateArchive();
         var lastArchive = CreateArchive();
-        cache.Setup(current => current.ReadArchive(18, 0)).Returns(firstArchive);
-        cache.Setup(current => current.ReadArchive(18, 2)).Returns(lastArchive);
-        cache.Setup(current => current.Read(18, 0, 0)).Returns(() => new MemoryStream());
-        cache.Setup(current => current.Read(18, 2, 0)).Returns(() => new MemoryStream());
+        cache.ReadArchive(18, 0).Returns(firstArchive);
+        cache.ReadArchive(18, 2).Returns(lastArchive);
+        cache.Read(18, 0, 0).Returns(_ => new MemoryStream());
+        cache.Read(18, 2, 0).Returns(_ => new MemoryStream());
 
-        var firstType = new Mock<INpcType>().Object;
-        var lastType = new Mock<INpcType>().Object;
-        var codec = new Mock<INpcTypeCodec>();
-        codec.Setup(current => current.Decode(0, It.IsAny<MemoryStream>())).Returns(firstType);
-        codec.Setup(current => current.Decode(256, It.IsAny<MemoryStream>())).Returns(lastType);
+        var firstType = Substitute.For<INpcType>();
+        var lastType = Substitute.For<INpcType>();
+        var codec = Substitute.For<INpcTypeCodec>();
+        codec.Decode(0, Arg.Any<MemoryStream>()).Returns(firstType);
+        codec.Decode(256, Arg.Any<MemoryStream>()).Returns(lastType);
         var fallbacks = new Dictionary<int, INpcType>();
-        var factory = new Mock<ITypeFactory<INpcType>>();
-        factory.Setup(current => current.CreateType(It.IsAny<int>())).Returns((int typeId) =>
+        var factory = Substitute.For<ITypeFactory<INpcType>>();
+        factory.CreateType(Arg.Any<int>()).Returns(callInfo =>
         {
+            var typeId = callInfo.Arg<int>();
             if (!fallbacks.TryGetValue(typeId, out var fallback))
             {
-                fallback = new Mock<INpcType>().Object;
+                fallback = Substitute.For<INpcType>();
                 fallbacks.Add(typeId, fallback);
             }
 
             return fallback;
         });
-        var hook = new Mock<ITypeEventHook<INpcType>>();
-        var provider = new NpcTypeProvider(cache.Object, codec.Object, factory.Object, hook.Object);
+        var hook = Substitute.For<ITypeEventHook<INpcType>>();
+        var provider = new NpcTypeProvider(cache, codec, factory, hook);
 
         var range = provider.GetRange(0, 257);
 
         Assert.Equal(257, range.Length);
-        cache.Verify(current => current.ReadArchive(18, 0), Times.Once);
-        cache.Verify(current => current.ReadArchive(18, 1), Times.Never);
-        cache.Verify(current => current.ReadArchive(18, 2), Times.Once);
-        hook.Verify(current => current.AfterDecode(provider, It.Is<INpcType[]>(types => types.Length == 257)), Times.Once);
+        cache.Received(1).ReadArchive(18, 0);
+        cache.DidNotReceive().ReadArchive(18, 1);
+        cache.Received(1).ReadArchive(18, 2);
+        hook.Received(1).AfterDecode(provider, Arg.Is<INpcType[]>(types => types != null && types.Length == 257));
 
         for (var typeId = 0; typeId < range.Length; typeId++)
         {

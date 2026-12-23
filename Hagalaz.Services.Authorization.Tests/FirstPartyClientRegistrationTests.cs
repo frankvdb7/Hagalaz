@@ -1,6 +1,7 @@
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
 using Hagalaz.Services.Authorization.Services;
 using Microsoft.Extensions.Configuration;
-using Moq;
+using NSubstitute;
 using OpenIddict.Abstractions;
 using OpenIddictConstants = OpenIddict.Abstractions.OpenIddictConstants;
 using HagalazScopes = Hagalaz.Authorization.Constants.Scopes;
@@ -14,21 +15,22 @@ namespace Hagalaz.Services.Authorization.Tests
         public async Task RegisterIfMissingAsync_WhenAllClientsAreMissing_CreatesClientsWithSeparatePermissions()
         {
             // Arrange
-            var applicationManager = new Mock<IOpenIddictApplicationManager>();
+            var applicationManager = Substitute.For<IOpenIddictApplicationManager>();
             applicationManager
-                .Setup(manager => manager.FindByClientIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                .Returns(() => ValueTask.FromResult<object?>(null));
+                .FindByClientIdAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+                .Returns(_ => ValueTask.FromResult<object?>(null));
 
             var createdDescriptors = new Dictionary<string, OpenIddictApplicationDescriptor>();
             applicationManager
-                .Setup(manager => manager.CreateAsync(
-                    It.IsAny<OpenIddictApplicationDescriptor>(),
-                    It.IsAny<CancellationToken>()))
-                .Callback<OpenIddictApplicationDescriptor, CancellationToken>((descriptor, _) =>
-                    createdDescriptors.Add(descriptor.ClientId!, descriptor))
-                .Returns(() => ValueTask.FromResult(new object()));
+                .CreateAsync(Arg.Any<OpenIddictApplicationDescriptor>(), Arg.Any<CancellationToken>())
+                .Returns(callInfo =>
+                {
+                    var descriptor = callInfo.Arg<OpenIddictApplicationDescriptor>()!;
+                    createdDescriptors.Add(descriptor.ClientId!, descriptor);
+                    return ValueTask.FromResult(new object());
+                });
 
-            var registration = CreateRegistration(applicationManager.Object);
+            var registration = CreateRegistration(applicationManager);
 
             // Act
             await registration.RegisterIfMissingAsync();
@@ -64,12 +66,10 @@ namespace Hagalaz.Services.Authorization.Tests
             });
             var updated = CaptureUpdate(applicationManager, existingNormalClient);
             applicationManager
-                .Setup(manager => manager.CreateAsync(
-                    It.IsAny<OpenIddictApplicationDescriptor>(),
-                    It.IsAny<CancellationToken>()))
-                .Returns(() => ValueTask.FromResult(new object()));
+                .CreateAsync(Arg.Any<OpenIddictApplicationDescriptor>(), Arg.Any<CancellationToken>())
+                .Returns(_ => ValueTask.FromResult(new object()));
 
-            var registration = CreateRegistration(applicationManager.Object);
+            var registration = CreateRegistration(applicationManager);
 
             // Act
             await registration.RegisterIfMissingAsync();
@@ -86,17 +86,13 @@ namespace Hagalaz.Services.Authorization.Tests
                     OpenIddictConstants.Permissions.Prefixes.Scope + HagalazScopes.CharactersApi
                 },
                 updatedDescriptor.Permissions.ToArray());
-            applicationManager.Verify(
-                manager => manager.UpdateAsync(
-                    existingNormalClient,
-                    It.IsAny<OpenIddictApplicationDescriptor>(),
-                    It.IsAny<CancellationToken>()),
-                Times.Once);
-            applicationManager.Verify(
-                manager => manager.CreateAsync(
-                    It.Is<OpenIddictApplicationDescriptor>(descriptor => descriptor.ClientId == "storm-admin"),
-                    It.IsAny<CancellationToken>()),
-                Times.Once);
+            await applicationManager.Received(1).UpdateAsync(
+                existingNormalClient,
+                Arg.Any<OpenIddictApplicationDescriptor>(),
+                Arg.Any<CancellationToken>());
+            await applicationManager.Received(1).CreateAsync(
+                Arg.Is<OpenIddictApplicationDescriptor>(descriptor => descriptor != null && descriptor.ClientId == "storm-admin"),
+                Arg.Any<CancellationToken>());
         }
 
         [TestMethod]
@@ -109,32 +105,24 @@ namespace Hagalaz.Services.Authorization.Tests
             SetupPopulate(applicationManager, existingNormalClient, descriptor =>
                 descriptor.Permissions.Add(OpenIddictConstants.Permissions.Prefixes.Scope + HagalazScopes.CharactersApi));
 
-            var registration = CreateRegistration(applicationManager.Object);
+            var registration = CreateRegistration(applicationManager);
 
             // Act
             await registration.RegisterIfMissingAsync();
 
             // Assert
-            applicationManager.Verify(
-                manager => manager.CreateAsync(
-                    It.IsAny<OpenIddictApplicationDescriptor>(),
-                    It.IsAny<CancellationToken>()),
-                Times.Never);
-            applicationManager.Verify(
-                manager => manager.UpdateAsync(
-                    It.IsAny<object>(),
-                    It.IsAny<OpenIddictApplicationDescriptor>(),
-                    It.IsAny<CancellationToken>()),
-                Times.Never);
-            applicationManager.Verify(
-                manager => manager.PopulateAsync(
-                    It.IsAny<OpenIddictApplicationDescriptor>(),
-                    existingNormalClient,
-                    It.IsAny<CancellationToken>()),
-                Times.Once);
-            applicationManager.Verify(
-                manager => manager.FindByClientIdAsync("storm-admin", It.IsAny<CancellationToken>()),
-                Times.Once);
+            await applicationManager.DidNotReceive().CreateAsync(
+                Arg.Any<OpenIddictApplicationDescriptor>(),
+                Arg.Any<CancellationToken>());
+            await applicationManager.DidNotReceive().UpdateAsync(
+                Arg.Any<object>(),
+                Arg.Any<OpenIddictApplicationDescriptor>(),
+                Arg.Any<CancellationToken>());
+            await applicationManager.Received(1).PopulateAsync(
+                Arg.Any<OpenIddictApplicationDescriptor>(),
+                existingNormalClient,
+                Arg.Any<CancellationToken>());
+            await applicationManager.Received(1).FindByClientIdAsync("storm-admin", Arg.Any<CancellationToken>());
         }
 
         [TestMethod]
@@ -155,7 +143,7 @@ namespace Hagalaz.Services.Authorization.Tests
             });
             var updated = CaptureUpdate(applicationManager, existingCacheServiceClient);
 
-            var registration = CreateRegistration(applicationManager.Object);
+            var registration = CreateRegistration(applicationManager);
 
             await registration.RegisterIfMissingAsync();
 
@@ -167,17 +155,13 @@ namespace Hagalaz.Services.Authorization.Tests
             CollectionAssert.AreEquivalent(
                 new[] { OpenIddictConstants.Permissions.Endpoints.Introspection },
                 updatedDescriptor.Permissions.ToArray());
-            applicationManager.Verify(
-                manager => manager.UpdateAsync(
-                    existingCacheServiceClient,
-                    It.IsAny<OpenIddictApplicationDescriptor>(),
-                    It.IsAny<CancellationToken>()),
-                Times.Once);
-            applicationManager.Verify(
-                manager => manager.CreateAsync(
-                    It.IsAny<OpenIddictApplicationDescriptor>(),
-                    It.IsAny<CancellationToken>()),
-                Times.Never);
+            await applicationManager.Received(1).UpdateAsync(
+                existingCacheServiceClient,
+                Arg.Any<OpenIddictApplicationDescriptor>(),
+                Arg.Any<CancellationToken>());
+            await applicationManager.DidNotReceive().CreateAsync(
+                Arg.Any<OpenIddictApplicationDescriptor>(),
+                Arg.Any<CancellationToken>());
         }
 
         [TestMethod]
@@ -195,7 +179,7 @@ namespace Hagalaz.Services.Authorization.Tests
             });
             var updated = CaptureUpdate(applicationManager, existingCharactersClient);
 
-            await CreateRegistration(applicationManager.Object).RegisterIfMissingAsync();
+            await CreateRegistration(applicationManager).RegisterIfMissingAsync();
 
             var updatedDescriptor = updated();
             Assert.IsNotNull(updatedDescriptor);
@@ -203,31 +187,29 @@ namespace Hagalaz.Services.Authorization.Tests
             CollectionAssert.AreEquivalent(
                 new[] { OpenIddictConstants.Permissions.Endpoints.Introspection },
                 updatedDescriptor.Permissions.ToArray());
-            applicationManager.Verify(
-                manager => manager.UpdateAsync(
-                    existingCharactersClient,
-                    It.IsAny<OpenIddictApplicationDescriptor>(),
-                    It.IsAny<CancellationToken>()),
-                Times.Once);
+            await applicationManager.Received(1).UpdateAsync(
+                existingCharactersClient,
+                Arg.Any<OpenIddictApplicationDescriptor>(),
+                Arg.Any<CancellationToken>());
         }
 
         [TestMethod]
         public async Task RegisterIfMissingAsync_WhenCharactersSecretIsMissing_Throws()
         {
-            var applicationManager = new Mock<IOpenIddictApplicationManager>();
+            var applicationManager = Substitute.For<IOpenIddictApplicationManager>();
             var configuration = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Security:Introspection:ClientSecret"] = "cache-service-test-secret"
                 })
                 .Build();
-            var registration = new FirstPartyClientRegistration(applicationManager.Object, configuration);
+            var registration = new FirstPartyClientRegistration(applicationManager, configuration);
 
             await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => registration.RegisterIfMissingAsync());
         }
 
         /// <summary>A manager that finds the given clients (null when missing) and checks the cache client's secret.</summary>
-        private static Mock<IOpenIddictApplicationManager> CreateManager(
+        private static IOpenIddictApplicationManager CreateManager(
             object? existingNormalClient,
             object? existingAdminClient,
             object existingCacheServiceClient,
@@ -236,50 +218,50 @@ namespace Hagalaz.Services.Authorization.Tests
             bool charactersSecretMatches = true)
         {
             existingCharactersServiceClient ??= new object();
-            var applicationManager = new Mock<IOpenIddictApplicationManager>();
+            var applicationManager = Substitute.For<IOpenIddictApplicationManager>();
             foreach (var (clientId, client) in new[] { ("storm-app", existingNormalClient), ("storm-admin", existingAdminClient), ("cache-service-1", existingCacheServiceClient), ("characters-service-1", existingCharactersServiceClient) })
             {
                 applicationManager
-                    .Setup(manager => manager.FindByClientIdAsync(clientId, It.IsAny<CancellationToken>()))
-                    .Returns(() => ValueTask.FromResult(client));
+                    .FindByClientIdAsync(clientId, Arg.Any<CancellationToken>())
+                    .Returns(_ => ValueTask.FromResult(client));
             }
             applicationManager
-                .Setup(manager => manager.ValidateClientSecretAsync(
+                .ValidateClientSecretAsync(
                     existingCacheServiceClient,
                     "cache-service-test-secret",
-                    It.IsAny<CancellationToken>()))
-                .Returns(() => ValueTask.FromResult(cacheSecretMatches));
+                    Arg.Any<CancellationToken>())
+                .Returns(_ => ValueTask.FromResult(cacheSecretMatches));
             applicationManager
-                .Setup(manager => manager.ValidateClientSecretAsync(
+                .ValidateClientSecretAsync(
                     existingCharactersServiceClient,
                     "characters-service-test-secret",
-                    It.IsAny<CancellationToken>()))
-                .Returns(() => ValueTask.FromResult(charactersSecretMatches));
+                    Arg.Any<CancellationToken>())
+                .Returns(_ => ValueTask.FromResult(charactersSecretMatches));
             return applicationManager;
         }
 
-        private static void SetupPopulate(Mock<IOpenIddictApplicationManager> applicationManager, object client, Action<OpenIddictApplicationDescriptor> populate)
+        private static void SetupPopulate(IOpenIddictApplicationManager applicationManager, object client, Action<OpenIddictApplicationDescriptor> populate)
         {
             applicationManager
-                .Setup(manager => manager.PopulateAsync(
-                    It.IsAny<OpenIddictApplicationDescriptor>(),
-                    client,
-                    It.IsAny<CancellationToken>()))
-                .Callback<OpenIddictApplicationDescriptor, object, CancellationToken>((descriptor, _, _) => populate(descriptor))
-                .Returns(() => new ValueTask());
+                .PopulateAsync(Arg.Any<OpenIddictApplicationDescriptor>(), client, Arg.Any<CancellationToken>())
+                .Returns(callInfo =>
+                {
+                    populate(callInfo.Arg<OpenIddictApplicationDescriptor>()!);
+                    return ValueTask.CompletedTask;
+                });
         }
 
         /// <summary>Captures the descriptor passed to UpdateAsync for the client; call the returned function after the act step.</summary>
-        private static Func<OpenIddictApplicationDescriptor?> CaptureUpdate(Mock<IOpenIddictApplicationManager> applicationManager, object client)
+        private static Func<OpenIddictApplicationDescriptor?> CaptureUpdate(IOpenIddictApplicationManager applicationManager, object client)
         {
             OpenIddictApplicationDescriptor? updated = null;
             applicationManager
-                .Setup(manager => manager.UpdateAsync(
-                    client,
-                    It.IsAny<OpenIddictApplicationDescriptor>(),
-                    It.IsAny<CancellationToken>()))
-                .Callback<object, OpenIddictApplicationDescriptor, CancellationToken>((_, descriptor, _) => updated = descriptor)
-                .Returns(() => new ValueTask());
+                .UpdateAsync(client, Arg.Any<OpenIddictApplicationDescriptor>(), Arg.Any<CancellationToken>())
+                .Returns(callInfo =>
+                {
+                    updated = callInfo.Arg<OpenIddictApplicationDescriptor>();
+                    return ValueTask.CompletedTask;
+                });
             return () => updated;
         }
 
@@ -336,3 +318,4 @@ namespace Hagalaz.Services.Authorization.Tests
         }
     }
 }
+#pragma warning restore CA2012

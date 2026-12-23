@@ -9,12 +9,12 @@ CI SHALL fail pull requests when the .NET build emits a compiler or analyzer war
 - **THEN** the warning gate passes even if historical warnings remain elsewhere
 
 #### Scenario: Changed source contains a warning
-- **WHEN** the build reports a warning on an added or modified source line
-- **THEN** the warning gate fails and identifies its location through a CI annotation
+- **WHEN** the build reports a warning on an added or modified source line in a pull request with `pull-requests: write` access
+- **THEN** the warning gate fails and posts an inline pull request review comment at its source location
 
 #### Scenario: A warning is outside changed lines
 - **WHEN** a diagnostic is located exclusively outside the added or modified lines
-- **THEN** that diagnostic does not fail the changed-line warning gate
+- **THEN** that diagnostic does not produce a review comment or fail the changed-line warning gate
 
 ### Requirement: Existing build verification is preserved
 
@@ -28,6 +28,6 @@ CI SHALL use the existing build to obtain diagnostics and SHALL preserve ordinar
 - **WHEN** CI runs on a main-branch push
 - **THEN** it does not attempt pull-request warning filtering
 
-#### Scenario: The pull request comes from a fork
-- **WHEN** CI runs with read-only repository and pull-request permissions
-- **THEN** the warning gate reports annotations and enforces the same changed-line policy
+#### Scenario: The pull request comes from a fork or read-only bot
+- **WHEN** CI runs without write permission to post pull-request reviews (such as a forked pull request or `dependabot[bot]`)
+- **THEN** the warning gate falls back to `github-pr-annotations` and enforces the same changed-line policy
