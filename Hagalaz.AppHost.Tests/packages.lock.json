@@ -402,17 +402,11 @@
       },
       "MessagePack": {
         "type": "Transitive",
-        "resolved": "2.5.302",
-        "contentHash": "5DZsKli4dMEpm/glcMAheuO8/IesfaTskbfsuvgnQwWFKS5FN7Z6yNx+5F+UW94E+9N2qt8Zs63/XVzpLsElgA==",
+        "resolved": "4.1.2",
+        "contentHash": "8CsjMfy56ivujRm3bhJAZGHfDQOXRthGdKfq/ZmKLXOCK+qXUGwdZTvTwLknkDkZy6ux2j3iGZdtFjM8v0bYQA==",
         "dependencies": {
-          "MessagePack.Annotations": "2.5.302",
-          "Microsoft.NET.StringTools": "17.6.3"
+          "SerializerFoundation": "1.4.2"
         }
-      },
-      "MessagePack.Annotations": {
-        "type": "Transitive",
-        "resolved": "2.5.302",
-        "contentHash": "PTHQHbMJzx1VtUUCpnvPavD7o5X9s2dAJ4uQHAP2kBCwJKICpPTZq0qxzbB4/6iJJiIxem8zlxyfldGAx1SjSQ=="
       },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
@@ -992,6 +986,11 @@
           "Microsoft.Extensions.Primitives": "5.0.1"
         }
       },
+      "SerializerFoundation": {
+        "type": "Transitive",
+        "resolved": "1.4.2",
+        "contentHash": "EA0K1OxHMO04Av1UTkuSEOkS2ZEAThACSZKz6HTY5tzCAUOBMAB+mBFLdEhz8VU6FRZ5CSqarsLl04HWBgTmjA=="
+      },
       "StackExchange.Redis": {
         "type": "Transitive",
         "resolved": "2.13.1",
@@ -1044,7 +1043,8 @@
           "Aspire.Hosting.MySql": "[13.4.6, )",
           "Aspire.Hosting.Orchestration.linux-x64": "[13.4.6, )",
           "Aspire.Hosting.RabbitMQ": "[13.4.6, )",
-          "Aspire.Hosting.Redis": "[13.4.6, )"
+          "Aspire.Hosting.Redis": "[13.4.6, )",
+          "MessagePack": "[4.1.2, )"
         }
       }
     }
