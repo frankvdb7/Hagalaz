@@ -225,8 +225,10 @@ public sealed class TypeMutatorTests
                 var name = call.GetMethodInfo().Name;
                 var args = call.GetArguments();
                 Assert.True(
-                    name is nameof(ICacheAPI.ReadReferenceTable) or nameof(ICacheAPI.Read) or nameof(ICacheAPI.ReplaceArchiveMember)
-                    && args.Length > 0 && Equals(args[0], (int)_typeData.IndexId),
+                    (name, args.Length) is (nameof(ICacheAPI.ReadReferenceTable), 1)
+                        or (nameof(ICacheAPI.Read), 3)
+                        or (nameof(ICacheAPI.ReplaceArchiveMember), 4)
+                    && Equals(args[0], (int)_typeData.IndexId),
                     $"Unexpected ICacheAPI call: {name}({string.Join(", ", args)})");
             }
         }

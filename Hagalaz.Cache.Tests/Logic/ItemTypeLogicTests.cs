@@ -47,7 +47,7 @@ namespace Hagalaz.Cache.Tests.Logic
         public void HasSpecialBar_ShouldReturnFalse_WhenExtraDataIsNull()
         {
             // Arrange
-            _itemType.ExtraData.Returns((Dictionary<int, object>?)null);
+            _itemType.ExtraData.Returns(_ => null);
 
             // Act
             var result = _itemType.HasSpecialBar();
@@ -88,7 +88,7 @@ namespace Hagalaz.Cache.Tests.Logic
         public void GetQuestId_ShouldReturnNegativeOne_WhenExtraDataIsNull()
         {
             // Arrange
-            _itemType.ExtraData.Returns((Dictionary<int, object>?)null);
+            _itemType.ExtraData.Returns(_ => null);
 
             // Act
             var result = _itemType.GetQuestId();
@@ -129,7 +129,7 @@ namespace Hagalaz.Cache.Tests.Logic
         public void GetAttackSpeed_ShouldReturnDefault_WhenExtraDataIsNull()
         {
             // Arrange
-            _itemType.ExtraData.Returns((Dictionary<int, object>?)null);
+            _itemType.ExtraData.Returns(_ => null);
 
             // Act
             var result = _itemType.GetAttackSpeed();

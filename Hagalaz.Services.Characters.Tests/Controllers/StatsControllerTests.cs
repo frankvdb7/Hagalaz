@@ -80,7 +80,7 @@ namespace Hagalaz.Services.Characters.Tests.Controllers
             response.Message.Returns(expectedResult);
 
             _getCharacterStatisticsQuery.GetResponse<GetCharacterStatisticsResult>(
-                Arg.Is<GetCharacterStatisticsQuery>(q => q.MasterId == (uint)id), default, default)
+                Arg.Is<GetCharacterStatisticsQuery>(q => q != null && q.MasterId == (uint)id), default, default)
                 .Returns(response);
         }
 
@@ -106,7 +106,7 @@ namespace Hagalaz.Services.Characters.Tests.Controllers
             response.Message.Returns(expectedResult);
 
             _getAllCharacterStatisticsQuery.GetResponse<GetAllCharacterStatisticsResult>(
-                Arg.Is<GetAllCharacterStatisticsQuery>(q => q.Sort != null && q.Sort.Experience == SortType.Desc), default, default)
+                Arg.Is<GetAllCharacterStatisticsQuery>(q => q != null && q.Sort != null && q.Sort.Experience == SortType.Desc), default, default)
                 .Returns(response);
 
             // Act
