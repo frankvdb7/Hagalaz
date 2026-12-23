@@ -1,7 +1,7 @@
 using Hagalaz.Cache.Abstractions.Logic.Codecs;
 using Hagalaz.Cache.Logic.Codecs;
 using Microsoft.Extensions.DependencyInjection;
-using Moq;
+using NSubstitute;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Abstractions.Logic;
@@ -89,14 +89,14 @@ namespace Hagalaz.Cache.Extensions.Tests
                 FileAccess.ReadWrite,
                 FileShare.ReadWrite);
 
-            var loader = new Mock<IFileStoreLoader>();
-            loader.Setup(current => current.Open(It.IsAny<string>())).Returns(() => new FileStore(
+            var loader = Substitute.For<IFileStoreLoader>();
+            loader.Open(Arg.Any<string>()).Returns(_ => new FileStore(
                     OpenStoreFile("main_file_cache.dat2"),
                     [OpenStoreFile("main_file_cache.idx0")],
                     OpenStoreFile("main_file_cache.idx255"),
                     new IndexCodec(),
                     new SectorCodec()));
-            _services.AddSingleton(loader.Object);
+            _services.AddSingleton(loader);
             _services.AddGameCache();
 
             try
@@ -114,8 +114,8 @@ namespace Hagalaz.Cache.Extensions.Tests
         [Fact]
         public void AddGameCache_UsesConfiguredSnapshotCapacityThroughNormalOptionsBinding()
         {
-            var store = new Mock<IFileStore>();
-            store.SetupGet(current => current.IndexFileCount).Returns(255);
+            var store = Substitute.For<IFileStore>();
+            store.IndexFileCount.Returns(255);
             byte[] containerBytes;
             using (var data = new MemoryStream([3, 4, 5]))
             {
@@ -124,18 +124,18 @@ namespace Hagalaz.Cache.Extensions.Tests
                     containerBytes = container.Encode(false);
                 }
             }
-            store.Setup(current => current.Read(0, 0)).Returns(() => new MemoryStream(containerBytes));
+            store.Read(0, 0).Returns(_ => new MemoryStream(containerBytes));
 
-            var entry = new Mock<IReferenceTableEntry>();
-            entry.SetupGet(current => current.Capacity).Returns(1);
-            var table = new Mock<IReferenceTable>();
-            table.SetupGet(current => current.Capacity).Returns(1);
-            table.Setup(current => current.GetEntry(0)).Returns(entry.Object);
-            var referenceTables = new Mock<IReferenceTableProvider>();
-            referenceTables.Setup(current => current.ReadReferenceTable(0)).Returns(table.Object);
+            var entry = Substitute.For<IReferenceTableEntry>();
+            entry.Capacity.Returns(1);
+            var table = Substitute.For<IReferenceTable>();
+            table.Capacity.Returns(1);
+            table.GetEntry(0).Returns(entry);
+            var referenceTables = Substitute.For<IReferenceTableProvider>();
+            referenceTables.ReadReferenceTable(0).Returns(table);
 
-            _services.AddSingleton(store.Object);
-            _services.AddSingleton(referenceTables.Object);
+            _services.AddSingleton(store);
+            _services.AddSingleton(referenceTables);
             _services.AddGameCache(options => options.ArchiveSnapshotCacheSizeBytes = 0);
             using var serviceProvider = _services.BuildServiceProvider();
             var cache = serviceProvider.GetRequiredService<ICacheAPI>();
@@ -145,16 +145,16 @@ namespace Hagalaz.Cache.Extensions.Tests
 
             Assert.Equal(new byte[] { 3, 4, 5 }, first.ToArray());
             Assert.Equal(new byte[] { 3, 4, 5 }, second.ToArray());
-            store.Verify(current => current.Read(0, 0), Times.Exactly(2));
+            store.Received(2).Read(0, 0);
             Assert.Equal(64L * 1024 * 1024, new CacheOptions().ArchiveSnapshotCacheSizeBytes);
         }
 
         [Fact]
         public void AddGameCache_RejectsNegativeSnapshotCapacityAtConstruction()
         {
-            _services.AddSingleton(Mock.Of<IFileStore>());
-            _services.AddSingleton(Mock.Of<IReferenceTableProvider>());
-            _services.AddSingleton(Mock.Of<ICacheWriter>());
+            _services.AddSingleton(Substitute.For<IFileStore>());
+            _services.AddSingleton(Substitute.For<IReferenceTableProvider>());
+            _services.AddSingleton(Substitute.For<ICacheWriter>());
             _services.AddGameCache(options => options.ArchiveSnapshotCacheSizeBytes = -1);
             using var serviceProvider = _services.BuildServiceProvider();
 

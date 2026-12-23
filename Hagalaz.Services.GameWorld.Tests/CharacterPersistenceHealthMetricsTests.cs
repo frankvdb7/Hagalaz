@@ -43,7 +43,7 @@ public sealed class CharacterPersistenceHealthMetricsTests
     public async Task FlushAsync_PeriodicPartialFailure_IsNotReportedAsSuccess()
     {
         var harness = new FlushHarness();
-        harness.Persistence.PersistAsync(42, Arg.Any<CharacterModel>(), false, Arg.Any<CancellationToken>())
+        harness.Persistence.PersistAsync(42, 7L, Arg.Any<CharacterModel>(), false, Arg.Any<CancellationToken>())
             .Returns<Task<CharacterPersistenceReceipt?>>(_ => throw new InvalidOperationException("outbox"));
         using var spy = new MeterListenerSpy(MeterName);
 
@@ -57,7 +57,7 @@ public sealed class CharacterPersistenceHealthMetricsTests
     public async Task FlushAsync_ShutdownPartialFailure_RecordsFailureAndStillThrows()
     {
         var harness = new FlushHarness();
-        harness.Persistence.PersistAsync(42, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
+        harness.Persistence.PersistAsync(42, 7L, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
             .Returns<Task<CharacterPersistenceReceipt?>>(_ => throw new InvalidOperationException("outbox"));
         using var spy = new MeterListenerSpy(MeterName);
 
@@ -73,7 +73,7 @@ public sealed class CharacterPersistenceHealthMetricsTests
         var harness = new FlushHarness();
         using var cancellation = new CancellationTokenSource();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.Persistence.PersistAsync(42, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
+        harness.Persistence.PersistAsync(42, 7L, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
             .Returns(async callInfo =>
             {
                 started.TrySetResult();
@@ -237,25 +237,29 @@ public sealed class CharacterPersistenceHealthMetricsTests
         {
             Character = Substitute.For<ICharacter>();
             Character.MasterId.Returns(42u);
+            var session = Substitute.For<IGameSession>();
+            session.SessionGeneration.Returns(7L);
+            Character.Session.Returns(session);
             Persistence = Substitute.For<ICharacterPersistenceService>();
-            Persistence.PersistAsync(Arg.Any<uint>(), Arg.Any<CharacterModel>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            Persistence.PersistAsync(Arg.Any<uint>(), Arg.Any<long>(), Arg.Any<CharacterModel>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
                 .Returns(Task.FromResult<CharacterPersistenceReceipt?>(null));
             Dehydration = Substitute.For<ICharacterDehydrationService>();
             Dehydration.Dehydrate(Character).Returns(new CharacterModel());
             Logout = Substitute.For<ICharacterLogoutService>();
-            Logout.IsPendingLogout(42u).Returns(false);
+            var persistenceState = new CharacterPersistenceState();
+            persistenceState.Initialize(42u, 0, 7L);
             var provider = new ServiceCollection()
                 .AddScoped(_ => Persistence)
                 .AddScoped(_ => Dehydration)
                 .AddScoped(_ => Logout)
-                .AddSingleton(new CharacterPersistenceState())
-                .AddScoped<CharacterSnapshotCapture>()
                 .BuildServiceProvider();
             Worker = new CharacterDehydrationWorkerService(
                 NullLogger<CharacterDehydrationWorkerService>.Instance,
                 provider,
                 new SingleCharacterStore(Character),
-                new InlineTaskScheduler());
+                new InlineTaskScheduler(),
+                persistenceState,
+                new CharacterLogoutState());
         }
 
         public ICharacter Character { get; }
@@ -285,18 +289,19 @@ public sealed class CharacterPersistenceHealthMetricsTests
             character.Session.Returns(session);
 
             var state = new CharacterLogoutState();
-            Assert.IsTrue(state.TryBeginLogout(character, out _));
-            Assert.IsTrue(state.SetSnapshot(character, new CharacterModel { SnapshotRevision = 1 }));
+            var start = state.TryBeginLogout(character);
+            Assert.AreEqual(LogoutStartStatus.NeedsDetach, start.Status);
+            Assert.IsTrue(state.RecordDetachedSnapshot(character, new CharacterModel { SnapshotRevision = 1 }, start.DetachCompletion!));
             if (eligible)
             {
-                Assert.IsTrue(state.MarkRecoveryEligible(character));
+                state.MarkDetachCleanupFailed(character, start.DetachCompletion!);
             }
 
             var persistenceState = new CharacterPersistenceState();
-            persistenceState.InitializeRevision(42, 0, 7);
+            persistenceState.Initialize(42, 0, 7);
             var receipt = new CharacterPersistenceReceipt(42, Guid.NewGuid(), 1);
             var persistence = Substitute.For<ICharacterPersistenceService>();
-            persistence.PersistAsync(42, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
+            persistence.PersistAsync(42, 7, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
                 .Returns(Task.FromResult<CharacterPersistenceReceipt?>(receipt));
             persistence.WaitForAcknowledgementAsync(receipt, Arg.Any<CancellationToken>())
                 .Returns(Task.FromResult(outcome));
@@ -315,7 +320,8 @@ public sealed class CharacterPersistenceHealthMetricsTests
                     Substitute.For<IGameMediator>(),
                     persistenceState,
                     persistence,
-                    sessions)
+                    sessions,
+                    NullLogger<CharacterLogoutService>.Instance)
             };
         }
     }

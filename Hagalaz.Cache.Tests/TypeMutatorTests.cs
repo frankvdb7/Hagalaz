@@ -5,7 +5,7 @@ using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Cache.Logic.Codecs;
 using Hagalaz.Cache.Types;
 using Hagalaz.Cache.Types.Data;
-using Moq;
+using NSubstitute;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests;
@@ -17,7 +17,7 @@ public sealed class TypeMutatorTests
     [Fact]
     public void Read_DecodesTheStoredEntry()
     {
-        var cache = new FakeTypeCache(new NpcTypeData());
+        using var cache = new FakeTypeCache(new NpcTypeData());
         cache.Store(Npc, Encode(new NpcTypeCodec(), new NpcType(Npc) { Name = "Guard", CombatLevel = 21 }));
 
         var read = Mutator(cache).Read(Npc);
@@ -29,7 +29,8 @@ public sealed class TypeMutatorTests
     [Fact]
     public void Read_ReportsAMissingEntryAsAbsent()
     {
-        var read = Mutator(new FakeTypeCache(new NpcTypeData())).Read(Npc);
+        using var cache = new FakeTypeCache(new NpcTypeData());
+        var read = Mutator(cache).Read(Npc);
 
         Assert.True(read.HasError<TypeAbsentError>());
     }
@@ -37,7 +38,7 @@ public sealed class TypeMutatorTests
     [Fact]
     public void Read_ReportsAnUndecodableEntryAsUnreadable()
     {
-        var cache = new FakeTypeCache(new NpcTypeData());
+        using var cache = new FakeTypeCache(new NpcTypeData());
         cache.Store(Npc, []);
 
         var read = ByteMutator(cache).Read(Npc);
@@ -48,7 +49,7 @@ public sealed class TypeMutatorTests
     [Fact]
     public void Mutate_WritesTheChangedEntry()
     {
-        var cache = new FakeTypeCache(new NpcTypeData());
+        using var cache = new FakeTypeCache(new NpcTypeData());
         cache.Store(Npc, Encode(new NpcTypeCodec(), new NpcType(Npc) { Name = "Guard", CombatLevel = 21 }));
 
         var result = Mutator(cache).Mutate(Npc, npc => npc.CombatLevel = 40);
@@ -63,7 +64,7 @@ public sealed class TypeMutatorTests
     [Fact]
     public void Mutate_DoesNotWriteAnUnchangedEditEvenWhenTheStoredBytesAreNotCanonical()
     {
-        var cache = new FakeTypeCache(new NpcTypeData());
+        using var cache = new FakeTypeCache(new NpcTypeData());
         // Decodes to the same value as its canonical encoding [5], like a stored item whose opcodes are in another order.
         cache.Store(Npc, [5, 99]);
 
@@ -77,7 +78,7 @@ public sealed class TypeMutatorTests
     public void Mutate_PersistsNoValuesDerivedForTheGameFromNoteTemplates()
     {
         var codec = new ItemTypeCodec();
-        var cache = new FakeTypeCache(new ItemTypeData());
+        using var cache = new FakeTypeCache(new ItemTypeData());
         cache.Store(20139, Encode(codec, new ItemType(20139) { Name = "Stored name", NoteId = 20140, NoteTemplateId = 799, Value = 50 }));
 
         var result = new TypeMutator<IItemType>(cache.Api, codec, new ItemTypeData()).Mutate(20139, item => ((ItemType)item).Value = 75);
@@ -92,7 +93,7 @@ public sealed class TypeMutatorTests
     [Fact]
     public void Mutate_ThrowsAndWritesNothingWhenTheEncodingIsNotStable()
     {
-        var cache = new FakeTypeCache(new NpcTypeData());
+        using var cache = new FakeTypeCache(new NpcTypeData());
         cache.Store(Npc, [1]);
         var mutator = new TypeMutator<CountedType>(cache.Api, new ByteCodec(drift: 1), new NpcTypeData());
 
@@ -103,7 +104,7 @@ public sealed class TypeMutatorTests
     [Fact]
     public void Mutate_WritesNothingForAMissingOrUndecodableEntry()
     {
-        var cache = new FakeTypeCache(new NpcTypeData());
+        using var cache = new FakeTypeCache(new NpcTypeData());
         cache.Store(Npc + 1, []);
         var mutator = ByteMutator(cache);
 
@@ -115,7 +116,7 @@ public sealed class TypeMutatorTests
     [Fact]
     public void Replace_WritesTheReplacementOverAnUndecodableEntry()
     {
-        var cache = new FakeTypeCache(new NpcTypeData());
+        using var cache = new FakeTypeCache(new NpcTypeData());
         cache.Store(Npc, []);
 
         var result = ByteMutator(cache).Replace(Npc, new CountedType(Npc) { Count = 9 });
@@ -127,7 +128,7 @@ public sealed class TypeMutatorTests
     [Fact]
     public void Replace_WritesTheReplacementOverAnEntryThatDecodesButCannotBeEncoded()
     {
-        var cache = new FakeTypeCache(new NpcTypeData());
+        using var cache = new FakeTypeCache(new NpcTypeData());
         cache.Store(Npc, [200]);
 
         var result = new TypeMutator<CountedType>(cache.Api, new ByteCodec(maximumEncodable: 100), new NpcTypeData())
@@ -140,7 +141,7 @@ public sealed class TypeMutatorTests
     [Fact]
     public void Replace_ReportsAMissingEntryAsAbsentWithoutWriting()
     {
-        var cache = new FakeTypeCache(new NpcTypeData());
+        using var cache = new FakeTypeCache(new NpcTypeData());
 
         var result = Mutator(cache).Replace(Npc, new NpcType(Npc) { Name = "Replacement" });
 
@@ -151,7 +152,7 @@ public sealed class TypeMutatorTests
     [Fact]
     public void Replace_DoesNotWriteAReplacementEqualToTheStoredEntry()
     {
-        var cache = new FakeTypeCache(new NpcTypeData());
+        using var cache = new FakeTypeCache(new NpcTypeData());
         cache.Store(Npc, Encode(new NpcTypeCodec(), new NpcType(Npc) { Name = "Guard" }));
 
         var result = Mutator(cache).Replace(Npc, new NpcType(Npc) { Name = "Guard" });
@@ -173,7 +174,7 @@ public sealed class TypeMutatorTests
     private static INpcType Decode(ITypeCodec<INpcType> codec, byte[] data) => codec.Decode(Npc, new MemoryStream(data));
 
     /// <summary>A definition type index whose members are stored at the position equal to their member ID.</summary>
-    private sealed class FakeTypeCache
+    private sealed class FakeTypeCache : IDisposable
     {
         private readonly Hagalaz.Cache.Abstractions.Types.Data.ITypeData _typeData;
         private readonly Dictionary<(int Archive, int Entry), byte[]> _members = new();
@@ -181,23 +182,34 @@ public sealed class TypeMutatorTests
         public FakeTypeCache(Hagalaz.Cache.Abstractions.Types.Data.ITypeData typeData)
         {
             _typeData = typeData;
-            var api = new Mock<ICacheAPI>(MockBehavior.Strict);
-            api.Setup(cache => cache.ReadReferenceTable(typeData.IndexId)).Returns(() =>
+            var api = Substitute.For<ICacheAPI>();
+            api.ReadReferenceTable(typeData.IndexId).Returns(_ =>
             {
-                var table = new Mock<IReferenceTable>();
-                table.Setup(t => t.GetEntry(It.IsAny<int>(), It.IsAny<int>())).Returns((int archive, int entry) =>
-                    _members.ContainsKey((archive, entry)) ? Mock.Of<IReferenceTableChildEntry>(child => child.Index == entry) : null);
-                return table.Object;
+                var table = Substitute.For<IReferenceTable>();
+                table.GetEntry(Arg.Any<int>(), Arg.Any<int>()).Returns(callInfo =>
+                {
+                    var archive = callInfo.ArgAt<int>(0);
+                    var entry = callInfo.ArgAt<int>(1);
+                    if (!_members.ContainsKey((archive, entry)))
+                    {
+                        return null;
+                    }
+
+                    var child = Substitute.For<IReferenceTableChildEntry>();
+                    child.Index.Returns(entry);
+                    return child;
+                });
+                return table;
             });
-            api.Setup(cache => cache.Read(typeData.IndexId, It.IsAny<int>(), It.IsAny<int>()))
-                .Returns((int _, int archive, int position) => new MemoryStream(_members[(archive, position)]));
-            api.Setup(cache => cache.ReplaceArchiveMember(typeData.IndexId, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<ReadOnlyMemory<byte>>()))
-                .Callback((int _, int archive, int entry, ReadOnlyMemory<byte> data) =>
+            api.Read(typeData.IndexId, Arg.Any<int>(), Arg.Any<int>())
+                .Returns(callInfo => new MemoryStream(_members[(callInfo.ArgAt<int>(1), callInfo.ArgAt<int>(2))]));
+            api.When(cache => cache.ReplaceArchiveMember(typeData.IndexId, Arg.Any<int>(), Arg.Any<int>(), Arg.Any<ReadOnlyMemory<byte>>()))
+                .Do(callInfo =>
                 {
                     Writes++;
-                    _members[(archive, entry)] = data.ToArray();
+                    _members[(callInfo.ArgAt<int>(1), callInfo.ArgAt<int>(2))] = callInfo.ArgAt<ReadOnlyMemory<byte>>(3).ToArray();
                 });
-            Api = api.Object;
+            Api = api;
         }
 
         public ICacheAPI Api { get; }
@@ -205,6 +217,21 @@ public sealed class TypeMutatorTests
 
         public void Store(int typeId, byte[] data) => _members[(_typeData.GetArchiveId(typeId), _typeData.GetArchiveEntryId(typeId))] = data;
         public byte[] Stored(int typeId) => _members[(_typeData.GetArchiveId(typeId), _typeData.GetArchiveEntryId(typeId))];
+
+        public void Dispose()
+        {
+            foreach (var call in Api.ReceivedCalls())
+            {
+                var name = call.GetMethodInfo().Name;
+                var args = call.GetArguments();
+                Assert.True(
+                    (name, args.Length) is (nameof(ICacheAPI.ReadReferenceTable), 1)
+                        or (nameof(ICacheAPI.Read), 3)
+                        or (nameof(ICacheAPI.ReplaceArchiveMember), 4)
+                    && Equals(args[0], (int)_typeData.IndexId),
+                    $"Unexpected ICacheAPI call: {name}({string.Join(", ", args)})");
+            }
+        }
     }
 
     private sealed class CountedType(int id) : IType

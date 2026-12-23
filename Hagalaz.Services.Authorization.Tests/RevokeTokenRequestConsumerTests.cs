@@ -1,9 +1,10 @@
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
 using Hagalaz.Authorization.Messages;
 using Hagalaz.Services.Authorization.Consumers;
 using MassTransit;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Moq;
+using NSubstitute;
 using OpenIddict.Abstractions;
 using OpenIddict.Core;
 using OpenIddict.EntityFrameworkCore.Models;
@@ -22,15 +23,15 @@ public sealed class RevokeTokenRequestConsumerTests
         var applicationManager = CreateApplicationManager();
         var context = CreateContext("authorization-a");
 
-        await new RevokeTokenRequestConsumer(tokenManager.Object, applicationManager.Object, authorizationManager.Object)
-            .Consume(context.Context.Object);
+        await new RevokeTokenRequestConsumer(tokenManager, applicationManager, authorizationManager)
+            .Consume(context.Context);
 
         Assert.IsTrue(context.Response!.Succeeded);
-        tokenManager.Verify(manager => manager.RevokeByAuthorizationIdAsync(
-            "authorization-a", It.IsAny<CancellationToken>()), Times.Once);
-        authorizationManager.Verify(manager => manager.TryRevokeAsync(
-            It.Is<OpenIddictEntityFrameworkCoreAuthorization>(value => value.Id == "authorization-a"),
-            It.IsAny<CancellationToken>()), Times.Once);
+        await tokenManager.Received(1).RevokeByAuthorizationIdAsync(
+            "authorization-a", Arg.Any<CancellationToken>());
+        await authorizationManager.Received(1).TryRevokeAsync(
+            Arg.Is<OpenIddictEntityFrameworkCoreAuthorization>(value => value != null && value.Id == "authorization-a"),
+            Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -41,14 +42,14 @@ public sealed class RevokeTokenRequestConsumerTests
         var applicationManager = CreateApplicationManager();
         var context = CreateContext("authorization-a");
 
-        await new RevokeTokenRequestConsumer(tokenManager.Object, applicationManager.Object, authorizationManager.Object)
-            .Consume(context.Context.Object);
+        await new RevokeTokenRequestConsumer(tokenManager, applicationManager, authorizationManager)
+            .Consume(context.Context);
 
         Assert.IsTrue(context.Response!.Succeeded);
-        tokenManager.Verify(manager => manager.RevokeByAuthorizationIdAsync(
-            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-        authorizationManager.Verify(manager => manager.TryRevokeAsync(
-            It.IsAny<OpenIddictEntityFrameworkCoreAuthorization>(), It.IsAny<CancellationToken>()), Times.Never);
+        await tokenManager.DidNotReceive().RevokeByAuthorizationIdAsync(
+            Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await authorizationManager.DidNotReceive().TryRevokeAsync(
+            Arg.Any<OpenIddictEntityFrameworkCoreAuthorization>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -59,14 +60,14 @@ public sealed class RevokeTokenRequestConsumerTests
         var applicationManager = CreateApplicationManager();
         var context = CreateContext("missing-authorization");
 
-        await new RevokeTokenRequestConsumer(tokenManager.Object, applicationManager.Object, authorizationManager.Object)
-            .Consume(context.Context.Object);
+        await new RevokeTokenRequestConsumer(tokenManager, applicationManager, authorizationManager)
+            .Consume(context.Context);
 
         Assert.IsTrue(context.Response!.Succeeded);
-        tokenManager.Verify(manager => manager.RevokeByAuthorizationIdAsync(
-            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-        tokenManager.Verify(manager => manager.RevokeBySubjectAsync(
-            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        await tokenManager.DidNotReceive().RevokeByAuthorizationIdAsync(
+            Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await tokenManager.DidNotReceive().RevokeBySubjectAsync(
+            Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -77,45 +78,44 @@ public sealed class RevokeTokenRequestConsumerTests
         var applicationManager = CreateApplicationManager();
         var context = CreateContext("authorization-a");
 
-        await new RevokeTokenRequestConsumer(tokenManager.Object, applicationManager.Object, authorizationManager.Object)
-            .Consume(context.Context.Object);
+        await new RevokeTokenRequestConsumer(tokenManager, applicationManager, authorizationManager)
+            .Consume(context.Context);
 
         Assert.IsTrue(context.Response!.Succeeded);
-        tokenManager.Verify(manager => manager.RevokeByAuthorizationIdAsync(
-            "authorization-a", It.IsAny<CancellationToken>()), Times.Once);
-        authorizationManager.Verify(manager => manager.TryRevokeAsync(
-            It.IsAny<OpenIddictEntityFrameworkCoreAuthorization>(), It.IsAny<CancellationToken>()), Times.Never);
+        await tokenManager.Received(1).RevokeByAuthorizationIdAsync(
+            "authorization-a", Arg.Any<CancellationToken>());
+        await authorizationManager.DidNotReceive().TryRevokeAsync(
+            Arg.Any<OpenIddictEntityFrameworkCoreAuthorization>(), Arg.Any<CancellationToken>());
     }
 
-    private static Mock<OpenIddictTokenManager<OpenIddictEntityFrameworkCoreToken>> CreateTokenManager()
+    private static OpenIddictTokenManager<OpenIddictEntityFrameworkCoreToken> CreateTokenManager()
     {
-        var manager = new Mock<OpenIddictTokenManager<OpenIddictEntityFrameworkCoreToken>>(
-            new Mock<IOpenIddictTokenCache<OpenIddictEntityFrameworkCoreToken>>().Object,
+        var manager = Substitute.For<OpenIddictTokenManager<OpenIddictEntityFrameworkCoreToken>>(
+            Substitute.For<IOpenIddictTokenCache<OpenIddictEntityFrameworkCoreToken>>(),
             NullLogger<OpenIddictTokenManager<OpenIddictEntityFrameworkCoreToken>>.Instance,
-            new Mock<IOptionsMonitor<OpenIddictCoreOptions>>().Object,
-            new Mock<IOpenIddictTokenStore<OpenIddictEntityFrameworkCoreToken>>().Object);
-        manager.Setup(value => value.RevokeByAuthorizationIdAsync(
-                It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns(new ValueTask<long>(1));
+            Substitute.For<IOptionsMonitor<OpenIddictCoreOptions>>(),
+            Substitute.For<IOpenIddictTokenStore<OpenIddictEntityFrameworkCoreToken>>());
+        manager.RevokeByAuthorizationIdAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new ValueTask<long>(1));
         return manager;
     }
 
-    private static Mock<OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication>> CreateApplicationManager()
+    private static OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication> CreateApplicationManager()
     {
         var application = new OpenIddictEntityFrameworkCoreApplication { Id = "application-id" };
-        var manager = new Mock<OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication>>(
-            new Mock<IOpenIddictApplicationCache<OpenIddictEntityFrameworkCoreApplication>>().Object,
+        var manager = Substitute.For<OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication>>(
+            Substitute.For<IOpenIddictApplicationCache<OpenIddictEntityFrameworkCoreApplication>>(),
             NullLogger<OpenIddictApplicationManager<OpenIddictEntityFrameworkCoreApplication>>.Instance,
-            new Mock<IOptionsMonitor<OpenIddictCoreOptions>>().Object,
-            new Mock<IOpenIddictApplicationStore<OpenIddictEntityFrameworkCoreApplication>>().Object);
-        manager.Setup(value => value.FindByClientIdAsync("world-client", It.IsAny<CancellationToken>()))
-            .Returns(new ValueTask<OpenIddictEntityFrameworkCoreApplication?>(application));
-        manager.Setup(value => value.GetIdAsync(application, It.IsAny<CancellationToken>()))
-            .Returns(new ValueTask<string?>("application-id"));
+            Substitute.For<IOptionsMonitor<OpenIddictCoreOptions>>(),
+            Substitute.For<IOpenIddictApplicationStore<OpenIddictEntityFrameworkCoreApplication>>());
+        manager.FindByClientIdAsync("world-client", Arg.Any<CancellationToken>())
+            .Returns(_ => new ValueTask<OpenIddictEntityFrameworkCoreApplication?>(application));
+        manager.GetIdAsync(application, Arg.Any<CancellationToken>())
+            .Returns(_ => new ValueTask<string?>("application-id"));
         return manager;
     }
 
-    private static Mock<OpenIddictAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization>> CreateAuthorizationManager(
+    private static OpenIddictAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization> CreateAuthorizationManager(
         string? authorizationId,
         string? subject,
         string? applicationId,
@@ -125,44 +125,47 @@ public sealed class RevokeTokenRequestConsumerTests
         var authorization = authorizationId == null
             ? null
             : new OpenIddictEntityFrameworkCoreAuthorization { Id = authorizationId };
-        var manager = new Mock<OpenIddictAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization>>(
-            new Mock<IOpenIddictAuthorizationCache<OpenIddictEntityFrameworkCoreAuthorization>>().Object,
+        var manager = Substitute.For<OpenIddictAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization>>(
+            Substitute.For<IOpenIddictAuthorizationCache<OpenIddictEntityFrameworkCoreAuthorization>>(),
             NullLogger<OpenIddictAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization>>.Instance,
-            new Mock<IOptionsMonitor<OpenIddictCoreOptions>>().Object,
-            new Mock<IOpenIddictAuthorizationStore<OpenIddictEntityFrameworkCoreAuthorization>>().Object);
-        manager.Setup(value => value.FindByIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns(new ValueTask<OpenIddictEntityFrameworkCoreAuthorization?>(authorization));
+            Substitute.For<IOptionsMonitor<OpenIddictCoreOptions>>(),
+            Substitute.For<IOpenIddictAuthorizationStore<OpenIddictEntityFrameworkCoreAuthorization>>());
+        manager.FindByIdAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new ValueTask<OpenIddictEntityFrameworkCoreAuthorization?>(authorization));
         if (authorization != null)
         {
-            manager.Setup(value => value.GetSubjectAsync(authorization, It.IsAny<CancellationToken>()))
-                .Returns(new ValueTask<string?>(subject));
-            manager.Setup(value => value.GetApplicationIdAsync(authorization, It.IsAny<CancellationToken>()))
-                .Returns(new ValueTask<string?>(applicationId));
-            manager.Setup(value => value.GetStatusAsync(authorization, It.IsAny<CancellationToken>()))
-                .Returns(new ValueTask<string?>(status));
-            manager.Setup(value => value.TryRevokeAsync(authorization, It.IsAny<CancellationToken>()))
-                .Returns(new ValueTask<bool>(tryRevoke));
+            manager.GetSubjectAsync(authorization, Arg.Any<CancellationToken>())
+                .Returns(_ => new ValueTask<string?>(subject));
+            manager.GetApplicationIdAsync(authorization, Arg.Any<CancellationToken>())
+                .Returns(_ => new ValueTask<string?>(applicationId));
+            manager.GetStatusAsync(authorization, Arg.Any<CancellationToken>())
+                .Returns(_ => new ValueTask<string?>(status));
+            manager.TryRevokeAsync(authorization, Arg.Any<CancellationToken>())
+                .Returns(_ => new ValueTask<bool>(tryRevoke));
         }
         return manager;
     }
 
     private static ContextFixture CreateContext(string authorizationId)
     {
-        var context = new Mock<ConsumeContext<RevokeTokenRequestMessage>>();
+        var context = Substitute.For<ConsumeContext<RevokeTokenRequestMessage>>();
         var fixture = new ContextFixture(context);
-        context.SetupGet(value => value.Message)
-            .Returns(new RevokeTokenRequestMessage("world-client", "42", authorizationId));
-        context.SetupGet(value => value.CancellationToken).Returns(CancellationToken.None);
-        context.Setup(value => value.RespondAsync(It.IsAny<RevokeTokenResponseMessage>()))
-            .Callback<RevokeTokenResponseMessage>(message => fixture.Response = message)
-            .Returns(Task.CompletedTask);
+        context.Message.Returns(new RevokeTokenRequestMessage("world-client", "42", authorizationId));
+        context.CancellationToken.Returns(CancellationToken.None);
+        context.RespondAsync(Arg.Any<RevokeTokenResponseMessage>())
+            .Returns(callInfo =>
+            {
+                fixture.Response = callInfo.Arg<RevokeTokenResponseMessage>();
+                return Task.CompletedTask;
+            });
         return fixture;
     }
 
     private sealed class ContextFixture
     {
-        public ContextFixture(Mock<ConsumeContext<RevokeTokenRequestMessage>> context) => Context = context;
-        public Mock<ConsumeContext<RevokeTokenRequestMessage>> Context { get; }
+        public ContextFixture(ConsumeContext<RevokeTokenRequestMessage> context) => Context = context;
+        public ConsumeContext<RevokeTokenRequestMessage> Context { get; }
         public RevokeTokenResponseMessage? Response { get; set; }
     }
 }
+#pragma warning restore CA2012

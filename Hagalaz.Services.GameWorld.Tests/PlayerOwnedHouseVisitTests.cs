@@ -225,7 +225,7 @@ public sealed class PlayerOwnedHouseVisitTests
         fixture.Scheduler.Tick();
         _ = fixture.Loader.Received(1).LoadAsync(7503, Arg.Any<int[]>(), Arg.Any<CancellationToken>());
 
-        Assert.IsTrue(fixture.Logouts.TryBeginLogout(character, out _));
+        Assert.AreEqual(LogoutStartStatus.NeedsDetach, fixture.Logouts.TryBeginLogout(character).Status);
         release.SetResult(Fixture.Template());
         await fixture.TickUntil(() => fixture.Scheduler.Tasks.Count == 0);
         Assert.AreEqual(0, character.Location.Dimension);

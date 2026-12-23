@@ -1,4 +1,4 @@
-using Moq;
+using NSubstitute;
 using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Abstractions.Logic.Codecs;
 using Hagalaz.Cache.Abstractions.Model;
@@ -9,42 +9,42 @@ namespace Hagalaz.Cache.Tests
 {
     public class CacheWriterTests
     {
-        private readonly Mock<IFileStore> _fileStoreMock;
-        private readonly Mock<IReferenceTableProvider> _referenceTableProviderMock;
-        private readonly Mock<IContainerDecoder> _containerDecoderMock;
-        private readonly Mock<IReferenceTableCodec> _referenceTableCodecMock;
+        private readonly IFileStore _fileStore;
+        private readonly IReferenceTableProvider _referenceTableProvider;
+        private readonly IContainerDecoder _containerDecoder;
+        private readonly IReferenceTableCodec _referenceTableCodec;
         private readonly CacheWriter _cacheWriter;
 
         public CacheWriterTests()
         {
-            _fileStoreMock = new Mock<IFileStore>();
-            _referenceTableProviderMock = new Mock<IReferenceTableProvider>();
-            _containerDecoderMock = new Mock<IContainerDecoder>();
-            _referenceTableCodecMock = new Mock<IReferenceTableCodec>();
-            _cacheWriter = new CacheWriter(_fileStoreMock.Object, _referenceTableProviderMock.Object, _containerDecoderMock.Object, _referenceTableCodecMock.Object);
+            _fileStore = Substitute.For<IFileStore>();
+            _referenceTableProvider = Substitute.For<IReferenceTableProvider>();
+            _containerDecoder = Substitute.For<IContainerDecoder>();
+            _referenceTableCodec = Substitute.For<IReferenceTableCodec>();
+            _cacheWriter = new CacheWriter(_fileStore, _referenceTableProvider, _containerDecoder, _referenceTableCodec);
         }
 
         [Fact]
         public void Write_ShouldWriteToStore()
         {
             // Arrange
-            var containerMock = new Mock<IContainer>();
-            containerMock.Setup(c => c.Encode(false)).Returns(new byte[0]);
-            var referenceTableMock = new Mock<IReferenceTable>();
-            referenceTableMock.Setup(table => table.GetEntry(1)).Returns(new Mock<IReferenceTableEntry>().Object);
-            _referenceTableCodecMock.Setup(rt => rt.Encode(referenceTableMock.Object)).Returns(new MemoryStream());
-            _referenceTableProviderMock.Setup(rtm => rtm.ReadReferenceTable(1)).Returns(referenceTableMock.Object);
+            var container = Substitute.For<IContainer>();
+            container.Encode(false).Returns(new byte[0]);
+            var referenceTable = Substitute.For<IReferenceTable>();
+            referenceTable.GetEntry(1).Returns(Substitute.For<IReferenceTableEntry>());
+            _referenceTableCodec.Encode(referenceTable).Returns(_ => new MemoryStream());
+            _referenceTableProvider.ReadReferenceTable(1).Returns(referenceTable);
 
-            var oldContainerMock = new Mock<IContainer>();
-            oldContainerMock.Setup(c => c.CompressionType).Returns(CompressionType.None);
-            _fileStoreMock.Setup(fs => fs.Read(255, 1)).Returns(new MemoryStream());
-            _containerDecoderMock.Setup(cf => cf.Decode(It.IsAny<MemoryStream>())).Returns(oldContainerMock.Object);
+            var oldContainer = Substitute.For<IContainer>();
+            oldContainer.CompressionType.Returns(CompressionType.None);
+            _fileStore.Read(255, 1).Returns(_ => new MemoryStream());
+            _containerDecoder.Decode(Arg.Any<MemoryStream>()).Returns(oldContainer);
 
             // Act
-            _cacheWriter.Write(1, 1, containerMock.Object);
+            _cacheWriter.Write(1, 1, container);
 
             // Assert
-            _fileStoreMock.Verify(fs => fs.Write(1, 1, It.IsAny<MemoryStream>()), Times.Once);
+            _fileStore.Received(1).Write(1, 1, Arg.Any<MemoryStream>());
         }
     }
 }

@@ -5,7 +5,7 @@ using Hagalaz.Cache.Logic.Codecs;
 using Hagalaz.Cache.Models;
 using Hagalaz.Cache.Types;
 using Hagalaz.Cache.Types.Providers;
-using Moq;
+using NSubstitute;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests;
@@ -24,8 +24,8 @@ public sealed class MapWorldMapRefresherTests
     [Fact]
     public void Refresh_KeepsARefreshOfAnotherRegionThatLandsWhileThisOneIsGenerating()
     {
-        var map = new FakeMaps();
-        var refresher = new MapWorldMapRefresher(map.Cache.Object, new RegionMapArchive(map.Cache.Object), _ => null);
+        using var map = new FakeMaps();
+        var refresher = new MapWorldMapRefresher(map.Cache, new RegionMapArchive(map.Cache), _ => null);
         var interleaved = false;
         map.SetRegion(West, 10, underlay: 4);
         map.SetRegion(East, 11, underlay: 6);
@@ -47,8 +47,8 @@ public sealed class MapWorldMapRefresherTests
     [Fact]
     public void Refresh_RegeneratesARegionSavedAndRefreshedWhileThisRefreshWasGenerating()
     {
-        var map = new FakeMaps();
-        var refresher = new MapWorldMapRefresher(map.Cache.Object, new RegionMapArchive(map.Cache.Object), _ => null);
+        using var map = new FakeMaps();
+        var refresher = new MapWorldMapRefresher(map.Cache, new RegionMapArchive(map.Cache), _ => null);
         var interleaved = false;
         map.SetRegion(West, 10, underlay: 4);
         // A save of the west terrain and its own refresh both land after this refresh generated the old tiles.
@@ -69,46 +69,50 @@ public sealed class MapWorldMapRefresherTests
     [Fact]
     public void Refresh_SkipsARegionInsideTheMapPartWithoutReadingItsFilesWhenMainHasNoBlockForIt()
     {
-        var map = new FakeMaps { Main = Area((32, 39)) };
+        using var map = new FakeMaps { Main = Area((32, 39)) };
         map.SetRegion(East, 11, underlay: 6);
 
-        var result = new MapWorldMapRefresher(map.Cache.Object, new RegionMapArchive(map.Cache.Object), _ => null).Refresh([East]);
+        var result = new MapWorldMapRefresher(map.Cache, new RegionMapArchive(map.Cache), _ => null).Refresh([East]);
 
         Assert.Equal([new MapWorldMapSkip(East, "Region is not on the main world map.")], result.Skipped);
-        map.Cache.Verify(api => api.ReadContainer(5, 11), Times.Never);
+        map.Cache.DidNotReceive().ReadContainer(5, 11);
     }
 
     private static int Underlay(byte[] main, WorldMapAreaFile area, int block) =>
         WorldMapAreaCodec.DecodeRegion(main, area, area.Blocks[block])[0].Layers[0].Underlay;
 
     /// <summary>A strict cache holding the main world map and the region files written to it.</summary>
-    private sealed class FakeMaps
+    private sealed class FakeMaps : IDisposable
     {
         private readonly Dictionary<string, (int File, int Version)> _files = new();
+        private readonly Dictionary<string, int> _regionFileIds = new();
+        private readonly Dictionary<int, byte[]> _regionTerrain = new();
 
         public FakeMaps()
         {
-            Cache.Setup(api => api.GetFileId(23, "main")).Returns(MainFile);
-            Cache.Setup(api => api.GetFileId(23, "details")).Returns(DetailsFile);
-            Cache.Setup(api => api.ReadArchive(23, DetailsFile)).Returns(() =>
+            Cache.GetFileId(23, "main").Returns(MainFile);
+            Cache.GetFileId(23, "details").Returns(DetailsFile);
+            Cache.ReadArchive(23, DetailsFile).Returns(_ =>
             {
                 var archive = new Archive(1);
                 archive.Entries![0] = new MemoryStream(Details);
                 return archive;
             });
-            Cache.Setup(api => api.ReadReferenceTable(5)).Returns(() => Table());
-            Cache.Setup(api => api.ReadContainer(23, MainFile)).Returns(() => new Container(CompressionType.Gzip, new MemoryStream(Main)));
-            Cache.Setup(api => api.TryReplaceContainer(23, MainFile, It.IsAny<byte[]>(), It.IsAny<IContainer>()))
-                .Returns((int _, int _, byte[] expected, IContainer replacement) =>
+            Cache.ReadReferenceTable(5).Returns(_ => Table());
+            Cache.ReadContainer(23, MainFile).Returns(_ => new Container(CompressionType.Gzip, new MemoryStream(Main)));
+            Cache.TryReplaceContainer(23, MainFile, Arg.Any<byte[]>(), Arg.Any<IContainer>())
+                .Returns(callInfo =>
                 {
                     BeforeReplace();
+                    var expected = callInfo.ArgAt<byte[]>(2);
+                    var replacement = callInfo.ArgAt<IContainer>(3);
                     if (!expected.AsSpan().SequenceEqual(Main)) return false;
                     Main = replacement.Data.ToArray();
                     return true;
                 });
         }
 
-        public Mock<ICacheAPI> Cache { get; } = new(MockBehavior.Strict);
+        public ICacheAPI Cache { get; } = Substitute.For<ICacheAPI>();
         public byte[] Main { get; set; } = Area((32, 39), (33, 39));
         public Action BeforeReplace { get; set; } = () => { };
 
@@ -119,19 +123,53 @@ public sealed class MapWorldMapRefresherTests
             var name = $"m{x}_{y}";
             var terrain = MapTerrainPatcher.Patch(new byte[4 * 64 * 64], [new MapTerrainTileChange(0, 0, 0, Underlay: underlay)]);
             _files[name] = (terrainFile, _files.GetValueOrDefault(name).Version + 1);
-            Cache.Setup(api => api.GetFileId(5, name)).Returns(terrainFile);
-            Cache.Setup(api => api.GetFileId(5, $"l{x}_{y}")).Returns(-1);
-            Cache.Setup(api => api.ReadContainer(5, terrainFile)).Returns(() => new Container(new MemoryStream(terrain)));
+            _regionFileIds[name] = terrainFile;
+            _regionFileIds[$"l{x}_{y}"] = -1;
+            _regionTerrain[terrainFile] = terrain;
+            Cache.GetFileId(5, name).Returns(terrainFile);
+            Cache.GetFileId(5, $"l{x}_{y}").Returns(-1);
+            Cache.ReadContainer(5, terrainFile).Returns(_ => new Container(new MemoryStream(_regionTerrain[terrainFile])));
+        }
+
+        public void Dispose()
+        {
+            foreach (var call in Cache.ReceivedCalls())
+            {
+                var name = call.GetMethodInfo().Name;
+                var args = call.GetArguments();
+                var allowed = (name, args.Length) switch
+                {
+                    (nameof(ICacheAPI.GetFileId), 2) => (args[0], args[1]) is (23, "main" or "details")
+                        || (args[0] is 5 && args[1] is string fileName && _regionFileIds.ContainsKey(fileName)),
+                    (nameof(ICacheAPI.ReadArchive), 2) => args[0] is 23 && args[1] is DetailsFile,
+                    (nameof(ICacheAPI.ReadReferenceTable), 1) => args[0] is 5,
+                    (nameof(ICacheAPI.ReadContainer), 2) => (args[0] is 23 && args[1] is MainFile)
+                        || (args[0] is 5 && args[1] is int file && _regionTerrain.ContainsKey(file)),
+                    (nameof(ICacheAPI.TryReplaceContainer), 4) => args[0] is 23 && args[1] is MainFile,
+                    _ => false
+                };
+                Assert.True(allowed, $"Unexpected ICacheAPI call: {name}({string.Join(", ", args)})");
+            }
         }
 
         private IReferenceTable Table()
         {
             var versions = _files.Values.ToDictionary(file => file.File, file => file.Version);
-            var table = new Mock<IReferenceTable>();
-            table.Setup(t => t.GetFileId(It.IsAny<string>())).Returns((string name) => _files.TryGetValue(name, out var file) ? file.File : -1);
-            table.Setup(t => t.GetEntry(It.IsAny<int>())).Returns((int file) =>
-                versions.TryGetValue(file, out var version) ? Mock.Of<IReferenceTableEntry>(entry => entry.Version == version) : null);
-            return table.Object;
+            var table = Substitute.For<IReferenceTable>();
+            table.GetFileId(Arg.Any<string>()).Returns(callInfo =>
+                _files.TryGetValue(callInfo.Arg<string>()!, out var file) ? file.File : -1);
+            table.GetEntry(Arg.Any<int>()).Returns(callInfo =>
+            {
+                if (!versions.TryGetValue(callInfo.Arg<int>(), out var version))
+                {
+                    return null;
+                }
+
+                var entry = Substitute.For<IReferenceTableEntry>();
+                entry.Version.Returns(version);
+                return entry;
+            });
+            return table;
         }
     }
 

@@ -1,5 +1,5 @@
 using System.Diagnostics.Metrics;
-using Moq;
+using NSubstitute;
 using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Abstractions.Logic;
 using Hagalaz.Cache.Abstractions.Logic.Codecs;
@@ -24,39 +24,39 @@ namespace Hagalaz.Cache.Tests
     [Collection(CacheApiTelemetryCollection.Name)]
     public class CacheApiTests : IDisposable
     {
-        private readonly Mock<IFileStore> _fileStoreMock;
-        private readonly Mock<IReferenceTableProvider> _referenceTableProviderMock;
-        private readonly Mock<ICacheWriter> _cacheWriterMock;
-        private readonly Mock<IContainerDecoder> _containerDecoderMock;
-        private readonly Mock<IReferenceTableCodec> _referenceTableCodecMock;
-        private readonly Mock<IArchiveDecoder> _archiveDecoderMock;
+        private readonly IFileStore _fileStore;
+        private readonly IReferenceTableProvider _referenceTableProvider;
+        private readonly ICacheWriter _cacheWriter;
+        private readonly IContainerDecoder _containerDecoder;
+        private readonly IReferenceTableCodec _referenceTableCodec;
+        private readonly IArchiveDecoder _archiveDecoder;
         private readonly CacheApi _cacheApi;
 
         public CacheApiTests()
         {
-            _fileStoreMock = new Mock<IFileStore>();
-            _referenceTableProviderMock = new Mock<IReferenceTableProvider>();
-            _cacheWriterMock = new Mock<ICacheWriter>();
-            _containerDecoderMock = new Mock<IContainerDecoder>();
-            _referenceTableCodecMock = new Mock<IReferenceTableCodec>();
-            _archiveDecoderMock = new Mock<IArchiveDecoder>();
-            _fileStoreMock.SetupGet(store => store.IndexFileCount).Returns(255);
-            _cacheApi = new CacheApi(_fileStoreMock.Object, _referenceTableProviderMock.Object, _cacheWriterMock.Object, _containerDecoderMock.Object, _referenceTableCodecMock.Object, _archiveDecoderMock.Object, Options.Create(new CacheOptions()));
+            _fileStore = Substitute.For<IFileStore>();
+            _referenceTableProvider = Substitute.For<IReferenceTableProvider>();
+            _cacheWriter = Substitute.For<ICacheWriter>();
+            _containerDecoder = Substitute.For<IContainerDecoder>();
+            _referenceTableCodec = Substitute.For<IReferenceTableCodec>();
+            _archiveDecoder = Substitute.For<IArchiveDecoder>();
+            _fileStore.IndexFileCount.Returns(255);
+            _cacheApi = new CacheApi(_fileStore, _referenceTableProvider, _cacheWriter, _containerDecoder, _referenceTableCodec, _archiveDecoder, Options.Create(new CacheOptions()));
         }
 
         public void Dispose()
         {
             _cacheApi.Dispose();
-            _fileStoreMock.Object.Dispose();
+            _fileStore.Dispose();
         }
 
         [Fact]
         public void GetFileId_ShouldReturnFileId()
         {
             // Arrange
-            var referenceTableMock = new Mock<IReferenceTable>();
-            referenceTableMock.Setup(rt => rt.GetFileId("test_file")).Returns(123);
-            _referenceTableProviderMock.Setup(rtm => rtm.ReadReferenceTable(1)).Returns(referenceTableMock.Object);
+            var referenceTable = Substitute.For<IReferenceTable>();
+            referenceTable.GetFileId("test_file").Returns(123);
+            _referenceTableProvider.ReadReferenceTable(1).Returns(referenceTable);
 
             // Act
             var fileId = _cacheApi.GetFileId(1, "test_file");
@@ -69,10 +69,10 @@ namespace Hagalaz.Cache.Tests
         public void ReadContainer_ReturnsContainer()
         {
             // Arrange
-            var expectedContainer = new Mock<IContainer>().Object;
-            _containerDecoderMock.Setup(f => f.Decode(It.IsAny<MemoryStream>())).Returns(expectedContainer);
-            _fileStoreMock.SetupGet(fs => fs.IndexFileCount).Returns(1);
-            _fileStoreMock.Setup(fs => fs.Read(It.IsAny<int>(), It.IsAny<int>())).Returns(() => new MemoryStream());
+            var expectedContainer = Substitute.For<IContainer>();
+            _containerDecoder.Decode(Arg.Any<MemoryStream>()).Returns(expectedContainer);
+            _fileStore.IndexFileCount.Returns(1);
+            _fileStore.Read(Arg.Any<int>(), Arg.Any<int>()).Returns(_ => new MemoryStream());
 
             // Act
             using var result = _cacheApi.ReadContainer(0, 0);
@@ -87,9 +87,9 @@ namespace Hagalaz.Cache.Tests
         {
             // Arrange
             var streamSpy = new MemoryStreamSpy();
-            _fileStoreMock.SetupGet(fs => fs.IndexFileCount).Returns(1);
-            _fileStoreMock.Setup(fs => fs.Read(It.IsAny<int>(), It.IsAny<int>())).Returns(streamSpy);
-            _containerDecoderMock.Setup(f => f.Decode(It.IsAny<MemoryStream>())).Returns(new Mock<IContainer>().Object);
+            _fileStore.IndexFileCount.Returns(1);
+            _fileStore.Read(Arg.Any<int>(), Arg.Any<int>()).Returns(streamSpy);
+            _containerDecoder.Decode(Arg.Any<MemoryStream>()).Returns(Substitute.For<IContainer>());
 
             // Act
             using var result = _cacheApi.ReadContainer(0, 0);
@@ -109,15 +109,15 @@ namespace Hagalaz.Cache.Tests
                 _cacheApi.ReadContainer(0, 0, new int[keyCount]));
 
             Assert.Equal("xteaKeys", exception.ParamName);
-            _fileStoreMock.Verify(store => store.Read(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
+            _fileStore.DidNotReceive().Read(Arg.Any<int>(), Arg.Any<int>());
         }
 
         [Fact]
         public void ReadContainer_WithFourZeroXteaKeys_DoesNotDecrypt()
         {
-            var expectedContainer = new Mock<IContainer>().Object;
-            _fileStoreMock.Setup(store => store.Read(0, 0)).Returns(() => new MemoryStream());
-            _containerDecoderMock.Setup(decoder => decoder.Decode(It.IsAny<MemoryStream>())).Returns(expectedContainer);
+            var expectedContainer = Substitute.For<IContainer>();
+            _fileStore.Read(0, 0).Returns(_ => new MemoryStream());
+            _containerDecoder.Decode(Arg.Any<MemoryStream>()).Returns(expectedContainer);
 
             using var actualContainer = _cacheApi.ReadContainer(0, 0, new int[4]);
 
@@ -149,9 +149,9 @@ namespace Hagalaz.Cache.Tests
         public void ReadArchive_WhenContainerDecodeFails_RecordsFailureWithUnknownCompression()
         {
             SetupArchiveRead(CompressionType.Gzip);
-            _containerDecoderMock
-                .Setup(decoder => decoder.Decode(It.IsAny<MemoryStream>()))
-                .Throws<InvalidDataException>();
+            _containerDecoder
+                .Decode(Arg.Any<MemoryStream>())
+                .Returns(_ => throw new InvalidDataException());
             using var measurements = new CacheMeterListener();
 
             Assert.Throws<InvalidDataException>(() => _cacheApi.ReadArchive(0, 0));
@@ -171,19 +171,19 @@ namespace Hagalaz.Cache.Tests
         [Fact]
         public void Dispose_ReconcilesRetainedArchiveSnapshotBytes()
         {
-            _fileStoreMock.SetupGet(store => store.IndexFileCount).Returns(1);
-            _fileStoreMock.Setup(store => store.Read(0, 0)).Returns(() => new MemoryStream([1, 2, 3]));
-            _fileStoreMock.Setup(store => store.Read(0, 1)).Returns(() => new MemoryStream([1, 2, 3]));
+            _fileStore.IndexFileCount.Returns(1);
+            _fileStore.Read(0, 0).Returns(_ => new MemoryStream([1, 2, 3]));
+            _fileStore.Read(0, 1).Returns(_ => new MemoryStream([1, 2, 3]));
             var table = new ReferenceTable(7, 1, 0, 2);
             table.AddEntry(0, CreateSparseArchiveEntry(0));
             table.AddEntry(1, CreateSparseArchiveEntry(0));
-            _referenceTableProviderMock.Setup(provider => provider.ReadReferenceTable(0)).Returns(table);
+            _referenceTableProvider.ReadReferenceTable(0).Returns(table);
 
-            _containerDecoderMock
-                .Setup(decoder => decoder.Decode(It.IsAny<MemoryStream>()))
-                .Returns(() => new Mock<IContainer>().Object);
+            _containerDecoder
+                .Decode(Arg.Any<MemoryStream>())
+                .Returns(_ => Substitute.For<IContainer>());
             var archiveMembers = new List<MemoryStreamSpy>();
-            _archiveDecoderMock.Setup(decoder => decoder.Decode(It.IsAny<IContainer>(), 1)).Returns(() =>
+            _archiveDecoder.Decode(Arg.Any<IContainer>(), 1).Returns(_ =>
             {
                 var archive = new Archive(1);
                 var member = new MemoryStreamSpy();
@@ -196,12 +196,12 @@ namespace Hagalaz.Cache.Tests
 
             using var measurements = new CacheMeterListener();
             using (var cacheApi = new CacheApi(
-                       _fileStoreMock.Object,
-                       _referenceTableProviderMock.Object,
-                       _cacheWriterMock.Object,
-                       _containerDecoderMock.Object,
-                       _referenceTableCodecMock.Object,
-                       _archiveDecoderMock.Object,
+                       _fileStore,
+                       _referenceTableProvider,
+                       _cacheWriter,
+                       _containerDecoder,
+                       _referenceTableCodec,
+                       _archiveDecoder,
                        Options.Create(new CacheOptions())))
             {
                 using (var firstMember = cacheApi.Read(0, 0, 0))
@@ -235,20 +235,20 @@ namespace Hagalaz.Cache.Tests
         public void SparseArchiveIds_CanBeReadAndMissingIdsRemainMissing()
         {
             const int highArchiveId = 100;
-            _fileStoreMock.SetupGet(store => store.IndexFileCount).Returns(1);
-            _fileStoreMock.Setup(store => store.Read(0, highArchiveId)).Returns(() => new MemoryStream());
+            _fileStore.IndexFileCount.Returns(1);
+            _fileStore.Read(0, highArchiveId).Returns(_ => new MemoryStream());
 
             var table = new ReferenceTable(7, 1, 0, 2);
             table.AddEntry(1, CreateSparseArchiveEntry(0));
             table.AddEntry(highArchiveId, CreateSparseArchiveEntry(1));
-            _referenceTableProviderMock.Setup(provider => provider.ReadReferenceTable(0)).Returns(table);
+            _referenceTableProvider.ReadReferenceTable(0).Returns(table);
 
-            _containerDecoderMock
-                .Setup(decoder => decoder.Decode(It.IsAny<MemoryStream>()))
-                .Returns(() => new Mock<IContainer>().Object);
-            _archiveDecoderMock
-                .Setup(decoder => decoder.Decode(It.IsAny<IContainer>(), 1))
-                .Returns(() =>
+            _containerDecoder
+                .Decode(Arg.Any<MemoryStream>())
+                .Returns(_ => Substitute.For<IContainer>());
+            _archiveDecoder
+                .Decode(Arg.Any<IContainer>(), 1)
+                .Returns(_ =>
                 {
                     var archive = new Archive(1);
                     archive.Entries![0] = new MemoryStream([4, 5, 6]);
@@ -279,27 +279,27 @@ namespace Hagalaz.Cache.Tests
 
         private void SetupArchiveRead(CompressionType compression)
         {
-            _fileStoreMock.SetupGet(store => store.IndexFileCount).Returns(1);
-            _fileStoreMock.Setup(store => store.Read(0, 0)).Returns(() => new MemoryStream());
+            _fileStore.IndexFileCount.Returns(1);
+            _fileStore.Read(0, 0).Returns(_ => new MemoryStream());
 
-            var entry = new Mock<IReferenceTableEntry>();
-            entry.SetupGet(reference => reference.Capacity).Returns(1);
-            var table = new Mock<IReferenceTable>();
-            table.SetupGet(reference => reference.Capacity).Returns(1);
-            table.Setup(reference => reference.GetEntry(0)).Returns(entry.Object);
-            _referenceTableProviderMock.Setup(provider => provider.ReadReferenceTable(0)).Returns(table.Object);
+            var entry = Substitute.For<IReferenceTableEntry>();
+            entry.Capacity.Returns(1);
+            var table = Substitute.For<IReferenceTable>();
+            table.Capacity.Returns(1);
+            table.GetEntry(0).Returns(entry);
+            _referenceTableProvider.ReadReferenceTable(0).Returns(table);
 
-            _containerDecoderMock
-                .Setup(decoder => decoder.Decode(It.IsAny<MemoryStream>()))
-                .Returns(() =>
+            _containerDecoder
+                .Decode(Arg.Any<MemoryStream>())
+                .Returns(_ =>
                 {
-                    var container = new Mock<IContainer>();
-                    container.SetupGet(decoded => decoded.CompressionType).Returns(compression);
-                    return container.Object;
+                    var container = Substitute.For<IContainer>();
+                    container.CompressionType.Returns(compression);
+                    return container;
                 });
-            _archiveDecoderMock
-                .Setup(decoder => decoder.Decode(It.IsAny<IContainer>(), 1))
-                .Returns(() => new Mock<IArchive>().Object);
+            _archiveDecoder
+                .Decode(Arg.Any<IContainer>(), 1)
+                .Returns(_ => Substitute.For<IArchive>());
         }
 
         private sealed class CacheMeterListener : IDisposable

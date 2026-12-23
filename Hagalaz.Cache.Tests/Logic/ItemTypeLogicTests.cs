@@ -1,18 +1,18 @@
 using Hagalaz.Cache.Abstractions.Model;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Cache.Logic;
-using Moq;
+using NSubstitute;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests.Logic
 {
     public class ItemTypeLogicTests
     {
-        private readonly Mock<IItemType> _mockItemType;
+        private readonly IItemType _itemType;
 
         public ItemTypeLogicTests()
         {
-            _mockItemType = new Mock<IItemType>();
+            _itemType = Substitute.For<IItemType>();
         }
 
         [Fact]
@@ -20,10 +20,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { ItemConstants.HasSpecialBar, 1 } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.HasSpecialBar();
+            var result = _itemType.HasSpecialBar();
 
             // Assert
             Assert.True(result);
@@ -34,10 +34,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object>();
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.HasSpecialBar();
+            var result = _itemType.HasSpecialBar();
 
             // Assert
             Assert.False(result);
@@ -47,10 +47,10 @@ namespace Hagalaz.Cache.Tests.Logic
         public void HasSpecialBar_ShouldReturnFalse_WhenExtraDataIsNull()
         {
             // Arrange
-            _mockItemType.Setup(i => i.ExtraData).Returns((Dictionary<int, object>)null);
+            _itemType.ExtraData.Returns(_ => null);
 
             // Act
-            var result = _mockItemType.Object.HasSpecialBar();
+            var result = _itemType.HasSpecialBar();
 
             // Assert
             Assert.False(result);
@@ -61,10 +61,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { ItemConstants.QuestId, 123 } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetQuestId();
+            var result = _itemType.GetQuestId();
 
             // Assert
             Assert.Equal(123, result);
@@ -75,10 +75,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object>();
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetQuestId();
+            var result = _itemType.GetQuestId();
 
             // Assert
             Assert.Equal(-1, result);
@@ -88,10 +88,10 @@ namespace Hagalaz.Cache.Tests.Logic
         public void GetQuestId_ShouldReturnNegativeOne_WhenExtraDataIsNull()
         {
             // Arrange
-            _mockItemType.Setup(i => i.ExtraData).Returns((Dictionary<int, object>)null);
+            _itemType.ExtraData.Returns(_ => null);
 
             // Act
-            var result = _mockItemType.Object.GetQuestId();
+            var result = _itemType.GetQuestId();
 
             // Assert
             Assert.Equal(-1, result);
@@ -102,10 +102,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { ItemConstants.AttackSpeed, 5 } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetAttackSpeed();
+            var result = _itemType.GetAttackSpeed();
 
             // Assert
             Assert.Equal(5, result);
@@ -116,10 +116,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object>();
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetAttackSpeed();
+            var result = _itemType.GetAttackSpeed();
 
             // Assert
             Assert.Equal(4, result);
@@ -129,10 +129,10 @@ namespace Hagalaz.Cache.Tests.Logic
         public void GetAttackSpeed_ShouldReturnDefault_WhenExtraDataIsNull()
         {
             // Arrange
-            _mockItemType.Setup(i => i.ExtraData).Returns((Dictionary<int, object>)null);
+            _itemType.ExtraData.Returns(_ => null);
 
             // Act
-            var result = _mockItemType.Object.GetAttackSpeed();
+            var result = _itemType.GetAttackSpeed();
 
             // Assert
             Assert.Equal(4, result);
@@ -148,18 +148,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { key, expectedValue } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = key switch
-            {
-                ItemConstants.StabAttack => _mockItemType.Object.GetStabAttack(),
-                ItemConstants.SlashAttack => _mockItemType.Object.GetSlashAttack(),
-                ItemConstants.CrushAttack => _mockItemType.Object.GetCrushAttack(),
-                ItemConstants.MagicAttack => _mockItemType.Object.GetMagicAttack(),
-                ItemConstants.RangeAttack => _mockItemType.Object.GetRangeAttack(),
-                _ => -1
-            };
+            var result = GetAttackBonus(key);
 
             // Assert
             Assert.Equal(expectedValue, result);
@@ -175,22 +167,24 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object>();
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = key switch
-            {
-                ItemConstants.StabAttack => _mockItemType.Object.GetStabAttack(),
-                ItemConstants.SlashAttack => _mockItemType.Object.GetSlashAttack(),
-                ItemConstants.CrushAttack => _mockItemType.Object.GetCrushAttack(),
-                ItemConstants.MagicAttack => _mockItemType.Object.GetMagicAttack(),
-                ItemConstants.RangeAttack => _mockItemType.Object.GetRangeAttack(),
-                _ => -1
-            };
+            var result = GetAttackBonus(key);
 
             // Assert
             Assert.Equal(0, result);
         }
+
+        private int GetAttackBonus(int key) => key switch
+        {
+            ItemConstants.StabAttack => _itemType.GetStabAttack(),
+            ItemConstants.SlashAttack => _itemType.GetSlashAttack(),
+            ItemConstants.CrushAttack => _itemType.GetCrushAttack(),
+            ItemConstants.MagicAttack => _itemType.GetMagicAttack(),
+            ItemConstants.RangeAttack => _itemType.GetRangeAttack(),
+            _ => -1
+        };
 
         [Theory]
         [InlineData(ItemConstants.StabDefence, 10)]
@@ -203,19 +197,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { key, expectedValue } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = key switch
-            {
-                ItemConstants.StabDefence => _mockItemType.Object.GetStabDefence(),
-                ItemConstants.SlashDefence => _mockItemType.Object.GetSlashDefence(),
-                ItemConstants.CrushDefence => _mockItemType.Object.GetCrushDefence(),
-                ItemConstants.MagicDefence => _mockItemType.Object.GetMagicDefence(),
-                ItemConstants.RangeDefence => _mockItemType.Object.GetRangeDefence(),
-                ItemConstants.SummoningDefence => _mockItemType.Object.GetSummoningDefence(),
-                _ => -1
-            };
+            var result = GetDefenceBonus(key);
 
             // Assert
             Assert.Equal(expectedValue, result);
@@ -232,23 +217,25 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object>();
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = key switch
-            {
-                ItemConstants.StabDefence => _mockItemType.Object.GetStabDefence(),
-                ItemConstants.SlashDefence => _mockItemType.Object.GetSlashDefence(),
-                ItemConstants.CrushDefence => _mockItemType.Object.GetCrushDefence(),
-                ItemConstants.MagicDefence => _mockItemType.Object.GetMagicDefence(),
-                ItemConstants.RangeDefence => _mockItemType.Object.GetRangeDefence(),
-                ItemConstants.SummoningDefence => _mockItemType.Object.GetSummoningDefence(),
-                _ => -1
-            };
+            var result = GetDefenceBonus(key);
 
             // Assert
             Assert.Equal(0, result);
         }
+
+        private int GetDefenceBonus(int key) => key switch
+        {
+            ItemConstants.StabDefence => _itemType.GetStabDefence(),
+            ItemConstants.SlashDefence => _itemType.GetSlashDefence(),
+            ItemConstants.CrushDefence => _itemType.GetCrushDefence(),
+            ItemConstants.MagicDefence => _itemType.GetMagicDefence(),
+            ItemConstants.RangeDefence => _itemType.GetRangeDefence(),
+            ItemConstants.SummoningDefence => _itemType.GetSummoningDefence(),
+            _ => -1
+        };
 
         [Theory]
         [InlineData(ItemConstants.AbsorbMeleeBonus, 10)]
@@ -258,14 +245,14 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { key, expectedValue } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
             var result = key switch
             {
-                ItemConstants.AbsorbMeleeBonus => _mockItemType.Object.GetAbsorbMeleeBonus(),
-                ItemConstants.AbsorbMageBonus => _mockItemType.Object.GetAbsorbMageBonus(),
-                ItemConstants.AbsorbRangeBonus => _mockItemType.Object.GetAbsorbRangeBonus(),
+                ItemConstants.AbsorbMeleeBonus => _itemType.GetAbsorbMeleeBonus(),
+                ItemConstants.AbsorbMageBonus => _itemType.GetAbsorbMageBonus(),
+                ItemConstants.AbsorbRangeBonus => _itemType.GetAbsorbRangeBonus(),
                 _ => -1
             };
 
@@ -281,14 +268,14 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object>();
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
             var result = key switch
             {
-                ItemConstants.AbsorbMeleeBonus => _mockItemType.Object.GetAbsorbMeleeBonus(),
-                ItemConstants.AbsorbMageBonus => _mockItemType.Object.GetAbsorbMageBonus(),
-                ItemConstants.AbsorbRangeBonus => _mockItemType.Object.GetAbsorbRangeBonus(),
+                ItemConstants.AbsorbMeleeBonus => _itemType.GetAbsorbMeleeBonus(),
+                ItemConstants.AbsorbMageBonus => _itemType.GetAbsorbMageBonus(),
+                ItemConstants.AbsorbRangeBonus => _itemType.GetAbsorbRangeBonus(),
                 _ => -1
             };
 
@@ -303,13 +290,13 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { key, value } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
             var result = key switch
             {
-                ItemConstants.StrengthBonus => _mockItemType.Object.GetStrengthBonus(),
-                ItemConstants.RangedStrengthBonus => _mockItemType.Object.GetRangedStrengthBonus(),
+                ItemConstants.StrengthBonus => _itemType.GetStrengthBonus(),
+                ItemConstants.RangedStrengthBonus => _itemType.GetRangedStrengthBonus(),
                 _ => -1
             };
 
@@ -324,13 +311,13 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object>();
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
             var result = key switch
             {
-                ItemConstants.StrengthBonus => _mockItemType.Object.GetStrengthBonus(),
-                ItemConstants.RangedStrengthBonus => _mockItemType.Object.GetRangedStrengthBonus(),
+                ItemConstants.StrengthBonus => _itemType.GetStrengthBonus(),
+                ItemConstants.RangedStrengthBonus => _itemType.GetRangedStrengthBonus(),
                 _ => -1
             };
 
@@ -343,10 +330,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { ItemConstants.MagicDamage, 15 } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetMagicDamage();
+            var result = _itemType.GetMagicDamage();
 
             // Assert
             Assert.Equal(15, result);
@@ -357,10 +344,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object>();
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetMagicDamage();
+            var result = _itemType.GetMagicDamage();
 
             // Assert
             Assert.Equal(0, result);
@@ -371,10 +358,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { ItemConstants.PrayerBonus, 5 } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetPrayerBonus();
+            var result = _itemType.GetPrayerBonus();
 
             // Assert
             Assert.Equal(5, result);
@@ -385,10 +372,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object>();
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetPrayerBonus();
+            var result = _itemType.GetPrayerBonus();
 
             // Assert
             Assert.Equal(0, result);
@@ -399,10 +386,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { ItemConstants.WeaponType, 7 } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetWeaponType();
+            var result = _itemType.GetWeaponType();
 
             // Assert
             Assert.Equal(7, result);
@@ -413,10 +400,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object>();
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetWeaponType();
+            var result = _itemType.GetWeaponType();
 
             // Assert
             Assert.Equal(0, result);
@@ -433,10 +420,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { ItemConstants.WeaponType, weaponType } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetAttackBonusTypes();
+            var result = _itemType.GetAttackBonusTypes();
 
             // Assert
             Assert.Equal(expected, result);
@@ -453,10 +440,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { ItemConstants.WeaponType, weaponType } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetAttackStylesTypes();
+            var result = _itemType.GetAttackStylesTypes();
 
             // Assert
             Assert.Equal(expected, result);
@@ -471,10 +458,10 @@ namespace Hagalaz.Cache.Tests.Logic
                 { 749, 0 }, { 750, 99 }, // Skill 0, level 99
                 { 751, 1 }, { 752, 80 }  // Skill 1, level 80
             };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetEquipmentRequirements();
+            var result = _itemType.GetEquipmentRequirements();
 
             // Assert
             Assert.Equal(2, result.Count);
@@ -490,11 +477,11 @@ namespace Hagalaz.Cache.Tests.Logic
             {
                 { ItemConstants.MaxedSkillRequirement, 5 } // Maxed skill 5
             };
-            _mockItemType.Setup(i => i.Id).Returns(1); // Not 19709
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.Id.Returns(1); // Not 19709
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetEquipmentRequirements();
+            var result = _itemType.GetEquipmentRequirements();
 
             // Assert
             Assert.Single(result);
@@ -509,11 +496,11 @@ namespace Hagalaz.Cache.Tests.Logic
             {
                 { ItemConstants.MaxedSkillRequirement, 5 }
             };
-            _mockItemType.Setup(i => i.Id).Returns(19709);
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.Id.Returns(19709);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetEquipmentRequirements();
+            var result = _itemType.GetEquipmentRequirements();
 
             // Assert
             Assert.Single(result);
@@ -524,10 +511,10 @@ namespace Hagalaz.Cache.Tests.Logic
         public void GetEquipmentRequirements_ShouldReturnEmpty_WhenNoDataExists()
         {
             // Arrange
-            _mockItemType.Setup(i => i.ExtraData).Returns(new Dictionary<int, object>());
+            _itemType.ExtraData.Returns(new Dictionary<int, object>());
 
             // Act
-            var result = _mockItemType.Object.GetEquipmentRequirements();
+            var result = _itemType.GetEquipmentRequirements();
 
             // Assert
             Assert.Empty(result);
@@ -537,11 +524,11 @@ namespace Hagalaz.Cache.Tests.Logic
         public void IsNoted_ShouldReturnTrue_WhenNoted()
         {
             // Arrange
-            _mockItemType.Setup(i => i.NoteId).Returns(1);
-            _mockItemType.Setup(i => i.NoteTemplateId).Returns(1);
+            _itemType.NoteId.Returns(1);
+            _itemType.NoteTemplateId.Returns(1);
 
             // Act
-            var result = _mockItemType.Object.IsNoted();
+            var result = _itemType.IsNoted();
 
             // Assert
             Assert.True(result);
@@ -551,11 +538,11 @@ namespace Hagalaz.Cache.Tests.Logic
         public void IsNoted_ShouldReturnFalse_WhenNotNoted()
         {
             // Arrange
-            _mockItemType.Setup(i => i.NoteId).Returns(-1);
-            _mockItemType.Setup(i => i.NoteTemplateId).Returns(-1);
+            _itemType.NoteId.Returns(-1);
+            _itemType.NoteTemplateId.Returns(-1);
 
             // Act
-            var result = _mockItemType.Object.IsNoted();
+            var result = _itemType.IsNoted();
 
             // Assert
             Assert.False(result);
@@ -565,10 +552,10 @@ namespace Hagalaz.Cache.Tests.Logic
         public void IsStackable_ShouldReturnTrue_WhenStackableTypeIsOne()
         {
             // Arrange
-            _mockItemType.Setup(i => i.StackableType).Returns(1);
+            _itemType.StackableType.Returns(1);
 
             // Act
-            var result = _mockItemType.Object.IsStackable();
+            var result = _itemType.IsStackable();
 
             // Assert
             Assert.True(result);
@@ -578,12 +565,12 @@ namespace Hagalaz.Cache.Tests.Logic
         public void IsStackable_ShouldReturnTrue_WhenNoted()
         {
             // Arrange
-            _mockItemType.Setup(i => i.StackableType).Returns(0);
-            _mockItemType.Setup(i => i.NoteId).Returns(1);
-            _mockItemType.Setup(i => i.NoteTemplateId).Returns(1);
+            _itemType.StackableType.Returns(0);
+            _itemType.NoteId.Returns(1);
+            _itemType.NoteTemplateId.Returns(1);
 
             // Act
-            var result = _mockItemType.Object.IsStackable();
+            var result = _itemType.IsStackable();
 
             // Assert
             Assert.True(result);
@@ -593,12 +580,12 @@ namespace Hagalaz.Cache.Tests.Logic
         public void IsStackable_ShouldReturnFalse_WhenNotStackableOrNoted()
         {
             // Arrange
-            _mockItemType.Setup(i => i.StackableType).Returns(0);
-            _mockItemType.Setup(i => i.NoteId).Returns(-1);
-            _mockItemType.Setup(i => i.NoteTemplateId).Returns(-1);
+            _itemType.StackableType.Returns(0);
+            _itemType.NoteId.Returns(-1);
+            _itemType.NoteTemplateId.Returns(-1);
 
             // Act
-            var result = _mockItemType.Object.IsStackable();
+            var result = _itemType.IsStackable();
 
             // Assert
             Assert.False(result);
@@ -608,10 +595,10 @@ namespace Hagalaz.Cache.Tests.Logic
         public void HasWearModel_ShouldReturnTrue_WhenMaleModelExists()
         {
             // Arrange
-            _mockItemType.Setup(i => i.MaleWornModelId1).Returns(1);
+            _itemType.MaleWornModelId1.Returns(1);
 
             // Act
-            var result = _mockItemType.Object.HasWearModel();
+            var result = _itemType.HasWearModel();
 
             // Assert
             Assert.True(result);
@@ -621,11 +608,11 @@ namespace Hagalaz.Cache.Tests.Logic
         public void HasWearModel_ShouldReturnTrue_WhenFemaleModelExists()
         {
             // Arrange
-            _mockItemType.Setup(i => i.MaleWornModelId1).Returns(-1);
-            _mockItemType.Setup(i => i.FemaleWornModelId1).Returns(1);
+            _itemType.MaleWornModelId1.Returns(-1);
+            _itemType.FemaleWornModelId1.Returns(1);
 
             // Act
-            var result = _mockItemType.Object.HasWearModel();
+            var result = _itemType.HasWearModel();
 
             // Assert
             Assert.True(result);
@@ -635,11 +622,11 @@ namespace Hagalaz.Cache.Tests.Logic
         public void HasWearModel_ShouldReturnFalse_WhenNoModelExists()
         {
             // Arrange
-            _mockItemType.Setup(i => i.MaleWornModelId1).Returns(-1);
-            _mockItemType.Setup(i => i.FemaleWornModelId1).Returns(-1);
+            _itemType.MaleWornModelId1.Returns(-1);
+            _itemType.FemaleWornModelId1.Returns(-1);
 
             // Act
-            var result = _mockItemType.Object.HasWearModel();
+            var result = _itemType.HasWearModel();
 
             // Assert
             Assert.False(result);
@@ -650,10 +637,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { ItemConstants.DegradeType, (int)DegradeType.DestroyItem } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetDegradeType();
+            var result = _itemType.GetDegradeType();
 
             // Assert
             Assert.Equal(DegradeType.DestroyItem, result);
@@ -663,10 +650,10 @@ namespace Hagalaz.Cache.Tests.Logic
         public void GetDegradeType_ShouldReturnDefault_WhenExtraDataDoesNotContainKey()
         {
             // Arrange
-            _mockItemType.Setup(i => i.ExtraData).Returns(new Dictionary<int, object>());
+            _itemType.ExtraData.Returns(new Dictionary<int, object>());
 
             // Act
-            var result = _mockItemType.Object.GetDegradeType();
+            var result = _itemType.GetDegradeType();
 
             // Assert
             Assert.Equal(DegradeType.DropItem, result);
@@ -677,10 +664,10 @@ namespace Hagalaz.Cache.Tests.Logic
         {
             // Arrange
             var extraData = new Dictionary<int, object> { { ItemConstants.RenderAnimationId, 123 } };
-            _mockItemType.Setup(i => i.ExtraData).Returns(extraData);
+            _itemType.ExtraData.Returns(extraData);
 
             // Act
-            var result = _mockItemType.Object.GetRenderAnimationId();
+            var result = _itemType.GetRenderAnimationId();
 
             // Assert
             Assert.Equal(123, result);
@@ -690,10 +677,10 @@ namespace Hagalaz.Cache.Tests.Logic
         public void GetRenderAnimationId_ShouldReturnNegativeOne_WhenExtraDataDoesNotContainKey()
         {
             // Arrange
-            _mockItemType.Setup(i => i.ExtraData).Returns(new Dictionary<int, object>());
+            _itemType.ExtraData.Returns(new Dictionary<int, object>());
 
             // Act
-            var result = _mockItemType.Object.GetRenderAnimationId();
+            var result = _itemType.GetRenderAnimationId();
 
             // Assert
             Assert.Equal(-1, result);
@@ -703,10 +690,10 @@ namespace Hagalaz.Cache.Tests.Logic
         public void HasDestroyOption_ShouldReturnTrue_WhenOptionExists()
         {
             // Arrange
-            _mockItemType.Setup(i => i.InventoryOptions).Returns(new[] { "Wield", "Destroy", "Drop" });
+            _itemType.InventoryOptions.Returns(new[] { "Wield", "Destroy", "Drop" });
 
             // Act
-            var result = _mockItemType.Object.HasDestroyOption();
+            var result = _itemType.HasDestroyOption();
 
             // Assert
             Assert.True(result);
@@ -716,10 +703,10 @@ namespace Hagalaz.Cache.Tests.Logic
         public void HasDestroyOption_ShouldReturnFalse_WhenOptionDoesNotExist()
         {
             // Arrange
-            _mockItemType.Setup(i => i.InventoryOptions).Returns(new[] { "Wield", "Drop" });
+            _itemType.InventoryOptions.Returns(new[] { "Wield", "Drop" });
 
             // Act
-            var result = _mockItemType.Object.HasDestroyOption();
+            var result = _itemType.HasDestroyOption();
 
             // Assert
             Assert.False(result);
@@ -729,10 +716,10 @@ namespace Hagalaz.Cache.Tests.Logic
         public void HasDestroyOption_ShouldReturnFalse_WhenOptionsAreNull()
         {
             // Arrange
-            _mockItemType.Setup(i => i.InventoryOptions).Returns(new[] { "Wield", null, "Drop" });
+            _itemType.InventoryOptions.Returns(new[] { "Wield", null, "Drop" });
 
             // Act
-            var result = _mockItemType.Object.HasDestroyOption();
+            var result = _itemType.HasDestroyOption();
 
             // Assert
             Assert.False(result);

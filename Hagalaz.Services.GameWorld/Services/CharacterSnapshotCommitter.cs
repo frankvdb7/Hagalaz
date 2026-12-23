@@ -13,15 +13,22 @@ internal sealed class CharacterSnapshotCommitter(
 {
     internal async Task CaptureAndWaitForCommitAsync(ICharacter character, CancellationToken token)
     {
-        var committed = snapshots.WaitForNextCommitAsync(character.MasterId, character.Session.SessionGeneration);
+        var lifecycleGeneration = character.Session.SessionGeneration;
+        var committed = snapshots.WaitForNextCommitAsync(character.MasterId, lifecycleGeneration);
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var snapshot = scope.ServiceProvider.GetRequiredService<CharacterSnapshotCapture>().Capture(character);
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            await scope.ServiceProvider.GetRequiredService<ICharacterPersistenceService>()
-                .PersistAsync(character.MasterId, snapshot, force: true, timeout.Token);
+            if (snapshots.TryAllocateRevision(character.MasterId, lifecycleGeneration, out var revision))
+            {
+                var snapshot = scope.ServiceProvider.GetRequiredService<ICharacterDehydrationService>().Dehydrate(character) with
+                {
+                    SnapshotRevision = revision
+                };
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                await scope.ServiceProvider.GetRequiredService<ICharacterPersistenceService>()
+                    .PersistAsync(character.MasterId, lifecycleGeneration, snapshot, force: true, timeout.Token);
+            }
         }
         catch (Exception exception) when (!token.IsCancellationRequested)
         {

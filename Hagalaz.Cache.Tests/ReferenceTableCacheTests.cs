@@ -1,6 +1,6 @@
 using Hagalaz.Cache.Abstractions.Logic.Codecs;
 using Hagalaz.Cache.Abstractions.Model;
-using Moq;
+using NSubstitute;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests;
@@ -10,15 +10,13 @@ public sealed class ReferenceTableCacheTests
     [Fact]
     public void Get_MemoizesPerIndexAndClearOnlyClearsTheRequestedTable()
     {
-        var firstTable = new Mock<IReferenceTable>().Object;
-        var refreshedTable = new Mock<IReferenceTable>().Object;
-        var unrelatedTable = new Mock<IReferenceTable>().Object;
-        var provider = new Mock<IReferenceTableProvider>();
-        provider.SetupSequence(current => current.ReadReferenceTable(0))
-            .Returns(firstTable)
-            .Returns(refreshedTable);
-        provider.Setup(current => current.ReadReferenceTable(1)).Returns(unrelatedTable);
-        var cache = new ReferenceTableCache(provider.Object, 3);
+        var firstTable = Substitute.For<IReferenceTable>();
+        var refreshedTable = Substitute.For<IReferenceTable>();
+        var unrelatedTable = Substitute.For<IReferenceTable>();
+        var provider = Substitute.For<IReferenceTableProvider>();
+        provider.ReadReferenceTable(0).Returns(firstTable, refreshedTable);
+        provider.ReadReferenceTable(1).Returns(unrelatedTable);
+        var cache = new ReferenceTableCache(provider, 3);
 
         Assert.Same(firstTable, cache.Get(0));
         Assert.Same(firstTable, cache.Get(0));
@@ -30,18 +28,18 @@ public sealed class ReferenceTableCacheTests
 
         Assert.Same(refreshedTable, cache.Get(0));
         Assert.Same(unrelatedTable, cache.Get(1));
-        provider.Verify(current => current.ReadReferenceTable(0), Times.Exactly(2));
-        provider.Verify(current => current.ReadReferenceTable(1), Times.Once);
+        provider.Received(2).ReadReferenceTable(0);
+        provider.Received(1).ReadReferenceTable(1);
     }
 
     [Fact]
     public void Get_PreservesInvalidIndexFailures()
     {
-        var provider = new Mock<IReferenceTableProvider>();
-        var cache = new ReferenceTableCache(provider.Object, 3);
+        var provider = Substitute.For<IReferenceTableProvider>();
+        var cache = new ReferenceTableCache(provider, 3);
 
         Assert.Throws<IndexOutOfRangeException>(() => cache.Get(-1));
         Assert.Throws<FileNotFoundException>(() => cache.Get(3));
-        provider.Verify(current => current.ReadReferenceTable(It.IsAny<int>()), Times.Never);
+        provider.DidNotReceive().ReadReferenceTable(Arg.Any<int>());
     }
 }

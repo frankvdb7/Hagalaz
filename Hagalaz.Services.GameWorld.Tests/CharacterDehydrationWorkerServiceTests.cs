@@ -1,4 +1,5 @@
 using Hagalaz.Game.Abstractions.Mediator;
+using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Store;
@@ -15,19 +16,22 @@ namespace Hagalaz.Services.GameWorld.Tests;
 [TestClass]
 public sealed class CharacterDehydrationWorkerServiceTests
 {
+    private const long LifecycleGeneration = 7L;
+
     [TestMethod]
     [Timeout(5000)]
-    public async Task FlushAsync_WhenLogoutIsPending_SkipsBackgroundPersistenceAndDetach()
+    public async Task FlushAsync_WhenLogoutIsPending_SkipsBackgroundPersistence()
     {
-        var character = Substitute.For<ICharacter>();
-        character.MasterId.Returns(42u);
+        var character = CreateCharacter(42u, LifecycleGeneration);
         var persistenceService = Substitute.For<ICharacterPersistenceService>();
         var dehydrationService = Substitute.For<ICharacterDehydrationService>();
         dehydrationService.Dehydrate(character).Returns(new CharacterModel());
         var mediator = Substitute.For<IGameMediator>();
         var characterLogoutService = Substitute.For<ICharacterLogoutService>();
-        characterLogoutService.IsPendingLogout(character).Returns(true);
-        characterLogoutService.IsPendingLogout(42u).Returns(true);
+        var logoutState = Substitute.For<ICharacterLogoutState>();
+        logoutState.IsPending(42u).Returns(true);
+        var persistenceState = new CharacterPersistenceState();
+        persistenceState.Initialize(42u, 0, LifecycleGeneration);
         var store = new SingleCharacterStore(character);
 
         using var provider = new ServiceCollection()
@@ -35,36 +39,41 @@ public sealed class CharacterDehydrationWorkerServiceTests
             .AddScoped(_ => dehydrationService)
             .AddScoped(_ => mediator)
             .AddScoped(_ => characterLogoutService)
-            .AddSingleton(new CharacterPersistenceState())
-            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         var scheduler = new ImmediateTaskScheduler();
         var worker = new CharacterDehydrationWorkerService(
             NullLogger<CharacterDehydrationWorkerService>.Instance,
             provider,
             store,
-            scheduler);
+            scheduler,
+            persistenceState,
+            logoutState);
 
         await worker.FlushAsync(force: false, CancellationToken.None);
 
-        await persistenceService.DidNotReceive().PersistAsync(42, Arg.Any<CharacterModel>(), false, Arg.Any<CancellationToken>());
-        await characterLogoutService.DidNotReceive().DetachAsync(character, Arg.Any<CancellationToken>());
+        await persistenceService.DidNotReceive().PersistAsync(
+            42,
+            Arg.Any<long>(),
+            Arg.Any<CharacterModel>(),
+            false,
+            Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
     [Timeout(5000)]
-    public async Task FlushAsync_WhenLogoutIsNotPending_PersistsCharacter()
+    public async Task FlushAsync_WhenLogoutIsNotPending_PersistsCharacterWithLifecycleGeneration()
     {
-        var character = Substitute.For<ICharacter>();
-        character.MasterId.Returns(42u);
+        var character = CreateCharacter(42u, LifecycleGeneration);
         var persistenceService = Substitute.For<ICharacterPersistenceService>();
-        persistenceService.PersistAsync(42, Arg.Any<CharacterModel>(), false, Arg.Any<CancellationToken>())
+        persistenceService.PersistAsync(42, LifecycleGeneration, Arg.Any<CharacterModel>(), false, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<CharacterPersistenceReceipt?>(null));
         var dehydrationService = Substitute.For<ICharacterDehydrationService>();
         dehydrationService.Dehydrate(character).Returns(new CharacterModel());
         var mediator = Substitute.For<IGameMediator>();
         var characterLogoutService = Substitute.For<ICharacterLogoutService>();
-        characterLogoutService.IsPendingLogout(character).Returns(false);
+        var logoutState = new CharacterLogoutState();
+        var persistenceState = new CharacterPersistenceState();
+        persistenceState.Initialize(42u, 0, LifecycleGeneration);
         var store = new SingleCharacterStore(character);
 
         using var provider = new ServiceCollection()
@@ -72,20 +81,21 @@ public sealed class CharacterDehydrationWorkerServiceTests
             .AddScoped(_ => dehydrationService)
             .AddScoped(_ => mediator)
             .AddScoped<ICharacterLogoutService>(_ => characterLogoutService)
-            .AddSingleton(new CharacterPersistenceState())
-            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         var scheduler = new ImmediateTaskScheduler();
         var worker = new CharacterDehydrationWorkerService(
             NullLogger<CharacterDehydrationWorkerService>.Instance,
             provider,
             store,
-            scheduler);
+            scheduler,
+            persistenceState,
+            logoutState);
 
         await worker.FlushAsync(force: false, CancellationToken.None);
 
         await persistenceService.Received(1).PersistAsync(
             42,
+            LifecycleGeneration,
             Arg.Is<CharacterModel>(model => model.SnapshotRevision == 1),
             false,
             Arg.Any<CancellationToken>());
@@ -96,12 +106,13 @@ public sealed class CharacterDehydrationWorkerServiceTests
     [TestMethod]
     public async Task FlushAsync_CapturesStoreMembershipOnGameWorkerBeforeDehydrating()
     {
-        var character = Substitute.For<ICharacter>();
-        character.MasterId.Returns(42u);
+        var character = CreateCharacter(42u, LifecycleGeneration);
         var persistenceService = Substitute.For<ICharacterPersistenceService>();
         var dehydrationService = Substitute.For<ICharacterDehydrationService>();
         var characterLogoutService = Substitute.For<ICharacterLogoutService>();
-        characterLogoutService.IsPendingLogout(42u).Returns(false);
+        var logoutState = new CharacterLogoutState();
+        var persistenceState = new CharacterPersistenceState();
+        persistenceState.Initialize(42u, 0, LifecycleGeneration);
         var store = new SingleCharacterStore(character);
         var scheduler = new DeferredTaskScheduler();
 
@@ -109,14 +120,14 @@ public sealed class CharacterDehydrationWorkerServiceTests
             .AddScoped(_ => persistenceService)
             .AddScoped(_ => dehydrationService)
             .AddScoped<ICharacterLogoutService>(_ => characterLogoutService)
-            .AddSingleton(new CharacterPersistenceState())
-            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         var worker = new CharacterDehydrationWorkerService(
             NullLogger<CharacterDehydrationWorkerService>.Instance,
             provider,
             store,
-            scheduler);
+            scheduler,
+            persistenceState,
+            logoutState);
 
         var flush = worker.FlushAsync(force: false, CancellationToken.None);
         await scheduler.Scheduled.Task;
@@ -128,20 +139,74 @@ public sealed class CharacterDehydrationWorkerServiceTests
         dehydrationService.DidNotReceive().Dehydrate(character);
         await persistenceService.DidNotReceive().PersistAsync(
             42,
+            Arg.Any<long>(),
             Arg.Any<CharacterModel>(),
             false,
             Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
+    [Timeout(5000)]
+    public async Task FlushAsync_DelayedPeriodicSaveResumingAfterLifecycleReleaseDoesNotRecreateState()
+    {
+        var character = CreateCharacter(42u, LifecycleGeneration);
+        var dehydrationService = Substitute.For<ICharacterDehydrationService>();
+        dehydrationService.Dehydrate(character).Returns(new CharacterModel());
+        var persistenceState = new CharacterPersistenceState();
+        persistenceState.Initialize(42u, 10, LifecycleGeneration);
+        var logoutState = new CharacterLogoutState();
+        var logoutService = Substitute.For<ICharacterLogoutService>();
+        var store = new SingleCharacterStore(character);
+
+        var persistEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releasePersist = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gatedPersistence = Substitute.For<ICharacterPersistenceService>();
+        gatedPersistence
+            .PersistAsync(42u, LifecycleGeneration, Arg.Any<CharacterModel>(), false, Arg.Any<CancellationToken>())
+            .Returns(async callInfo =>
+            {
+                persistEntered.TrySetResult();
+                await releasePersist.Task;
+                // Simulate real CharacterPersistenceState pre-check after lifecycle was released.
+                var snapshot = callInfo.ArgAt<CharacterModel>(2);
+                var preCheck = persistenceState.PreCheckPersist(42u, LifecycleGeneration, snapshot.SnapshotRevision, force: false);
+                Assert.AreEqual(CharacterPersistenceClaimStatus.Skipped, preCheck.Status);
+                return null;
+            });
+
+        using var provider = new ServiceCollection()
+            .AddScoped(_ => gatedPersistence)
+            .AddScoped(_ => dehydrationService)
+            .AddScoped(_ => logoutService)
+            .BuildServiceProvider();
+        var worker = new CharacterDehydrationWorkerService(
+            NullLogger<CharacterDehydrationWorkerService>.Instance,
+            provider,
+            store,
+            new ImmediateTaskScheduler(),
+            persistenceState,
+            logoutState);
+
+        var flush = worker.FlushAsync(force: false, CancellationToken.None);
+        await persistEntered.Task;
+
+        // Logout completes and releases lifecycle 7 while periodic save is in flight.
+        Assert.AreEqual(CharacterPersistenceReleaseResult.Released, persistenceState.Release(42u, LifecycleGeneration));
+        releasePersist.TrySetResult();
+
+        await flush;
+
+        Assert.AreEqual(CharacterPersistenceReleaseResult.AlreadyAbsent, persistenceState.Release(42u, LifecycleGeneration));
+    }
+
+    [TestMethod]
     [Timeout(10000)]
     public async Task StopAsync_WhenDurableHandoffExceedsDeadline_CancelsAndReportsFailure()
     {
-        var character = Substitute.For<ICharacter>();
-        character.MasterId.Returns(42u);
+        var character = CreateCharacter(42u, LifecycleGeneration);
         var persistenceService = Substitute.For<ICharacterPersistenceService>();
         var persistenceStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        persistenceService.PersistAsync(42, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
+        persistenceService.PersistAsync(42, LifecycleGeneration, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
                 persistenceStarted.TrySetResult(true);
@@ -150,19 +215,21 @@ public sealed class CharacterDehydrationWorkerServiceTests
         var store = new SingleCharacterStore(character);
         var dehydrationService = Substitute.For<ICharacterDehydrationService>();
         dehydrationService.Dehydrate(character).Returns(new CharacterModel());
+        var persistenceState = new CharacterPersistenceState();
+        persistenceState.Initialize(42u, 0, LifecycleGeneration);
 
         using var provider = new ServiceCollection()
             .AddScoped(_ => persistenceService)
             .AddScoped(_ => dehydrationService)
             .AddScoped<ICharacterLogoutService>(_ => Substitute.For<ICharacterLogoutService>())
-            .AddSingleton(new CharacterPersistenceState())
-            .AddScoped<CharacterSnapshotCapture>()
             .BuildServiceProvider();
         var worker = new CharacterDehydrationWorkerService(
             NullLogger<CharacterDehydrationWorkerService>.Instance,
             provider,
             store,
             new ImmediateTaskScheduler(),
+            persistenceState,
+            new CharacterLogoutState(),
             TimeSpan.FromSeconds(5));
 
         var stopTask = worker.StopAsync(CancellationToken.None);
@@ -170,7 +237,17 @@ public sealed class CharacterDehydrationWorkerServiceTests
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => stopTask);
 
-        await persistenceService.Received(1).PersistAsync(42, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>());
+        await persistenceService.Received(1).PersistAsync(42, LifecycleGeneration, Arg.Any<CharacterModel>(), true, Arg.Any<CancellationToken>());
+    }
+
+    private static ICharacter CreateCharacter(uint masterId, long sessionGeneration)
+    {
+        var character = Substitute.For<ICharacter>();
+        character.MasterId.Returns(masterId);
+        var session = Substitute.For<IGameSession>();
+        session.SessionGeneration.Returns(sessionGeneration);
+        character.Session.Returns(session);
+        return character;
     }
 
     private sealed class SingleCharacterStore : ICharacterStore

@@ -20,14 +20,18 @@ namespace Hagalaz.Services.GameWorld.Services
         private readonly IServiceProvider _serviceProvider;
         private readonly ICharacterStore _characterStore;
         private readonly IRsTaskService _taskScheduler;
+        private readonly ICharacterPersistenceLifecycle _persistenceLifecycle;
+        private readonly ICharacterLogoutState _logoutState;
         private readonly TimeSpan _shutdownTimeout;
 
         public CharacterDehydrationWorkerService(
             ILogger<CharacterDehydrationWorkerService> logger,
             IServiceProvider serviceProvider,
             ICharacterStore characterStore,
-            IRsTaskService taskScheduler)
-            : this(logger, serviceProvider, characterStore, taskScheduler, DefaultShutdownTimeout)
+            IRsTaskService taskScheduler,
+            ICharacterPersistenceLifecycle persistenceLifecycle,
+            ICharacterLogoutState logoutState)
+            : this(logger, serviceProvider, characterStore, taskScheduler, persistenceLifecycle, logoutState, DefaultShutdownTimeout)
         {
         }
 
@@ -36,6 +40,8 @@ namespace Hagalaz.Services.GameWorld.Services
             IServiceProvider serviceProvider,
             ICharacterStore characterStore,
             IRsTaskService taskScheduler,
+            ICharacterPersistenceLifecycle persistenceLifecycle,
+            ICharacterLogoutState logoutState,
             TimeSpan shutdownTimeout)
         {
             if (shutdownTimeout <= TimeSpan.Zero)
@@ -47,6 +53,8 @@ namespace Hagalaz.Services.GameWorld.Services
             _serviceProvider = serviceProvider;
             _characterStore = characterStore;
             _taskScheduler = taskScheduler;
+            _persistenceLifecycle = persistenceLifecycle;
+            _logoutState = logoutState;
             _shutdownTimeout = shutdownTimeout;
         }
 
@@ -138,17 +146,21 @@ namespace Hagalaz.Services.GameWorld.Services
             var failures = new ConcurrentBag<Exception>();
             await Parallel.ForEachAsync(snapshots, options, async (entry, token) =>
             {
+                if (_logoutState.IsPending(entry.MasterId))
+                {
+                    return;
+                }
+
                 await using var scope = _serviceProvider.CreateAsyncScope();
                 try
                 {
                     var persistenceService = scope.ServiceProvider.GetRequiredService<ICharacterPersistenceService>();
-                    var logoutService = scope.ServiceProvider.GetRequiredService<ICharacterLogoutService>();
-                    if (logoutService.IsPendingLogout(entry.Key))
-                    {
-                        return;
-                    }
-
-                    await persistenceService.PersistAsync(entry.Key, entry.Value, force, token);
+                    await persistenceService.PersistAsync(
+                        entry.MasterId,
+                        entry.LifecycleGeneration,
+                        entry.Snapshot,
+                        force,
+                        token);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
@@ -161,7 +173,7 @@ namespace Hagalaz.Services.GameWorld.Services
                     {
                         _logger.LogError(exception,
                             "Failed to queue character {MasterId} in the EF bus outbox; it will be retried on the next flush",
-                            entry.Key);
+                            entry.MasterId);
                     }
                 }
             });
@@ -174,9 +186,11 @@ namespace Hagalaz.Services.GameWorld.Services
             return failures.IsEmpty;
         }
 
-        private async Task<IReadOnlyDictionary<uint, CharacterModel>> CaptureSnapshotsAsync(CancellationToken cancellationToken)
+        private sealed record CapturedCharacterSnapshot(uint MasterId, long LifecycleGeneration, CharacterModel Snapshot);
+
+        private async Task<IReadOnlyList<CapturedCharacterSnapshot>> CaptureSnapshotsAsync(CancellationToken cancellationToken)
         {
-            var completion = new TaskCompletionSource<IReadOnlyDictionary<uint, CharacterModel>>(
+            var completion = new TaskCompletionSource<IReadOnlyList<CapturedCharacterSnapshot>>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
             _taskScheduler.Schedule(new RsAsyncTask(async token =>
             {
@@ -186,12 +200,22 @@ namespace Hagalaz.Services.GameWorld.Services
                 {
                     var characters = await _characterStore.GetSnapshotAsync(token);
                     using var scope = _serviceProvider.CreateScope();
-                    var snapshotCapture = scope.ServiceProvider.GetRequiredService<CharacterSnapshotCapture>();
-                    var snapshots = new Dictionary<uint, CharacterModel>();
+                    var dehydrationService = scope.ServiceProvider.GetRequiredService<ICharacterDehydrationService>();
+                    var snapshots = new List<CapturedCharacterSnapshot>(characters.Count);
                     foreach (var character in characters.Values)
                     {
                         token.ThrowIfCancellationRequested();
-                        snapshots[character.MasterId] = snapshotCapture.Capture(character);
+                        var lifecycleGeneration = character.Session.SessionGeneration;
+                        if (!_persistenceLifecycle.TryAllocateRevision(character.MasterId, lifecycleGeneration, out var revision))
+                        {
+                            continue;
+                        }
+
+                        var snapshot = dehydrationService.Dehydrate(character) with
+                        {
+                            SnapshotRevision = revision
+                        };
+                        snapshots.Add(new CapturedCharacterSnapshot(character.MasterId, lifecycleGeneration, snapshot));
                     }
 
                     outcome = TickOutcome.Success;

@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
-using Moq;
+using NSubstitute;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
@@ -25,13 +25,13 @@ public sealed class RefreshTokenGrantCommandConsumerTests
         refreshPrincipal.SetScopes("cache_api", OpenIddictConstants.Scopes.Roles);
         refreshPrincipal.SetResources("cache-service-1", "hagalaz-web-admin");
 
-        var authentication = new Mock<IAuthenticationService>();
+        var authentication = Substitute.For<IAuthenticationService>();
         authentication
-            .Setup(service => service.AuthenticateAsync(It.IsAny<HttpContext>(), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme))
-            .ReturnsAsync(AuthenticateResult.Success(new AuthenticationTicket(refreshPrincipal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme)));
+            .AuthenticateAsync(Arg.Any<HttpContext>(), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme)
+            .Returns(AuthenticateResult.Success(new AuthenticationTicket(refreshPrincipal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme)));
         var httpContext = new DefaultHttpContext
         {
-            RequestServices = new ServiceCollection().AddSingleton(authentication.Object).BuildServiceProvider()
+            RequestServices = new ServiceCollection().AddSingleton(authentication).BuildServiceProvider()
         };
         httpContext.Features.Set(new OpenIddictServerAspNetCoreFeature
         {
@@ -39,25 +39,32 @@ public sealed class RefreshTokenGrantCommandConsumerTests
         });
 
         var user = new Character();
-        var signIn = new Mock<SignInManager<Character>>(
-            new Mock<UserManager<Character>>(Mock.Of<IUserStore<Character>>(), null!, null!, null!, null!, null!, null!, null!, null!).Object,
-            Mock.Of<IHttpContextAccessor>(),
-            Mock.Of<IUserClaimsPrincipalFactory<Character>>(),
+        var userManager = Substitute.For<UserManager<Character>>(
+            Substitute.For<IUserStore<Character>>(), null!, null!, null!, null!, null!, null!, null!, null!);
+        var signIn = Substitute.For<SignInManager<Character>>(
+            userManager,
+            Substitute.For<IHttpContextAccessor>(),
+            Substitute.For<IUserClaimsPrincipalFactory<Character>>(),
             null!, null!, null!, null!);
-        signIn.Setup(manager => manager.ValidateSecurityStampAsync(refreshPrincipal)).ReturnsAsync(user);
-        signIn.Setup(manager => manager.CanSignInAsync(user)).ReturnsAsync(true);
-        signIn.Setup(manager => manager.CreateUserPrincipalAsync(user)).ReturnsAsync(new ClaimsPrincipal(new ClaimsIdentity(
+        signIn.ValidateSecurityStampAsync(refreshPrincipal).Returns(user);
+        signIn.CanSignInAsync(user).Returns(true);
+        signIn.CreateUserPrincipalAsync(user).Returns(new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(OpenIddictConstants.Claims.Role, "SystemAdministrator")], "user")));
 
         RefreshTokenGrantResult? result = null;
-        var context = new Mock<ConsumeContext<RefreshTokenGrantCommand>>();
-        context.SetupGet(consume => consume.Message).Returns(new RefreshTokenGrantCommand());
-        context.Setup(consume => consume.RespondAsync(It.IsAny<RefreshTokenGrantResult>()))
-            .Callback<RefreshTokenGrantResult>(response => result = response)
-            .Returns(Task.CompletedTask);
+        var context = Substitute.For<ConsumeContext<RefreshTokenGrantCommand>>();
+        context.Message.Returns(new RefreshTokenGrantCommand());
+        context.RespondAsync(Arg.Any<RefreshTokenGrantResult>())
+            .Returns(callInfo =>
+            {
+                result = callInfo.Arg<RefreshTokenGrantResult>();
+                return Task.CompletedTask;
+            });
 
-        await new RefreshTokenGrantCommandConsumer(Mock.Of<IHttpContextAccessor>(accessor => accessor.HttpContext == httpContext), signIn.Object)
-            .Consume(context.Object);
+        var httpContextAccessor = Substitute.For<IHttpContextAccessor>();
+        httpContextAccessor.HttpContext.Returns(httpContext);
+        await new RefreshTokenGrantCommandConsumer(httpContextAccessor, signIn)
+            .Consume(context);
 
         Assert.IsNotNull(result?.User);
         CollectionAssert.AreEquivalent(new[] { "cache_api", OpenIddictConstants.Scopes.Roles }, result.User.GetScopes().ToArray());

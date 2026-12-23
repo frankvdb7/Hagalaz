@@ -9,7 +9,7 @@ using MassTransit;
 using MassTransit.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Moq;
+using NSubstitute;
 
 namespace Hagalaz.Services.Characters.Tests;
 
@@ -534,25 +534,25 @@ public sealed class CharacterUpdateRequestConsumerTests
         var unitOfWork = CreateUnitOfWorkWithCommitFailure(new CharacterUnitOfWork(context), CreateCommitFailure);
         var mapper = CreateMapper();
         var consumer = new UpdateCharacterRequestConsumer(unitOfWork, mapper);
-        var consumeContext = new Mock<ConsumeContext<UpdateCharacterRequest>>();
-        consumeContext.SetupGet(x => x.Message).Returns(CreateRequest());
+        var consumeContext = Substitute.For<ConsumeContext<UpdateCharacterRequest>>();
+        consumeContext.Message.Returns(CreateRequest());
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => consumer.Consume(consumeContext.Object));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => consumer.Consume(consumeContext));
 
         Assert.AreEqual("The character update could not be committed.", exception.Message);
-        Assert.IsFalse(consumeContext.Invocations.Any(invocation => invocation.Method.Name == "RespondAsync"));
+        Assert.IsFalse(consumeContext.ReceivedCalls().Any(call => call.GetMethodInfo().Name == nameof(ConsumeContext.RespondAsync)));
     }
 
     [TestMethod]
     public async Task Consume_NonPositiveSnapshotRevision_RejectsRequest()
     {
-        var consumer = new UpdateCharacterRequestConsumer(new Mock<ICharacterUnitOfWork>().Object, CreateMapper());
-        var consumeContext = new Mock<ConsumeContext<UpdateCharacterRequest>>();
-        consumeContext.SetupGet(x => x.Message).Returns(CreateRequest() with { SnapshotRevision = 0 });
+        var consumer = new UpdateCharacterRequestConsumer(Substitute.For<ICharacterUnitOfWork>(), CreateMapper());
+        var consumeContext = Substitute.For<ConsumeContext<UpdateCharacterRequest>>();
+        consumeContext.Message.Returns(CreateRequest() with { SnapshotRevision = 0 });
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => consumer.Consume(consumeContext.Object));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => consumer.Consume(consumeContext));
 
-        Assert.IsFalse(consumeContext.Invocations.Any(invocation => invocation.Method.Name == "RespondAsync"));
+        Assert.IsFalse(consumeContext.ReceivedCalls().Any(call => call.GetMethodInfo().Name == nameof(ConsumeContext.RespondAsync)));
     }
 
     [TestMethod]

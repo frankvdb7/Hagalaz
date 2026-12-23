@@ -290,7 +290,22 @@ public sealed class FusionCacheGameSessionClaimIntegrationTests
             services.AddSingleton(harness.ValidateExistingAuthenticationRequestClient);
         }
         services.AddLogging();
-        return services.BuildServiceProvider();
+        var provider = services.BuildServiceProvider();
+        if (harness != null)
+        {
+            harness.CharacterLogoutService
+                .LogoutAsync(Arg.Any<ICharacter>(), Arg.Any<CancellationToken>())
+                .Returns(async _ =>
+                {
+                    var session = harness.ContextAccessor.Context.Features.Get<Hagalaz.Services.GameWorld.Features.ISessionFeature>()?.Session;
+                    if (session is not null)
+                    {
+                        await provider.GetRequiredService<IGameSessionService>().RemoveSession(session, CancellationToken.None);
+                    }
+                });
+        }
+
+        return provider;
     }
 
     private static SignInHarness CreateSignInHarness(string connectionId, SignInRaceGate gate)
@@ -347,20 +362,9 @@ public sealed class FusionCacheGameSessionClaimIntegrationTests
             .GetResponse<CharacterHydrated, CharacterNotFound>(Arg.Any<HydrateCharacter>(), Arg.Any<CancellationToken>(), Arg.Any<RequestTimeout>())
             .ReturnsForAnyArgs(Task.FromResult(characterResponse));
         var logoutReceipt = new CharacterPersistenceReceipt(47, Guid.NewGuid(), 1);
-        harness.CharacterLogoutService.TryBeginLogout(
-                Arg.Any<ICharacter>(),
-                out Arg.Any<CharacterPersistenceReceipt?>())
-            .Returns(callInfo =>
-            {
-                callInfo[1] = null;
-                return true;
-            });
-        harness.CharacterLogoutService.SetPendingLogoutPersistence(
-                Arg.Any<ICharacter>(),
-                Arg.Any<CharacterPersistenceReceipt>())
-            .Returns(true);
         harness.CharacterPersistenceService.PersistAsync(
                 Arg.Any<uint>(),
+                Arg.Any<long>(),
                 Arg.Any<CharacterModel>(),
                 Arg.Any<bool>(),
                 Arg.Any<CancellationToken>())
@@ -488,8 +492,6 @@ public sealed class FusionCacheGameSessionClaimIntegrationTests
 
         public void PersistenceServiceSetup()
         {
-            CharacterLogoutService.DetachAsync(Arg.Any<ICharacter>(), Arg.Any<CancellationToken>())
-                .Returns(Task.FromResult(new CharacterModel()));
         }
     }
 

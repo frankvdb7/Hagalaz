@@ -10,20 +10,26 @@ public sealed class CharacterPersistenceStateTests
     public async Task WatchNextCommit_IgnoresOlderAndConflictingReceiptsAndAcceptsANewerCapture()
     {
         var state = new CharacterPersistenceState();
-        state.InitializeRevision(42, 4, 3);
-        var previous = CreateReceipt(Guid.NewGuid(), state.NextRevision(42));
-        state.MarkPending(42, "previous", previous);
+        state.Initialize(42, 4, lifecycleGeneration: 3);
+        Assert.IsTrue(state.TryAllocateRevision(42, 3, out var previousRevision));
+        var previous = CreateReceipt(Guid.NewGuid(), previousRevision);
+        Assert.AreEqual(CharacterPersistenceClaimStatus.Claimed,
+            state.TryClaimPending(42, 3, previousRevision, "previous", previous, force: false).Status);
         var mutation = state.WaitForNextCommitAsync(42, 3);
         state.Acknowledge(42, previous.CorrelationId, previous.SnapshotRevision, CharacterPersistenceOutcome.Committed);
         Assert.IsFalse(mutation.IsCompleted);
 
-        var conflict = CreateReceipt(Guid.NewGuid(), state.NextRevision(42));
-        state.MarkPending(42, "conflict", conflict);
+        Assert.IsTrue(state.TryAllocateRevision(42, 3, out var conflictRevision));
+        var conflict = CreateReceipt(Guid.NewGuid(), conflictRevision);
+        Assert.AreEqual(CharacterPersistenceClaimStatus.Claimed,
+            state.TryClaimPending(42, 3, conflictRevision, "conflict", conflict, force: false).Status);
         state.Acknowledge(42, conflict.CorrelationId, conflict.SnapshotRevision, CharacterPersistenceOutcome.Conflict);
         Assert.IsFalse(mutation.IsCompleted);
 
-        var newer = CreateReceipt(Guid.NewGuid(), state.NextRevision(42));
-        state.MarkPending(42, "later", newer);
+        Assert.IsTrue(state.TryAllocateRevision(42, 3, out var newerRevision));
+        var newer = CreateReceipt(Guid.NewGuid(), newerRevision);
+        Assert.AreEqual(CharacterPersistenceClaimStatus.Claimed,
+            state.TryClaimPending(42, 3, newerRevision, "later", newer, force: false).Status);
         state.Acknowledge(42, newer.CorrelationId, newer.SnapshotRevision, CharacterPersistenceOutcome.Duplicate);
         await mutation.WaitAsync(TimeSpan.FromSeconds(1));
     }
@@ -32,9 +38,9 @@ public sealed class CharacterPersistenceStateTests
     public void WatchNextCommit_CancelsWhenItsSessionIsReleased()
     {
         var state = new CharacterPersistenceState();
-        state.InitializeRevision(42, 4, 3);
+        state.Initialize(42, 4, lifecycleGeneration: 3);
         var mutation = state.WaitForNextCommitAsync(42, 3);
-        Assert.IsTrue(state.Release(42, 3));
+        Assert.AreEqual(CharacterPersistenceReleaseResult.Released, state.Release(42, 3));
         Assert.IsTrue(mutation.IsCanceled);
     }
 
@@ -42,8 +48,11 @@ public sealed class CharacterPersistenceStateTests
     public void Acknowledge_RequiresExactCorrelationAndRevision()
     {
         var state = new CharacterPersistenceState();
+        state.Initialize(42, 6, lifecycleGeneration: 1);
         var receipt = CreateReceipt(Guid.NewGuid(), 7);
-        state.MarkPending(42, "fingerprint", receipt);
+        Assert.AreEqual(
+            CharacterPersistenceClaimStatus.Claimed,
+            state.TryClaimPending(42, 1, 7, "fingerprint", receipt, force: false).Status);
 
         state.Acknowledge(42, Guid.NewGuid(), 7, CharacterPersistenceOutcome.Committed);
         Assert.IsFalse(state.IsPersisted(42, "fingerprint"));
@@ -58,8 +67,11 @@ public sealed class CharacterPersistenceStateTests
     public void Acknowledge_ConflictIsTerminalAndDoesNotPersistFingerprint()
     {
         var state = new CharacterPersistenceState();
+        state.Initialize(42, 6, lifecycleGeneration: 1);
         var receipt = CreateReceipt(Guid.NewGuid(), 7);
-        state.MarkPending(42, "fingerprint", receipt);
+        Assert.AreEqual(
+            CharacterPersistenceClaimStatus.Claimed,
+            state.TryClaimPending(42, 1, 7, "fingerprint", receipt, force: false).Status);
 
         state.Acknowledge(42, receipt.CorrelationId, receipt.SnapshotRevision, CharacterPersistenceOutcome.Conflict);
 
@@ -73,8 +85,11 @@ public sealed class CharacterPersistenceStateTests
     public void Acknowledge_DuplicateIsIdempotent()
     {
         var state = new CharacterPersistenceState();
+        state.Initialize(42, 6, lifecycleGeneration: 1);
         var receipt = CreateReceipt(Guid.NewGuid(), 7);
-        state.MarkPending(42, "fingerprint", receipt);
+        Assert.AreEqual(
+            CharacterPersistenceClaimStatus.Claimed,
+            state.TryClaimPending(42, 1, 7, "fingerprint", receipt, force: false).Status);
 
         state.Acknowledge(42, receipt.CorrelationId, receipt.SnapshotRevision, CharacterPersistenceOutcome.Duplicate);
         state.Acknowledge(42, receipt.CorrelationId, receipt.SnapshotRevision, CharacterPersistenceOutcome.Duplicate);
@@ -86,8 +101,11 @@ public sealed class CharacterPersistenceStateTests
     public void Acknowledge_CommittedThenConflictDoesNotUndoPersistedState()
     {
         var state = new CharacterPersistenceState();
+        state.Initialize(42, 6, lifecycleGeneration: 1);
         var receipt = CreateReceipt(Guid.NewGuid(), 7);
-        state.MarkPending(42, "fingerprint", receipt);
+        Assert.AreEqual(
+            CharacterPersistenceClaimStatus.Claimed,
+            state.TryClaimPending(42, 1, 7, "fingerprint", receipt, force: false).Status);
 
         state.Acknowledge(42, receipt.CorrelationId, receipt.SnapshotRevision, CharacterPersistenceOutcome.Committed);
         state.Acknowledge(42, receipt.CorrelationId, receipt.SnapshotRevision, CharacterPersistenceOutcome.Conflict);
@@ -97,68 +115,88 @@ public sealed class CharacterPersistenceStateTests
     }
 
     [TestMethod]
-    public void NextRevision_IsSeededAndRemainsMonotonic()
+    public void TryAllocateRevision_RequiresInitializedLifecycleAndDoesNotImplicitlyCreateEntry()
     {
         var state = new CharacterPersistenceState();
-        state.InitializeRevision(42, 500);
 
-        Assert.AreEqual(501L, state.NextRevision(42));
-        state.InitializeRevision(42, 100);
-        Assert.AreEqual(502L, state.NextRevision(42));
+        Assert.IsFalse(state.TryAllocateRevision(42, 7, out var revision));
+        Assert.AreEqual(0L, revision);
+        Assert.AreEqual(CharacterPersistenceReleaseResult.AlreadyAbsent, state.Release(42, 7));
+
+        state.Initialize(42, 500, 7);
+        Assert.IsFalse(state.TryAllocateRevision(42, 6, out _));
+        Assert.IsTrue(state.TryAllocateRevision(42, 7, out revision));
+        Assert.AreEqual(501L, revision);
+        state.Initialize(42, 100, 7);
+        Assert.IsTrue(state.TryAllocateRevision(42, 7, out revision));
+        Assert.AreEqual(502L, revision);
     }
 
     [TestMethod]
-    public void InitializeRevision_RejectsNegativePersistedRevision()
+    public void Initialize_RejectsNegativePersistedRevisionOrGeneration()
     {
         var state = new CharacterPersistenceState();
 
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => state.InitializeRevision(42, -1));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => state.Initialize(42, -1, 1));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => state.Initialize(42, 0, -1));
     }
 
     [TestMethod]
     public void Release_RemovesOnlyTheExactLifecycleAndAllowsFreshRevisionSequence()
     {
         var state = new CharacterPersistenceState();
-        state.InitializeRevision(42, 500, 7);
+        state.Initialize(42, 500, 7);
 
-        Assert.IsTrue(state.Release(42, 7));
-        Assert.AreEqual(1L, state.NextRevision(42));
+        Assert.AreEqual(CharacterPersistenceReleaseResult.Released, state.Release(42, 7));
+        Assert.IsFalse(state.TryAllocateRevision(42, 7, out _));
+
+        state.Initialize(42, 0, 8);
+        Assert.IsTrue(state.TryAllocateRevision(42, 8, out var revision));
+        Assert.AreEqual(1L, revision);
     }
 
     [TestMethod]
     public void Release_DoesNotRemoveStateOwnedByNewerLifecycle()
     {
         var state = new CharacterPersistenceState();
-        state.InitializeRevision(42, 500, 7);
-        state.InitializeRevision(42, 600, 8);
+        state.Initialize(42, 500, 7);
+        state.Initialize(42, 600, 8);
 
-        Assert.IsFalse(state.Release(42, 7));
-        Assert.AreEqual(601L, state.NextRevision(42));
+        Assert.AreEqual(CharacterPersistenceReleaseResult.Superseded, state.Release(42, 7));
+        Assert.IsTrue(state.TryAllocateRevision(42, 8, out var revision));
+        Assert.AreEqual(601L, revision);
     }
 
     [TestMethod]
-    public void InitializeRevision_RejectsNewerLifecycleWhileOlderPersistenceIsPending()
+    public void Initialize_RejectsNewerLifecycleWhileOlderPersistenceIsPending()
     {
         var state = new CharacterPersistenceState();
-        var receipt = CreateReceipt(Guid.NewGuid(), 7);
-        state.InitializeRevision(42, 500, 7);
-        state.MarkPending(42, "fingerprint", receipt);
+        var receipt = CreateReceipt(Guid.NewGuid(), 501);
+        state.Initialize(42, 500, 7);
+        Assert.AreEqual(
+            CharacterPersistenceClaimStatus.Claimed,
+            state.TryClaimPending(42, 7, 501, "fingerprint", receipt, force: false).Status);
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => state.InitializeRevision(42, 600, 8));
+        Assert.ThrowsExactly<InvalidOperationException>(() => state.Initialize(42, 600, 8));
 
         Assert.IsTrue(state.TryGetPending(42, out var pending));
         Assert.AreSame(receipt, pending);
-        Assert.AreEqual(501L, state.NextRevision(42));
+        Assert.IsTrue(state.TryAllocateRevision(42, 7, out var revision));
+        Assert.AreEqual(501L, revision);
     }
 
     [TestMethod]
-    public async Task NextRevision_ConcurrentCallsRemainUniqueAndMonotonic()
+    public async Task TryAllocateRevision_ConcurrentCallsRemainUniqueAndMonotonic()
     {
         var state = new CharacterPersistenceState();
-        state.InitializeRevision(42, 100);
+        state.Initialize(42, 100, 7);
 
         var revisions = await Task.WhenAll(
-            Enumerable.Range(0, 32).Select(_ => Task.Run(() => state.NextRevision(42))));
+            Enumerable.Range(0, 32).Select(_ => Task.Run(() =>
+            {
+                Assert.IsTrue(state.TryAllocateRevision(42, 7, out var revision));
+                return revision;
+            })));
 
         Assert.AreEqual(revisions.Length, revisions.Distinct().Count());
         Assert.AreEqual(101L, revisions.Min());
@@ -166,18 +204,18 @@ public sealed class CharacterPersistenceStateTests
     }
 
     [TestMethod]
-    public async Task AcquireAsync_ForSameCharacter_RemainsSerializedAndCanBeReused()
+    public void TryClaimPending_ObsoleteOrReleasedLifecycleSkipsNormalAndRejectsForced()
     {
         var state = new CharacterPersistenceState();
-        using var firstHandle = await state.AcquireAsync(42, CancellationToken.None);
-        var secondHandleTask = state.AcquireAsync(42, CancellationToken.None);
+        var receipt = CreateReceipt(Guid.NewGuid(), 1);
 
-        Assert.IsFalse(secondHandleTask.IsCompleted);
-        firstHandle.Dispose();
-        var secondHandle = await secondHandleTask;
-        secondHandle.Dispose();
-
-        using var thirdHandle = await state.AcquireAsync(42, CancellationToken.None);
+        Assert.AreEqual(
+            CharacterPersistenceClaimStatus.Skipped,
+            state.TryClaimPending(42, 7, 1, "fp", receipt, force: false).Status);
+        Assert.AreEqual(
+            CharacterPersistenceClaimStatus.Rejected,
+            state.TryClaimPending(42, 7, 1, "fp", receipt, force: true).Status);
+        Assert.AreEqual(CharacterPersistenceReleaseResult.AlreadyAbsent, state.Release(42, 7));
     }
 
     private static CharacterPersistenceReceipt CreateReceipt(Guid correlationId, long revision) =>

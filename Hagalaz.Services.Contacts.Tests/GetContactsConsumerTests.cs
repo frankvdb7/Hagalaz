@@ -1,9 +1,10 @@
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Services.Contacts.Consumers;
 using Hagalaz.Services.Contacts.Services;
 using Hagalaz.Services.Contacts.Services.Model;
 using MassTransit;
-using Moq;
+using NSubstitute;
 
 namespace Hagalaz.Services.Contacts.Tests;
 
@@ -13,10 +14,10 @@ public sealed class GetContactsConsumerTests
     [TestMethod]
     public async Task Consume_CarriesOnlineSessionIdentityAndLeavesOfflineIdentityNull()
     {
-        var contactService = new Mock<IContactService>();
+        var contactService = Substitute.For<IContactService>();
         contactService
-            .Setup(service => service.FindFriendsByIdAsync(42))
-            .Returns(new ValueTask<IReadOnlyList<ContactDto>>(
+            .FindFriendsByIdAsync(42)
+            .Returns(_ => new ValueTask<IReadOnlyList<ContactDto>>(
                 new List<ContactDto>
                 {
                     new()
@@ -35,18 +36,21 @@ public sealed class GetContactsConsumerTests
                     }
                 }));
         contactService
-            .Setup(service => service.FindIgnoresByIdAsync(42))
-            .Returns(new ValueTask<IReadOnlyList<ContactDto>>(Array.Empty<ContactDto>()));
+            .FindIgnoresByIdAsync(42)
+            .Returns(_ => new ValueTask<IReadOnlyList<ContactDto>>(Array.Empty<ContactDto>()));
 
         GetContactsResponse? response = null;
-        var context = new Mock<ConsumeContext<GetContactsRequest>>();
-        context.SetupGet(item => item.Message).Returns(new GetContactsRequest(42, 9, "connection", 17));
+        var context = Substitute.For<ConsumeContext<GetContactsRequest>>();
+        context.Message.Returns(new GetContactsRequest(42, 9, "connection", 17));
         context
-            .Setup(item => item.RespondAsync(It.IsAny<GetContactsResponse>()))
-            .Callback<GetContactsResponse>(message => response = message)
-            .Returns(Task.CompletedTask);
+            .RespondAsync(Arg.Any<GetContactsResponse>())
+            .Returns(callInfo =>
+            {
+                response = callInfo.Arg<GetContactsResponse>();
+                return Task.CompletedTask;
+            });
 
-        await new GetContactsConsumer(contactService.Object).Consume(context.Object);
+        await new GetContactsConsumer(contactService).Consume(context);
 
         Assert.IsNotNull(response);
         Assert.AreEqual(42u, response.MasterId);
@@ -63,3 +67,4 @@ public sealed class GetContactsConsumerTests
         Assert.AreEqual(17L, response.ObservationBoundary);
     }
 }
+#pragma warning restore CA2012

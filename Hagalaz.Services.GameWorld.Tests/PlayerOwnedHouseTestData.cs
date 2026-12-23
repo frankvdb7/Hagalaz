@@ -313,7 +313,7 @@ internal static class PlayerOwnedHouseTestData
             ]);
             Dehydration.Dehydrate(Arg.Any<ICharacter>()).Returns(new CharacterModel());
             var persistence = Substitute.For<ICharacterPersistenceService>();
-            persistence.PersistAsync(Arg.Any<uint>(), Arg.Any<CharacterModel>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            persistence.PersistAsync(Arg.Any<uint>(), Arg.Any<long>(), Arg.Any<CharacterModel>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
                 .Returns(call =>
                 {
                     if (FailNextSave)
@@ -323,7 +323,7 @@ internal static class PlayerOwnedHouseTestData
                     }
                     var snapshot = call.Arg<CharacterModel>()!;
                     var receipt = new CharacterPersistenceReceipt(call.Arg<uint>(), Guid.NewGuid(), snapshot.SnapshotRevision);
-                    _state.MarkPending(receipt.MasterId, "snapshot", receipt);
+                    _state.TryClaimPending(receipt.MasterId, call.Arg<long>(), snapshot.SnapshotRevision, "snapshot", receipt, call.Arg<bool>());
                     Saves.Add(receipt);
                     PersistedSnapshots.Add(snapshot);
                     return Task.FromResult<CharacterPersistenceReceipt?>(receipt);
@@ -359,7 +359,6 @@ internal static class PlayerOwnedHouseTestData
                 .AddSingleton(persistence)
                 .AddSingleton<ICharacterLogoutService>(CreateWorkerLogoutService())
                 .AddSingleton(_state)
-                .AddScoped<CharacterSnapshotCapture>()
                 .AddSingleton(definitions.HouseContent)
                 .AddSingleton<IConstructionCatalog>(definitions);
             services.Add(ConstructionRegistration.Value);
@@ -437,7 +436,7 @@ internal static class PlayerOwnedHouseTestData
             _characters.GetSnapshotAsync(Arg.Any<CancellationToken>()).Returns(_ =>
                 new ValueTask<IReadOnlyDictionary<int, ICharacter>>(new Dictionary<int, ICharacter>(_players)));
 #pragma warning restore CA2012
-            _state.InitializeRevision(id, 0);
+            _state.Initialize(id, 0, character.Session.SessionGeneration);
             if (coins > 0)
                 Give(character, 995, coins);
             return character;
@@ -498,7 +497,7 @@ internal static class PlayerOwnedHouseTestData
         }
 
         public CharacterDehydrationWorkerService CreateDehydrationWorker() => new(
-            NullLogger<CharacterDehydrationWorkerService>.Instance, _services, _characters, Scheduler);
+            NullLogger<CharacterDehydrationWorkerService>.Instance, _services, _characters, Scheduler, _state, Logouts);
 
         public async Task TickUntil(Func<bool> done)
         {
@@ -731,7 +730,6 @@ internal static class PlayerOwnedHouseTestData
         private static ICharacterLogoutService CreateWorkerLogoutService()
         {
             var service = Substitute.For<ICharacterLogoutService>();
-            service.IsPendingLogout(Arg.Any<uint>()).Returns(false);
             service.RecoverPendingLogoutsAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
             return service;
         }

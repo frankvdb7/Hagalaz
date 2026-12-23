@@ -3,21 +3,21 @@ using Hagalaz.Services.Authorization.Model;
 using Hagalaz.Services.Authorization.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Moq;
+using NSubstitute;
 
 namespace Hagalaz.Services.Authorization.Tests.Controllers
 {
     [TestClass]
     public class CaptchaControllerTests
     {
-        private Mock<ICaptchaService> _captchaServiceMock = null!;
+        private ICaptchaService _captchaService = null!;
         private CaptchaController _controller = null!;
 
         [TestInitialize]
         public void Initialize()
         {
-            _captchaServiceMock = new Mock<ICaptchaService>();
-            _controller = new CaptchaController(_captchaServiceMock.Object)
+            _captchaService = Substitute.For<ICaptchaService>();
+            _controller = new CaptchaController(_captchaService)
             {
                 ControllerContext = new ControllerContext
                 {
@@ -34,9 +34,7 @@ namespace Hagalaz.Services.Authorization.Tests.Controllers
 
             // Assert
             Assert.IsInstanceOfType(result.Result, typeof(BadRequestResult));
-            _captchaServiceMock.Verify(
-                service => service.Verify(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
-                Times.Never);
+            await _captchaService.DidNotReceive().Verify(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
         }
 
         [TestMethod]
@@ -54,8 +52,8 @@ namespace Hagalaz.Services.Authorization.Tests.Controllers
             // Arrange
             var request = new CaptchaVerifyRequest { Token = "valid-token" };
             _controller.HttpContext.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.10");
-            _captchaServiceMock.Setup(s => s.Verify(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new HCaptchaVerifyResult { Success = true, HostName = "localhost" });
+            _captchaService.Verify(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+                .Returns(new HCaptchaVerifyResult { Success = true, HostName = "localhost" });
 
             // Act
             var result = await _controller.VerifyCaptcha(request);
@@ -64,9 +62,7 @@ namespace Hagalaz.Services.Authorization.Tests.Controllers
             Assert.IsInstanceOfType(result.Result, typeof(OkObjectResult));
             var okResult = (OkObjectResult)result.Result;
             Assert.AreEqual(CaptchaVerifyResult.Success, okResult.Value);
-            _captchaServiceMock.Verify(
-                service => service.Verify("valid-token", "203.0.113.10", It.IsAny<CancellationToken>()),
-                Times.Once);
+            await _captchaService.Received(1).Verify("valid-token", "203.0.113.10", Arg.Any<CancellationToken>());
         }
 
         [TestMethod]
@@ -74,8 +70,8 @@ namespace Hagalaz.Services.Authorization.Tests.Controllers
         {
             // Arrange
             var request = new CaptchaVerifyRequest { Token = "invalid-token" };
-            _captchaServiceMock.Setup(s => s.Verify(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new HCaptchaVerifyResult { Success = false, ErrorCodes = ["invalid-input-response"] });
+            _captchaService.Verify(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+                .Returns(new HCaptchaVerifyResult { Success = false, ErrorCodes = ["invalid-input-response"] });
 
             // Act
             var result = await _controller.VerifyCaptcha(request);
@@ -84,9 +80,7 @@ namespace Hagalaz.Services.Authorization.Tests.Controllers
             Assert.IsInstanceOfType(result.Result, typeof(OkObjectResult));
             var okResult = (OkObjectResult)result.Result;
             Assert.AreEqual(CaptchaVerifyResult.Fail, okResult.Value);
-            _captchaServiceMock.Verify(
-                service => service.Verify("invalid-token", null, It.IsAny<CancellationToken>()),
-                Times.Once);
+            await _captchaService.Received(1).Verify("invalid-token", null, Arg.Any<CancellationToken>());
         }
     }
 }
