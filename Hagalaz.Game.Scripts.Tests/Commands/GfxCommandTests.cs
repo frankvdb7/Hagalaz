@@ -5,42 +5,40 @@ using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Maps.Updates;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Scripts.Commands;
-using Moq;
+using NSubstitute;
 
 namespace Hagalaz.Game.Scripts.Tests.Commands
 {
     [TestClass]
     public class GfxCommandTests
     {
-        private Mock<IRegionUpdateBuilder> _regionUpdateBuilderMock = null!;
-        private Mock<IRegionUpdateLocation> _regionUpdateLocationMock = null!;
-        private Mock<IRegionUpdateOptional> _regionUpdateOptionalMock = null!;
-        private Mock<IRegionUpdateBuild> _regionUpdateBuildMock = null!;
-        private Mock<IRegionPartUpdate> _regionPartUpdateMock = null!;
-        private Mock<IMapRegionService> _mapRegionServiceMock = null!;
-        private Mock<IServiceProvider> _serviceProviderMock = null!;
+        private IRegionUpdateBuilder _regionUpdateBuilder = null!;
+        private IRegionUpdateLocation _regionUpdateLocation = null!;
+        private IRegionUpdateOptional _regionUpdateOptional = null!;
+        private IRegionUpdateBuild _regionUpdateBuild = null!;
+        private IRegionPartUpdate _regionPartUpdate = null!;
+        private IMapRegionService _mapRegionService = null!;
+        private IServiceProvider _serviceProvider = null!;
         private GfxCommand _gfxCommand = null!;
 
         [TestInitialize]
         public void Setup()
         {
-            _regionUpdateBuilderMock = new Mock<IRegionUpdateBuilder>();
-            _regionUpdateLocationMock = new Mock<IRegionUpdateLocation>();
-            _regionUpdateOptionalMock = new Mock<IRegionUpdateOptional>();
-            _regionUpdateBuildMock = new Mock<IRegionUpdateBuild>();
-            _regionPartUpdateMock = new Mock<IRegionPartUpdate>();
-            _mapRegionServiceMock = new Mock<IMapRegionService>();
-            _serviceProviderMock = new Mock<IServiceProvider>();
-            _serviceProviderMock
-                .Setup(p => p.GetService(typeof(IMapRegionService)))
-                .Returns(_mapRegionServiceMock.Object);
+            _regionUpdateBuilder = Substitute.For<IRegionUpdateBuilder>();
+            _regionUpdateLocation = Substitute.For<IRegionUpdateLocation>();
+            _regionUpdateOptional = Substitute.For<IRegionUpdateOptional>();
+            _regionUpdateBuild = Substitute.For<IRegionUpdateBuild>();
+            _regionPartUpdate = Substitute.For<IRegionPartUpdate>();
+            _mapRegionService = Substitute.For<IMapRegionService>();
+            _serviceProvider = Substitute.For<IServiceProvider>();
+            _serviceProvider.GetService(typeof(IMapRegionService)).Returns(_mapRegionService);
 
-            _gfxCommand = new GfxCommand(_regionUpdateBuilderMock.Object);
+            _gfxCommand = new GfxCommand(_regionUpdateBuilder);
 
-            _regionUpdateBuilderMock.Setup(b => b.Create()).Returns(_regionUpdateLocationMock.Object);
-            _regionUpdateLocationMock.Setup(l => l.WithLocation(It.IsAny<ILocation>())).Returns(_regionUpdateOptionalMock.Object);
-            _regionUpdateOptionalMock.Setup(o => o.WithGraphic(It.IsAny<IGraphic>())).Returns(_regionUpdateBuildMock.Object);
-            _regionUpdateBuildMock.Setup(b => b.Build()).Returns(_regionPartUpdateMock.Object);
+            _regionUpdateBuilder.Create().Returns(_regionUpdateLocation);
+            _regionUpdateLocation.WithLocation(Arg.Any<ILocation>()).Returns(_regionUpdateOptional);
+            _regionUpdateOptional.WithGraphic(Arg.Any<IGraphic>()).Returns(_regionUpdateBuild);
+            _regionUpdateBuild.Build().Returns(_regionPartUpdate);
         }
 
         [TestMethod]
@@ -61,57 +59,57 @@ namespace Hagalaz.Game.Scripts.Tests.Commands
         public async Task Execute_WithId_ShouldQueueUpdateWithCorrectGfx()
         {
             // Arrange
-            var characterMock = new Mock<ICharacter>();
+            var character = Substitute.For<ICharacter>();
             var location = new Location(10, 20, 0, 0);
-            characterMock.Setup(c => c.Location).Returns(location);
-            characterMock.Setup(c => c.ServiceProvider).Returns(_serviceProviderMock.Object);
+            character.Location.Returns(location);
+            character.ServiceProvider.Returns(_serviceProvider);
 
-            var args = new GameCommandArgs(characterMock.Object, new[] { "gfx", "123" });
+            var args = new GameCommandArgs(character, new[] { "gfx", "123" });
 
             // Act
             await _gfxCommand.Execute(args);
 
             // Assert
-            _regionUpdateOptionalMock.Verify(o => o.WithGraphic(It.Is<IGraphic>(g => g.Id == 123 && g.Delay == 0 && g.Height == 0)), Times.Once);
-            _mapRegionServiceMock.Verify(s => s.QueueUpdate(_regionPartUpdateMock.Object), Times.Once);
+            _regionUpdateOptional.Received(1).WithGraphic(Arg.Is<IGraphic>(g => g != null && g.Id == 123 && g.Delay == 0 && g.Height == 0));
+            _mapRegionService.Received(1).QueueUpdate(_regionPartUpdate);
         }
 
         [TestMethod]
         public async Task Execute_WithIdAndHeight_ShouldQueueUpdateWithCorrectGfx()
         {
             // Arrange
-            var characterMock = new Mock<ICharacter>();
+            var character = Substitute.For<ICharacter>();
             var location = new Location(10, 20, 0, 0);
-            characterMock.Setup(c => c.Location).Returns(location);
-            characterMock.Setup(c => c.ServiceProvider).Returns(_serviceProviderMock.Object);
+            character.Location.Returns(location);
+            character.ServiceProvider.Returns(_serviceProvider);
 
-            var args = new GameCommandArgs(characterMock.Object, new[] { "gfx", "123", "50" });
+            var args = new GameCommandArgs(character, new[] { "gfx", "123", "50" });
 
             // Act
             await _gfxCommand.Execute(args);
 
             // Assert
-            _regionUpdateOptionalMock.Verify(o => o.WithGraphic(It.Is<IGraphic>(g => g.Id == 123 && g.Delay == 0 && g.Height == 50)), Times.Once);
-            _mapRegionServiceMock.Verify(s => s.QueueUpdate(_regionPartUpdateMock.Object), Times.Once);
+            _regionUpdateOptional.Received(1).WithGraphic(Arg.Is<IGraphic>(g => g != null && g.Id == 123 && g.Delay == 0 && g.Height == 50));
+            _mapRegionService.Received(1).QueueUpdate(_regionPartUpdate);
         }
 
         [TestMethod]
         public async Task Execute_WithIdHeightAndRotation_ShouldQueueUpdateWithCorrectGfx()
         {
             // Arrange
-            var characterMock = new Mock<ICharacter>();
+            var character = Substitute.For<ICharacter>();
             var location = new Location(10, 20, 0, 0);
-            characterMock.Setup(c => c.Location).Returns(location);
-            characterMock.Setup(c => c.ServiceProvider).Returns(_serviceProviderMock.Object);
+            character.Location.Returns(location);
+            character.ServiceProvider.Returns(_serviceProvider);
 
-            var args = new GameCommandArgs(characterMock.Object, new[] { "gfx", "123", "50", "2" });
+            var args = new GameCommandArgs(character, new[] { "gfx", "123", "50", "2" });
 
             // Act
             await _gfxCommand.Execute(args);
 
             // Assert
-            _regionUpdateOptionalMock.Verify(o => o.WithGraphic(It.Is<IGraphic>(g => g.Id == 123 && g.Delay == 0 && g.Height == 50 && g.Rotation == 2)), Times.Once);
-            _mapRegionServiceMock.Verify(s => s.QueueUpdate(_regionPartUpdateMock.Object), Times.Once);
+            _regionUpdateOptional.Received(1).WithGraphic(Arg.Is<IGraphic>(g => g != null && g.Id == 123 && g.Delay == 0 && g.Height == 50 && g.Rotation == 2));
+            _mapRegionService.Received(1).QueueUpdate(_regionPartUpdate);
         }
     }
 }

@@ -3,33 +3,33 @@ using Hagalaz.Game.Abstractions.Builders.Animation;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Scripts.Commands;
-using Moq;
+using NSubstitute;
 
 namespace Hagalaz.Game.Scripts.Tests.Commands
 {
     [TestClass]
     public class AnimCommandTests
     {
-        private Mock<IAnimationBuilder> _animationBuilderMock = null!;
-        private Mock<IAnimationId> _animationIdMock = null!;
-        private Mock<IAnimationOptional> _animationOptionalMock = null!;
-        private Mock<IAnimation> _animationMock = null!;
+        private IAnimationBuilder _animationBuilder = null!;
+        private IAnimationId _animationId = null!;
+        private IAnimationOptional _animationOptional = null!;
+        private IAnimation _animation = null!;
         private AnimCommand _animCommand = null!;
 
         [TestInitialize]
         public void Setup()
         {
-            _animationBuilderMock = new Mock<IAnimationBuilder>();
-            _animationIdMock = new Mock<IAnimationId>();
-            _animationOptionalMock = new Mock<IAnimationOptional>();
-            _animationMock = new Mock<IAnimation>();
+            _animationBuilder = Substitute.For<IAnimationBuilder>();
+            _animationId = Substitute.For<IAnimationId>();
+            _animationOptional = Substitute.For<IAnimationOptional>();
+            _animation = Substitute.For<IAnimation>();
 
-            _animCommand = new AnimCommand(_animationBuilderMock.Object);
+            _animCommand = new AnimCommand(_animationBuilder);
 
-            _animationBuilderMock.Setup(b => b.Create()).Returns(_animationIdMock.Object);
-            _animationIdMock.Setup(i => i.WithId(It.IsAny<int>())).Returns(_animationOptionalMock.Object);
-            _animationOptionalMock.Setup(o => o.WithDelay(It.IsAny<int>())).Returns(_animationOptionalMock.Object);
-            _animationOptionalMock.Setup(o => o.Build()).Returns(_animationMock.Object);
+            _animationBuilder.Create().Returns(_animationId);
+            _animationId.WithId(Arg.Any<int>()).Returns(_animationOptional);
+            _animationOptional.WithDelay(Arg.Any<int>()).Returns(_animationOptional);
+            _animationOptional.Build().Returns(_animation);
         }
 
         [TestMethod]
@@ -50,32 +50,32 @@ namespace Hagalaz.Game.Scripts.Tests.Commands
         public async Task Execute_WithId_ShouldQueueAnimationWithCorrectIdAndZeroDelay()
         {
             // Arrange
-            var characterMock = new Mock<ICharacter>();
-            var args = new GameCommandArgs(characterMock.Object, new[] { "anim", "123" });
+            var character = Substitute.For<ICharacter>();
+            var args = new GameCommandArgs(character, new[] { "anim", "123" });
 
             // Act
             await _animCommand.Execute(args);
 
             // Assert
-            _animationIdMock.Verify(i => i.WithId(123), Times.Once);
-            _animationOptionalMock.Verify(o => o.WithDelay(0), Times.Once);
-            characterMock.Verify(c => c.QueueAnimation(_animationMock.Object), Times.Once);
+            _animationId.Received(1).WithId(123);
+            _animationOptional.Received(1).WithDelay(0);
+            character.Received(1).QueueAnimation(_animation);
         }
 
         [TestMethod]
         public async Task Execute_WithIdAndDelay_ShouldQueueAnimationWithCorrectIdAndDelay()
         {
             // Arrange
-            var characterMock = new Mock<ICharacter>();
-            var args = new GameCommandArgs(characterMock.Object, new[] { "anim", "123", "45" });
+            var character = Substitute.For<ICharacter>();
+            var args = new GameCommandArgs(character, new[] { "anim", "123", "45" });
 
             // Act
             await _animCommand.Execute(args);
 
             // Assert
-            _animationIdMock.Verify(i => i.WithId(123), Times.Once);
-            _animationOptionalMock.Verify(o => o.WithDelay(45), Times.Once);
-            characterMock.Verify(c => c.QueueAnimation(_animationMock.Object), Times.Once);
+            _animationId.Received(1).WithId(123);
+            _animationOptional.Received(1).WithDelay(45);
+            character.Received(1).QueueAnimation(_animation);
         }
     }
 }
