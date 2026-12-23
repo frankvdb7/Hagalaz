@@ -5,6 +5,7 @@ using System.Linq;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
+using Hagalaz.Game.Scripts.Widgets.CharacterDesign;
 
 namespace Hagalaz.Game.Scripts.Skills.Construction;
 
@@ -158,8 +159,12 @@ public sealed class ConstructionGameplayContentValidator : IConstructionGameplay
     }
 
     private static bool HasInvalidAppearanceOptions(ConstructionAppearanceOptions options, ConstructionBedroomAppearanceContent? appearance) =>
-        options.Beards < 0 || options.MaleHair < 0 || options.FemaleHair < 0 || options.HairColours < 0 ||
-        options.FemaleHairColours < 0 || options.ShoeColours < 0 || options.TopColours < 0 || options.LegColours < 0 ||
+        options.Beards < 0 || options.MaleHair < 0 || options.FemaleHair < 0 ||
+        options.HairColours < 0 || options.HairColours > DesignInterface.HairColours.Length ||
+        options.FemaleHairColours < 0 || options.FemaleHairColours > DesignInterface.HairColours.Length ||
+        options.ShoeColours < 0 || options.ShoeColours > DesignInterface.FeetColours.Length ||
+        options.TopColours < 0 || options.TopColours > DesignInterface.ClothColours.Length ||
+        options.LegColours < 0 || options.LegColours > DesignInterface.ClothColours.Length ||
         appearance is not null && (options.Beards > appearance.Beards.Length ||
             options.MaleHair > appearance.MaleHair.Length || options.FemaleHair > appearance.FemaleHair.Length);
 

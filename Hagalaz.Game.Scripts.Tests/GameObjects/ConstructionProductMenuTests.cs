@@ -294,31 +294,43 @@ public sealed class ConstructionProductMenuTests
     }
 
     [TestMethod]
-    [DataRow(8016, 1637, 2550)]
-    [DataRow(8017, 1639, 2552)]
-    [DataRow(8018, 1698, 1725)]
-    [DataRow(8019, 1700, 1731)]
-    [DataRow(8020, 1702, 1712)]
-    [DataRow(8021, 6581, 6585)]
-    public void EnchantJewelleryTablet_EnchantsMatchingJewelleryOnUseAndBreak(int tabletId, int sourceId, int productId)
+    [DataRow(8016, 29, 1637, 2550)]
+    [DataRow(8017, 41, 1639, 2552)]
+    [DataRow(8018, 53, 1698, 1725)]
+    [DataRow(8019, 61, 1700, 1731)]
+    [DataRow(8020, 76, 1702, 1712)]
+    [DataRow(8021, 88, 6581, 6585)]
+    public async Task EnchantJewelleryTablet_EnchantsMatchingJewelleryFromDatabaseOnUseAndBreak(
+        int tabletId, int buttonId, int sourceId, int productId)
     {
         var owner = Substitute.For<ICharacter>();
         var inventory = new ComposedTestContainer(4);
         owner.Inventory.Returns(inventory);
+        var queued = new List<Func<CancellationToken, Task>>();
+        owner.When(c => c.QueueTask(Arg.Any<Func<CancellationToken, Task>>()))
+            .Do(call => queued.Add(call.Arg<Func<CancellationToken, Task>>()!));
         var stack = Substitute.For<IItemDefinition>();
         stack.Stackable.Returns(true);
         var single = Substitute.For<IItemDefinition>();
         var items = new TestItemBuilder((id, count) => new Item(id, count, id is >= 8016 and <= 8021 ? stack : single,
             Substitute.For<IEquipmentDefinition>(), Substitute.For<IItemScript>(), Substitute.For<IEquipmentScript>()));
+        var magicService = Substitute.For<IMagicService>();
+        magicService.FindEnchantingSpellProductsByButtonId(buttonId).Returns(
+            Task.FromResult<IReadOnlyList<EnchantingSpellProductDto>>(
+            [
+                new EnchantingSpellProductDto { ButtonId = buttonId, ResourceId = sourceId, ProductId = productId }
+            ]));
         var tablet = items.Create().WithId(tabletId).WithCount(2).Build();
         var wrongItem = items.Create().WithId(526).WithCount(1).Build();
         inventory.SetItem(0, tablet);
         inventory.SetItem(1, wrongItem);
-        var script = new EnchantJewelleryTablet(items);
+        var script = new EnchantJewelleryTablet(items, magicService);
 
         Assert.IsTrue(script.UseItemOnItem(tablet, wrongItem, owner));
+        await RunQueuedAsync();
         Assert.AreEqual(2, inventory.Items.GetCountById(tabletId));
         script.ItemClickedInInventory(ComponentClickType.LeftClick, tablet, owner);
+        await RunQueuedAsync();
         Assert.AreEqual(2, inventory.Items.GetCountById(tabletId));
 
         var first = items.Create().WithId(sourceId).WithCount(1).Build();
@@ -327,13 +339,50 @@ public sealed class ConstructionProductMenuTests
         inventory.SetItem(3, second);
 
         Assert.IsTrue(script.UseItemOnItem(first, tablet, owner));
+        await RunQueuedAsync();
         Assert.AreEqual(productId, inventory.Items[2]?.Id);
         Assert.AreEqual(1, inventory.Items.GetCountById(tabletId));
 
         script.ItemClickedInInventory(ComponentClickType.LeftClick, inventory.Items[0]!, owner);
+        await RunQueuedAsync();
         Assert.AreEqual(productId, inventory.Items[3]?.Id);
         Assert.AreEqual(0, inventory.Items.GetCountById(tabletId));
         owner.Statistics.DidNotReceive().AddExperience(StatisticsConstants.Magic, Arg.Any<double>());
+
+        async Task RunQueuedAsync()
+        {
+            while (queued.Count > 0)
+            {
+                var next = queued[0];
+                queued.RemoveAt(0);
+                await next(CancellationToken.None);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void CostumeStorage_RejectsItemsWithExtraDataClearly()
+    {
+        var owner = Substitute.For<ICharacter>();
+        var inventory = new ComposedTestContainer(2);
+        owner.Inventory.Returns(inventory);
+        var itemDefinition = Substitute.For<IItemDefinition>();
+        var equipmentDefinition = Substitute.For<IEquipmentDefinition>();
+        equipmentDefinition.Slot.Returns(Hagalaz.Game.Abstractions.Collections.EquipmentSlot.Hat);
+        var items = new TestItemBuilder((id, count) => new Item(id, count, itemDefinition, equipmentDefinition,
+            Substitute.For<IItemScript>(), Substitute.For<IEquipmentScript>()));
+        var repaired = Substitute.For<IItem>();
+        repaired.Id.Returns(4708);
+        repaired.Count.Returns(1);
+        repaired.ExtraData.Returns([-1L]);
+        repaired.ItemDefinition.Returns(itemDefinition);
+        repaired.EquipmentDefinition.Returns(equipmentDefinition);
+        inventory.SetItem(0, repaired);
+        var service = new ConstructionSkillService(items, NullLogger<ConstructionSkillService>.Instance, ConstructionTestData.CreateCatalog());
+
+        Assert.IsFalse(service.TryStoreCostumeItem(owner, ConstructionFurnitureGroup.ArmourCase, 4708));
+        Assert.AreEqual(4708, inventory.Items[0]?.Id);
+        owner.Received(1).SendChatMessage("You cannot store items with charges or special state here.");
     }
 
     [TestMethod]

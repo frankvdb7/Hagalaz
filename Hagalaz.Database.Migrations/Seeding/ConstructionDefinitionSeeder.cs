@@ -127,43 +127,27 @@ public sealed class ConstructionDefinitionSeeder(HagalazDbContext context) : IGa
             ["FancyRange"] = new([], SupportsKettle: true),
         };
 
-    private static readonly string KitchenContentJson = JsonSerializer.Serialize(new
-    {
-        BeerGlassItemId = 7742,
-        Drinks = new[]
-        {
-            new { ItemId = 7740, EmptyContainerItemId = 7742, SkillId = 2, FlatBoost = 0, PercentBoost = 4, AttackDrain = 0, AttackDrainPercent = 7, StrengthDrain = 0, Healing = 10 },
-            new { ItemId = 7752, EmptyContainerItemId = 7742, SkillId = 19, FlatBoost = 1, PercentBoost = 0, AttackDrain = 2, AttackDrainPercent = 0, StrengthDrain = 2, Healing = 20 },
-            new { ItemId = 7744, EmptyContainerItemId = 7742, SkillId = 2, FlatBoost = 2, PercentBoost = 0, AttackDrain = 4, AttackDrainPercent = 0, StrengthDrain = 0, Healing = 10 },
-            new { ItemId = 7746, EmptyContainerItemId = 7742, SkillId = 15, FlatBoost = 1, PercentBoost = 0, AttackDrain = 4, AttackDrainPercent = 0, StrengthDrain = 0, Healing = 10 },
-            new { ItemId = 7748, EmptyContainerItemId = 7742, SkillId = 2, FlatBoost = 2, PercentBoost = 0, AttackDrain = 4, AttackDrainPercent = 0, StrengthDrain = 0, Healing = 10 },
-            new { ItemId = 7754, EmptyContainerItemId = 7742, SkillId = 7, FlatBoost = 1, PercentBoost = 5, AttackDrain = 2, AttackDrainPercent = 0, StrengthDrain = 2, Healing = 10 }
-        },
-        Tea = new
-        {
-            KettleItemId = 7688,
-            FullKettleItemId = 7690,
-            HotKettleItemId = 7691,
-            LeavesItemId = 7738,
-            MilkItemId = 1927,
-            BucketItemId = 1925,
-            CookingLevel = 20,
-            BrewingExperience = 52,
-            BoilTicks = 3,
-            Teapots = new[]
-            {
-                new { EmptyItemId = 7702, WithLeavesItemId = 7700, TeaItemIds = new[] { 7692, 7694, 7696, 7698 } },
-                new { EmptyItemId = 7714, WithLeavesItemId = 7712, TeaItemIds = new[] { 7704, 7706, 7708, 7710 } },
-                new { EmptyItemId = 7726, WithLeavesItemId = 7724, TeaItemIds = new[] { 7716, 7718, 7720, 7722 } }
-            },
-            Cups = new[]
-            {
-                new { EmptyItemId = 7728, PlainItemId = 7730, MilkyItemId = 7731, ConstructionBoost = 1 },
-                new { EmptyItemId = 7732, PlainItemId = 7733, MilkyItemId = 7734, ConstructionBoost = 2 },
-                new { EmptyItemId = 7735, PlainItemId = 7736, MilkyItemId = 7737, ConstructionBoost = 3 }
-            }
-        }
-    });
+    private static readonly string KitchenContentJson = JsonSerializer.Serialize(new ConstructionKitchenContent(
+        7742,
+        [
+            new(7740, 7742, StatisticsConstants.Strength, FlatBoost: 0, PercentBoost: 4, AttackDrain: 0, AttackDrainPercent: 7, StrengthDrain: 0, Healing: 10),
+            new(7752, 7742, StatisticsConstants.Farming, FlatBoost: 1, PercentBoost: 0, AttackDrain: 2, AttackDrainPercent: 0, StrengthDrain: 2, Healing: 20),
+            new(7744, 7742, StatisticsConstants.Strength, FlatBoost: 2, PercentBoost: 0, AttackDrain: 4, AttackDrainPercent: 0, StrengthDrain: 0, Healing: 10),
+            new(7746, 7742, StatisticsConstants.Herblore, FlatBoost: 1, PercentBoost: 0, AttackDrain: 4, AttackDrainPercent: 0, StrengthDrain: 0, Healing: 10),
+            new(7748, 7742, StatisticsConstants.Strength, FlatBoost: 2, PercentBoost: 0, AttackDrain: 4, AttackDrainPercent: 0, StrengthDrain: 0, Healing: 10),
+            new(7754, 7742, StatisticsConstants.Cooking, FlatBoost: 1, PercentBoost: 5, AttackDrain: 2, AttackDrainPercent: 0, StrengthDrain: 2, Healing: 10)
+        ],
+        new ConstructionTeaDefinition(7688, 7690, 7691, 7738, 1927, 1925, 20, 52, 3,
+            [
+                new(7702, 7700, [7692, 7694, 7696, 7698]),
+                new(7714, 7712, [7704, 7706, 7708, 7710]),
+                new(7726, 7724, [7716, 7718, 7720, 7722])
+            ],
+            [
+                new(7728, 7730, 7731, 1),
+                new(7732, 7733, 7734, 2),
+                new(7735, 7736, 7737, 3)
+            ])));
 
     // Revision 742 room creation menu (widget 402). The trophy hall floor templates share their menu recipe.
     private static readonly (string Key, string? Name, int? X, int? Y, byte Level, int Coins)[] Rooms =

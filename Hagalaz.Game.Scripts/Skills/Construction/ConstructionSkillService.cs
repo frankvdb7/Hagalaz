@@ -132,6 +132,12 @@ public sealed class ConstructionSkillService(IItemBuilder items, ILogger<Constru
             return false;
         }
 
+        if (item.ExtraData.Length > 0)
+        {
+            character.SendChatMessage("You cannot store items with charges or special state here.");
+            return false;
+        }
+
         using var transaction = ItemContainerTransaction.Begin(character.Inventory);
         if (!character.Inventory.TryRemoveItemExact(items.Create().WithId(itemId).WithCount(1).Build()))
             return false;

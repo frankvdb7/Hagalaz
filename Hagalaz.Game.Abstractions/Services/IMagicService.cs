@@ -21,5 +21,12 @@ namespace Hagalaz.Game.Abstractions.Services
         /// <param name="buttonId">The widget button ID associated with the enchanting product.</param>
         /// <returns>A task that represents the asynchronous operation. The task result contains the <see cref="EnchantingSpellProductDto"/> if found; otherwise, <c>null</c>.</returns>
         Task<EnchantingSpellProductDto?> FindEnchantingSpellProductByButtonId(int buttonId);
+
+        /// <summary>
+        /// Finds all enchanting spell product definitions for the given widget button ID.
+        /// </summary>
+        /// <param name="buttonId">The widget button ID associated with the enchanting spell.</param>
+        /// <returns>A task that represents the asynchronous operation. The task result contains all matching enchanting products.</returns>
+        Task<IReadOnlyList<EnchantingSpellProductDto>> FindEnchantingSpellProductsByButtonId(int buttonId);
     }
 }
