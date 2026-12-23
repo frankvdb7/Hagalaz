@@ -3,7 +3,7 @@ using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Abstractions.Logic.Codecs;
 using Hagalaz.Cache.Types.Factories;
 using Microsoft.Extensions.Logging;
-using Moq;
+using NSubstitute;
 using Xunit;
 using Hagalaz.Cache.Extensions;
 using Hagalaz.Cache.Abstractions.Types.Providers;
@@ -14,19 +14,19 @@ namespace Hagalaz.Cache.Tests
 {
     public class MapProviderTests
     {
-        private readonly Mock<ICacheAPI> _cacheApiMock;
-        private readonly Mock<IMapCodec> _codecMock;
+        private readonly ICacheAPI _cacheApi;
+        private readonly IMapCodec _codec;
         private readonly MapTypeFactory _typeFactory;
-        private readonly Mock<ILogger<MapProvider>> _loggerMock;
+        private readonly ILogger<MapProvider> _logger;
         private readonly MapProvider _provider;
 
         public MapProviderTests()
         {
-            _cacheApiMock = new Mock<ICacheAPI>();
-            _codecMock = new Mock<IMapCodec>();
+            _cacheApi = Substitute.For<ICacheAPI>();
+            _codec = Substitute.For<IMapCodec>();
             _typeFactory = new MapTypeFactory();
-            _loggerMock = new Mock<ILogger<MapProvider>>();
-            _provider = new MapProvider(_cacheApiMock.Object, new RegionMapArchive(_cacheApiMock.Object), _codecMock.Object, _typeFactory, _loggerMock.Object);
+            _logger = Substitute.For<ILogger<MapProvider>>();
+            _provider = new MapProvider(_cacheApi, new RegionMapArchive(_cacheApi), _codec, _typeFactory, _logger);
         }
 
         [Fact]
@@ -34,16 +34,16 @@ namespace Hagalaz.Cache.Tests
         {
             // Arrange
             var xteaKeys = new[] { 1, 2, 3, 4 };
-            _cacheApiMock.Setup(x => x.GetFileId(5, "m0_123")).Returns(-1);
-            _cacheApiMock.Setup(x => x.GetFileId(5, "l0_123")).Returns(1);
+            _cacheApi.GetFileId(5, "m0_123").Returns(-1);
+            _cacheApi.GetFileId(5, "l0_123").Returns(1);
             var container = new Container(new MemoryStream());
-            _cacheApiMock.Setup(x => x.ReadContainer(5, 1, xteaKeys)).Returns(container);
+            _cacheApi.ReadContainer(5, 1, xteaKeys).Returns(container);
 
             // Act
             _provider.Get(123, xteaKeys);
 
             // Assert
-            _cacheApiMock.Verify(x => x.ReadContainer(5, 1, xteaKeys), Times.Once);
+            _cacheApi.Received(1).ReadContainer(5, 1, xteaKeys);
         }
 
         [Fact]
@@ -56,17 +56,17 @@ namespace Hagalaz.Cache.Tests
             MemoryStream combinedStream = null!;
             var decodedMap = _typeFactory.CreateType(123);
 
-            _cacheApiMock.Setup(x => x.GetFileId(5, "m0_123")).Returns(1);
-            _cacheApiMock.Setup(x => x.ReadContainer(5, 1)).Returns(terrainContainer);
-            _cacheApiMock.Setup(x => x.GetFileId(5, "l0_123")).Returns(2);
-            _cacheApiMock.Setup(x => x.ReadContainer(5, 2)).Returns(objectContainer);
-            _codecMock.Setup(codec => codec.Decode(123, It.IsAny<MemoryStream>()))
-                .Callback<int, MemoryStream>((_, stream) =>
+            _cacheApi.GetFileId(5, "m0_123").Returns(1);
+            _cacheApi.ReadContainer(5, 1).Returns(terrainContainer);
+            _cacheApi.GetFileId(5, "l0_123").Returns(2);
+            _cacheApi.ReadContainer(5, 2).Returns(objectContainer);
+            _codec.Decode(123, Arg.Any<MemoryStream>())
+                .Returns(callInfo =>
                 {
-                    combinedStream = stream;
-                    Assert.True(stream.CanRead);
-                })
-                .Returns(decodedMap);
+                    combinedStream = callInfo.Arg<MemoryStream>()!;
+                    Assert.True(combinedStream.CanRead);
+                    return decodedMap;
+                });
 
             var actual = _provider.Get(123);
 
@@ -79,27 +79,27 @@ namespace Hagalaz.Cache.Tests
         [Fact]
         public void Get_WithoutXteaKeys_ReadsObjectDataWithoutDecryption()
         {
-            _cacheApiMock.Setup(x => x.GetFileId(5, "m0_123")).Returns(-1);
-            _cacheApiMock.Setup(x => x.GetFileId(5, "l0_123")).Returns(1);
-            _cacheApiMock.Setup(x => x.ReadContainer(5, 1)).Returns(new Container(new MemoryStream()));
+            _cacheApi.GetFileId(5, "m0_123").Returns(-1);
+            _cacheApi.GetFileId(5, "l0_123").Returns(1);
+            _cacheApi.ReadContainer(5, 1).Returns(new Container(new MemoryStream()));
 
             _provider.Get(123);
 
-            _cacheApiMock.Verify(x => x.ReadContainer(5, 1), Times.Once);
-            _cacheApiMock.Verify(x => x.ReadContainer(5, 1, It.IsAny<int[]>()), Times.Never);
+            _cacheApi.Received(1).ReadContainer(5, 1);
+            _cacheApi.DidNotReceive().ReadContainer(5, 1, Arg.Any<int[]>());
         }
 
         [Fact]
         public void Get_WithEmptyXteaKeys_ReadsObjectDataWithoutDecryption()
         {
-            _cacheApiMock.Setup(x => x.GetFileId(5, "m0_123")).Returns(-1);
-            _cacheApiMock.Setup(x => x.GetFileId(5, "l0_123")).Returns(1);
-            _cacheApiMock.Setup(x => x.ReadContainer(5, 1)).Returns(new Container(new MemoryStream()));
+            _cacheApi.GetFileId(5, "m0_123").Returns(-1);
+            _cacheApi.GetFileId(5, "l0_123").Returns(1);
+            _cacheApi.ReadContainer(5, 1).Returns(new Container(new MemoryStream()));
 
             _provider.Get(123, Array.Empty<int>());
 
-            _cacheApiMock.Verify(x => x.ReadContainer(5, 1), Times.Once);
-            _cacheApiMock.Verify(x => x.ReadContainer(5, 1, It.IsAny<int[]>()), Times.Never);
+            _cacheApi.Received(1).ReadContainer(5, 1);
+            _cacheApi.DidNotReceive().ReadContainer(5, 1, Arg.Any<int[]>());
         }
 
         [Fact]
@@ -136,14 +136,14 @@ namespace Hagalaz.Cache.Tests
         [Fact]
         public void DecodeRegion_WhenMapArchivesAreAbsent_UsesEmptyMapData()
         {
-            _cacheApiMock.Setup(x => x.GetFileId(5, It.IsAny<string>())).Returns(-1);
+            _cacheApi.GetFileId(5, Arg.Any<string>()).Returns(-1);
 
             var decodedRegion = _provider.DecodeRegion(257, Array.Empty<int>(), CancellationToken.None);
 
             Assert.Empty(decodedRegion.ObjectPlacements);
             Assert.Empty(decodedRegion.BlockedTiles);
-            _cacheApiMock.Verify(x => x.ReadContainer(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
-            _cacheApiMock.Verify(x => x.ReadContainer(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int[]>()), Times.Never);
+            _cacheApi.DidNotReceive().ReadContainer(Arg.Any<int>(), Arg.Any<int>());
+            _cacheApi.DidNotReceive().ReadContainer(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int[]>());
         }
 
         [Fact]
@@ -157,7 +157,7 @@ namespace Hagalaz.Cache.Tests
                 Array.Empty<int>(),
                 cancellation.Token));
 
-            _cacheApiMock.Verify(x => x.GetFileId(It.IsAny<int>(), It.IsAny<string>()), Times.Never);
+            _cacheApi.DidNotReceive().GetFileId(Arg.Any<int>(), Arg.Any<string>());
         }
 
         [Fact]
@@ -214,10 +214,10 @@ namespace Hagalaz.Cache.Tests
 
         private void SetupRegionContainers(MemoryStream terrainData, MemoryStream objectData)
         {
-            _cacheApiMock.Setup(x => x.GetFileId(5, "m1_1")).Returns(1);
-            _cacheApiMock.Setup(x => x.ReadContainer(5, 1)).Returns(new Container(terrainData));
-            _cacheApiMock.Setup(x => x.GetFileId(5, "l1_1")).Returns(2);
-            _cacheApiMock.Setup(x => x.ReadContainer(5, 2)).Returns(new Container(objectData));
+            _cacheApi.GetFileId(5, "m1_1").Returns(1);
+            _cacheApi.ReadContainer(5, 1).Returns(new Container(terrainData));
+            _cacheApi.GetFileId(5, "l1_1").Returns(2);
+            _cacheApi.ReadContainer(5, 2).Returns(new Container(objectData));
         }
 
         private static MemoryStream CreateObjectData(params (int Id, int X, int Y, int Z, int ShapeType, int Rotation)[] placements)
@@ -269,10 +269,10 @@ namespace Hagalaz.Cache.Tests
         private void AssertDecodeRegionPropagatesContainerFailure(int terrainFileId, int objectFileId)
         {
             var failure = new InvalidDataException("invalid map container");
-            _cacheApiMock.Setup(x => x.GetFileId(5, "m1_1")).Returns(terrainFileId);
-            _cacheApiMock.Setup(x => x.GetFileId(5, "l1_1")).Returns(objectFileId);
+            _cacheApi.GetFileId(5, "m1_1").Returns(terrainFileId);
+            _cacheApi.GetFileId(5, "l1_1").Returns(objectFileId);
             var fileId = terrainFileId >= 0 ? terrainFileId : objectFileId;
-            _cacheApiMock.Setup(x => x.ReadContainer(5, fileId)).Throws(failure);
+            _cacheApi.ReadContainer(5, fileId).Returns(_ => throw failure);
 
             var actual = Assert.Throws<InvalidDataException>(() => _provider.DecodeRegion(
                 257,

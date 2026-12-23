@@ -3,20 +3,20 @@ using System.Reflection;
 using Hagalaz.Cache.Abstractions.Types.Providers;
 using Hagalaz.Cache.Abstractions.Types.Providers.Model;
 using Hagalaz.Cache.Logic.Codecs;
-using Moq;
+using NSubstitute;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests
 {
     public class HuffmanCodecTests
     {
-        private readonly Mock<IHuffmanCodeProvider> _huffmanCodeProviderMock;
+        private readonly IHuffmanCodeProvider _huffmanCodeProvider;
         private readonly HuffmanCodec _huffmanCodec;
         private readonly HuffmanCoding _realHuffmanCoding;
 
         public HuffmanCodecTests()
         {
-            _huffmanCodeProviderMock = new Mock<IHuffmanCodeProvider>();
+            _huffmanCodeProvider = Substitute.For<IHuffmanCodeProvider>();
 
             var securityAssembly = Assembly.Load("Hagalaz.Security");
             var huffmanType = securityAssembly.GetType("Hagalaz.Security.Huffman");
@@ -36,9 +36,9 @@ namespace Hagalaz.Cache.Tests
             var decryptKeys = (int[])decryptKeysField.GetValue(null)!;
 
             _realHuffmanCoding = new HuffmanCoding(bitSizes, masks, decryptKeys);
-            _huffmanCodeProviderMock.Setup(p => p.GetCoding()).Returns(_realHuffmanCoding);
+            _huffmanCodeProvider.GetCoding().Returns(_realHuffmanCoding);
 
-            _huffmanCodec = new HuffmanCodec(_huffmanCodeProviderMock.Object);
+            _huffmanCodec = new HuffmanCodec(_huffmanCodeProvider);
         }
 
         [Theory]
@@ -49,7 +49,7 @@ namespace Hagalaz.Cache.Tests
         {
             // Arrange
             var bufferWriter = new ArrayBufferWriter<byte>();
-            _huffmanCodeProviderMock.Setup(p => p.GetCoding()).Returns(_realHuffmanCoding);
+            _huffmanCodeProvider.GetCoding().Returns(_realHuffmanCoding);
 
             // Act
             _huffmanCodec.Encode(testString, bufferWriter);
@@ -82,7 +82,7 @@ namespace Hagalaz.Cache.Tests
             var bitSizes = (byte[])_realHuffmanCoding.BitSizes.Clone();
             bitSizes['X'] = 0; // Make 'X' an uncodable character for this test
             var customHuffmanCoding = new HuffmanCoding(bitSizes, _realHuffmanCoding.Masks, _realHuffmanCoding.DecryptKeys);
-            _huffmanCodeProviderMock.Setup(p => p.GetCoding()).Returns(customHuffmanCoding);
+            _huffmanCodeProvider.GetCoding().Returns(customHuffmanCoding);
 
             var uncodableString = "a string with an uncodable character X";
             var bufferWriter = new ArrayBufferWriter<byte>();
@@ -91,7 +91,7 @@ namespace Hagalaz.Cache.Tests
             Assert.Throws<InvalidOperationException>(() => _huffmanCodec.Encode(uncodableString, bufferWriter));
 
             // Reset mock for other tests that might run in parallel
-            _huffmanCodeProviderMock.Setup(p => p.GetCoding()).Returns(_realHuffmanCoding);
+            _huffmanCodeProvider.GetCoding().Returns(_realHuffmanCoding);
         }
 
     }

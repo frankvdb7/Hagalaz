@@ -1,6 +1,6 @@
 using Hagalaz.Cache.Abstractions.Logic.Codecs;
 using Microsoft.Extensions.Logging;
-using Moq;
+using NSubstitute;
 using Xunit;
 #pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
 
@@ -9,9 +9,9 @@ namespace Hagalaz.Cache.Tests
     public class FileStoreLoaderTests : IAsyncLifetime
     {
         private string _tempPath;
-        private Mock<ILogger<FileStore>> _loggerMock;
-        private Mock<IIndexCodec> _indexCodecMock;
-        private Mock<ISectorCodec> _sectorCodecMock;
+        private ILogger<FileStore> _logger;
+        private IIndexCodec _indexCodec;
+        private ISectorCodec _sectorCodec;
         private FileStoreLoader _fileStoreLoader;
 
         private void CreateCacheFiles(bool createDataFile = true, int indexFileCount = 1, bool createMainIndexFile = true)
@@ -38,10 +38,10 @@ namespace Hagalaz.Cache.Tests
             _tempPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
             Directory.CreateDirectory(_tempPath);
 
-            _loggerMock = new Mock<ILogger<FileStore>>();
-            _indexCodecMock = new Mock<IIndexCodec>();
-            _sectorCodecMock = new Mock<ISectorCodec>();
-            _fileStoreLoader = new FileStoreLoader(_loggerMock.Object, _indexCodecMock.Object, _sectorCodecMock.Object);
+            _logger = Substitute.For<ILogger<FileStore>>();
+            _indexCodec = Substitute.For<IIndexCodec>();
+            _sectorCodec = Substitute.For<ISectorCodec>();
+            _fileStoreLoader = new FileStoreLoader(_logger, _indexCodec, _sectorCodec);
 
             return Task.CompletedTask;
         }

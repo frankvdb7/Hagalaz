@@ -3,7 +3,7 @@ using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Models;
 using Hagalaz.Cache.Types;
 using Hagalaz.Cache.Types.Data;
-using Moq;
+using NSubstitute;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests.Types
@@ -151,9 +151,9 @@ namespace Hagalaz.Cache.Tests.Types
                 table.AddEntry(archiveId, archive);
             }
 
-            var cache = new Mock<ICacheAPI>();
-            cache.Setup(current => current.ReadReferenceTable(typeData.IndexId)).Returns(table);
-            return typeData.GetArchiveSize(cache.Object);
+            var cache = Substitute.For<ICacheAPI>();
+            cache.ReadReferenceTable(typeData.IndexId).Returns(table);
+            return typeData.GetArchiveSize(cache);
         }
 
         private static (int ArchiveId, int[] ChildIds) ArchiveGroup(int archiveId, params int[] childIds) =>

@@ -1,6 +1,6 @@
 using Hagalaz.Cache.Abstractions.Logic.Codecs;
 using Microsoft.Extensions.Logging;
-using Moq;
+using NSubstitute;
 using Xunit;
 using Hagalaz.Cache.Abstractions;
 
@@ -8,17 +8,17 @@ namespace Hagalaz.Cache.Tests.Utilities
 {
     public class FileStoreLoaderTests
     {
-        private readonly Mock<ILogger<FileStore>> _loggerMock;
-        private readonly Mock<IIndexCodec> _indexCodecMock;
-        private readonly Mock<ISectorCodec> _sectorCodecMock;
+        private readonly ILogger<FileStore> _logger;
+        private readonly IIndexCodec _indexCodec;
+        private readonly ISectorCodec _sectorCodec;
         private readonly FileStoreLoader _loader;
 
         public FileStoreLoaderTests()
         {
-            _loggerMock = new Mock<ILogger<FileStore>>();
-            _indexCodecMock = new Mock<IIndexCodec>();
-            _sectorCodecMock = new Mock<ISectorCodec>();
-            _loader = new FileStoreLoader(_loggerMock.Object, _indexCodecMock.Object, _sectorCodecMock.Object);
+            _logger = Substitute.For<ILogger<FileStore>>();
+            _indexCodec = Substitute.For<IIndexCodec>();
+            _sectorCodec = Substitute.For<ISectorCodec>();
+            _loader = new FileStoreLoader(_logger, _indexCodec, _sectorCodec);
         }
 
         [Fact]

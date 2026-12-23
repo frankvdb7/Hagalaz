@@ -7,7 +7,7 @@ using Hagalaz.Cache.Models;
 using Hagalaz.Cache.Types.Factories;
 using Hagalaz.Cache.Types.Providers;
 using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
+using NSubstitute;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests;
@@ -37,11 +37,11 @@ public sealed class MapTerrainBlockingAgreementTests
     public void GameServerDecoding_ReproducesThePinnedBlockedTiles()
     {
         var expected = JsonSerializer.Deserialize<int[]>(File.ReadAllText(Fixture("blocked-12850.json")))!;
-        var cache = new Mock<ICacheAPI>();
-        cache.Setup(api => api.GetFileId(5, "m50_50")).Returns(1);
-        cache.Setup(api => api.GetFileId(5, "l50_50")).Returns(-1);
-        cache.Setup(api => api.ReadContainer(5, 1)).Returns(() => new Container(new MemoryStream(File.ReadAllBytes(Fixture("terrain-12850.dat")))));
-        var provider = new MapProvider(cache.Object, new RegionMapArchive(cache.Object), Mock.Of<IMapCodec>(), new MapTypeFactory(), NullLogger<MapProvider>.Instance);
+        var cache = Substitute.For<ICacheAPI>();
+        cache.GetFileId(5, "m50_50").Returns(1);
+        cache.GetFileId(5, "l50_50").Returns(-1);
+        cache.ReadContainer(5, 1).Returns(_ => new Container(new MemoryStream(File.ReadAllBytes(Fixture("terrain-12850.dat")))));
+        var provider = new MapProvider(cache, new RegionMapArchive(cache), Substitute.For<IMapCodec>(), new MapTypeFactory(), NullLogger<MapProvider>.Instance);
 
         var blocked = provider.DecodeRegion(Region, [], CancellationToken.None).BlockedTiles
             .Select(tile => (tile.Z << 12) | (tile.LocalX << 6) | tile.LocalY).Order().ToArray();
