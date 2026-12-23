@@ -45,7 +45,6 @@ namespace Hagalaz.Services.GameWorld.Services
 
         private readonly ILogger<AuthenticationService> _logger;
         private readonly ICharacterService _characterService;
-        private readonly ICharacterPersistenceService _characterPersistenceService;
         private readonly ICharacterLogoutService _characterLogoutService;
         private readonly IGameSessionService _gameSessionService;
         private readonly IWorldSessionAdmissionService _worldSessionAdmissionService;
@@ -62,7 +61,6 @@ namespace Hagalaz.Services.GameWorld.Services
         public AuthenticationService(
             ILogger<AuthenticationService> logger,
             ICharacterService characterService,
-            ICharacterPersistenceService characterPersistenceService,
             ICharacterLogoutService characterLogoutService,
             IGameSessionService gameSessionService,
             IWorldSessionAdmissionService worldSessionAdmissionService,
@@ -80,7 +78,6 @@ namespace Hagalaz.Services.GameWorld.Services
         {
             _logger = logger;
             _characterService = characterService;
-            _characterPersistenceService = characterPersistenceService;
             _characterLogoutService = characterLogoutService;
             _gameSessionService = gameSessionService;
             _worldSessionAdmissionService = worldSessionAdmissionService;
@@ -482,71 +479,14 @@ namespace Hagalaz.Services.GameWorld.Services
                 var masterId = context.GetMasterId();
                 var character = context.GetCharacter();
                 var session = context.GetSession();
-                var persistenceSucceeded = character == null;
-                var sessionRemoved = session == null;
-                var characterDetached = character == null;
-                try
+
+                if (character != null)
                 {
-                    if (character != null)
-                    {
-                        if (!_characterLogoutService.TryBeginLogout(character, out var receipt))
-                        {
-                            throw new InvalidOperationException(
-                                $"Character '{character.MasterId}' already has a logout operation in progress.");
-                        }
-
-                        var finalSnapshot = await _characterLogoutService.DetachAsync(character, cancellationToken);
-                        characterDetached = true;
-                        if (receipt is null && !_characterLogoutService.TryGetPendingPersistence(character, out receipt))
-                        {
-                            receipt = await _characterPersistenceService.PersistAsync(
-                                masterId ?? character.MasterId,
-                                finalSnapshot,
-                                force: true,
-                                cancellationToken: CancellationToken.None);
-                            if (receipt is null || !_characterLogoutService.SetPendingLogoutPersistence(character, receipt))
-                            {
-                                throw new InvalidOperationException(
-                                    $"Final character persistence did not return an owned receipt for master id {character.MasterId}.");
-                            }
-                        }
-
-                        if (receipt is null)
-                        {
-                            throw new InvalidOperationException(
-                                $"Final character persistence did not return a receipt for master id {character.MasterId}.");
-                        }
-
-                        var outcome = await _characterPersistenceService.WaitForAcknowledgementAsync(receipt, cancellationToken);
-                        if (outcome is not (CharacterPersistenceOutcome.Committed or CharacterPersistenceOutcome.Duplicate))
-                        {
-                            throw new InvalidOperationException(
-                                $"Final character persistence was not accepted for master id {character.MasterId}: {outcome}.");
-                        }
-
-                        persistenceSucceeded = true;
-                    }
-
-                    if (session != null && persistenceSucceeded)
-                    {
-                        sessionRemoved = await _gameSessionService.RemoveSession(session);
-                    }
+                    await _characterLogoutService.LogoutAsync(character, cancellationToken);
                 }
-                finally
+                else if (session != null)
                 {
-                    if (character != null && sessionRemoved)
-                    {
-                        _characterLogoutService.MarkSessionRemoved(character);
-                    }
-
-                    if (character != null && persistenceSucceeded && sessionRemoved && masterId is not null)
-                    {
-                        await _characterLogoutService.CompleteLogoutAsync(character, cancellationToken);
-                    }
-                    else if (character != null && characterDetached)
-                    {
-                        _characterLogoutService.MarkRecoveryEligible(character);
-                    }
+                    await _gameSessionService.RemoveSession(session);
                 }
 
                 if (session is not null && session is not IGameWorldSession && masterId is not null)

@@ -43,7 +43,8 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
         Assert.AreSame(fixture.ExistingCharacter, await fixture.CharacterStore.FindByIdAsync(42));
         Assert.AreEqual(1, await fixture.CharacterStore.CountAsync());
         Assert.IsFalse(fixture.PersistenceState.TryGetPending(42, out _));
-        Assert.AreEqual(101L, fixture.PersistenceState.NextRevision(42));
+        Assert.IsTrue(fixture.PersistenceState.TryAllocateRevision(42, 1, out var nextRevision));
+        Assert.AreEqual(101L, nextRevision);
         fixture.CandidateCharacter.Received(1).Destroy();
         await fixture.GameSessionService.Received(1).RemoveSession(fixture.Session, CancellationToken.None);
         await fixture.GameSessionService.DidNotReceive().CommitWorldSession(
@@ -53,14 +54,14 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
     [TestMethod]
     public async Task AdmitAsync_WhenCharacterStoreIsAtCapacity_DoesNotInitializePersistence()
     {
-        var persistence = Substitute.For<ICharacterPersistenceService>();
+        var persistenceLifecycle = Substitute.For<ICharacterPersistenceLifecycle>();
 
         await using var fixture = CreateFixture(
             capacity: 1,
             existingCharacter: true,
             sessionGeneration: 2,
             existingMasterId: 99,
-            persistenceService: persistence);
+            persistenceLifecycle: persistenceLifecycle);
 
         var result = await fixture.Service.AdmitAsync(
             CreateSignInRequest(),
@@ -71,8 +72,8 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
         Assert.IsFalse(result.Succeeded);
         Assert.AreEqual(1, await fixture.CharacterStore.CountAsync());
         Assert.AreSame(fixture.ExistingCharacter, await fixture.CharacterStore.FindByIdAsync(99));
-        persistence.DidNotReceive().InitializeRevision(Arg.Any<uint>(), Arg.Any<long>(), Arg.Any<long>());
-        Assert.AreEqual(1L, fixture.PersistenceState.NextRevision(42));
+        persistenceLifecycle.DidNotReceive().Initialize(Arg.Any<uint>(), Arg.Any<long>(), Arg.Any<long>());
+        Assert.IsFalse(fixture.PersistenceState.TryAllocateRevision(42, 2, out _));
         fixture.CandidateCharacter.Received(1).Destroy();
         await fixture.GameSessionService.Received(1).RemoveSession(fixture.Session, CancellationToken.None);
     }
@@ -84,25 +85,21 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
         var registered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var continueAdmission = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var persistence = Substitute.For<ICharacterPersistenceService>();
-        persistence.PersistAsync(
-                42,
-                Arg.Any<CharacterModel>(),
-                false,
-                Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<CharacterPersistenceReceipt?>(null));
+        var persistenceLifecycle = Substitute.For<ICharacterPersistenceLifecycle>();
 
         await using var fixture = CreateFixture(
             capacity: 2,
             existingCharacter: false,
             sessionGeneration: 2,
-            persistenceService: persistence,
+            persistenceLifecycle: persistenceLifecycle,
             characterServiceDecorator: service => new GatedCharacterService(service, registered, continueAdmission));
-        persistence
-            .When(service => service.InitializeRevision(Arg.Any<uint>(), Arg.Any<long>(), Arg.Any<long>()))
-            .Do(callInfo => fixture.PersistenceState.InitializeRevision(
+        persistenceLifecycle
+            .When(service => service.Initialize(Arg.Any<uint>(), Arg.Any<long>(), Arg.Any<long>()))
+            .Do(callInfo => fixture.PersistenceState.Initialize(
                 callInfo.Arg<uint>(),
                 callInfo.ArgAt<long>(1),
                 callInfo.ArgAt<long>(2)));
+        fixture.CandidateCharacter.Session.Returns(fixture.Session);
 
         var admission = fixture.Service.AdmitAsync(
             CreateSignInRequest(),
@@ -118,29 +115,32 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
         dehydration.Dehydrate(fixture.CandidateCharacter).Returns(new CharacterModel());
         var logout = Substitute.For<ICharacterLogoutService>();
         logout.RecoverPendingLogoutsAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
-        logout.IsPendingLogout(42).Returns(false);
+        var logoutState = new CharacterLogoutState();
 
         using var provider = new ServiceCollection()
             .AddScoped<ICharacterPersistenceService>(_ => persistence)
             .AddScoped<ICharacterDehydrationService>(_ => dehydration)
             .AddScoped<ICharacterLogoutService>(_ => logout)
-            .AddSingleton(fixture.PersistenceState)
             .BuildServiceProvider();
         var worker = new CharacterDehydrationWorkerService(
             NullLogger<CharacterDehydrationWorkerService>.Instance,
             provider,
             fixture.CharacterStore,
-            new InlineTaskScheduler());
+            new InlineTaskScheduler(),
+            fixture.PersistenceState,
+            logoutState);
 
         try
         {
             await worker.FlushAsync(force: false, CancellationToken.None);
 
-            dehydration.Received(1).Dehydrate(fixture.CandidateCharacter);
-            await persistence.Received(1).PersistAsync(
-                42,
-                Arg.Is<CharacterModel>(model => model.SnapshotRevision == 1),
-                false,
+            // Uninitialized character is skipped without creating an unowned persistence entry.
+            dehydration.DidNotReceive().Dehydrate(fixture.CandidateCharacter);
+            await persistence.DidNotReceive().PersistAsync(
+                Arg.Any<uint>(),
+                Arg.Any<long>(),
+                Arg.Any<CharacterModel>(),
+                Arg.Any<bool>(),
                 Arg.Any<CancellationToken>());
         }
         finally
@@ -150,10 +150,11 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
 
         Assert.IsTrue((await admission).Succeeded);
 
-        persistence.Received(1).InitializeRevision(42, 100, 2);
+        persistenceLifecycle.Received(1).Initialize(42, 100, 2);
         Assert.IsFalse(fixture.PersistenceState.TryGetPending(42, out _));
-        Assert.IsFalse(fixture.PersistenceState.Release(42, 1));
-        Assert.AreEqual(101L, fixture.PersistenceState.NextRevision(42));
+        Assert.AreEqual(CharacterPersistenceReleaseResult.Superseded, fixture.PersistenceState.Release(42, 1));
+        Assert.IsTrue(fixture.PersistenceState.TryAllocateRevision(42, 2, out var allocatedRevision));
+        Assert.AreEqual(101L, allocatedRevision);
     }
 
     private static SignInRequest CreateSignInRequest() => new()
@@ -165,7 +166,7 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
         int capacity,
         bool existingCharacter,
         long sessionGeneration,
-        ICharacterPersistenceService? persistenceService = null,
+        ICharacterPersistenceLifecycle? persistenceLifecycle = null,
         Func<ICharacterService, ICharacterService>? characterServiceDecorator = null,
         uint existingMasterId = 42)
     {
@@ -187,15 +188,10 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
         var candidate = CreateCharacter(42);
         var persistenceState = new CharacterPersistenceState();
         var dbContext = Substitute.For<HagalazDbContext>(CreateDbContextOptions());
-        var persistence = persistenceService ?? new CharacterPersistenceService(
-            NullLogger<CharacterPersistenceService>.Instance,
-            Substitute.For<IMapper>(),
-            Substitute.For<IPublishEndpoint>(),
-            dbContext,
-            persistenceState);
+        var lifecycle = persistenceLifecycle ?? persistenceState;
         if (existing is not null && existingMasterId == 42)
         {
-            persistence.InitializeRevision(42, 100, 1);
+            lifecycle.Initialize(42, 100, 1);
         }
 
         var mapper = Substitute.For<IMapper>();
@@ -257,7 +253,7 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
             characterServiceDecorator?.Invoke(characterService) ?? characterService,
             characterFactory,
             hydration,
-            persistence,
+            lifecycle,
             gameSessionService,
             hydrateClient,
             new InlineTaskScheduler(),

@@ -135,8 +135,8 @@ public sealed class WorldSessionAdmissionServiceTests
         await fixture.GameSessionService.Received(1).RemoveSession(fixture.Session, CancellationToken.None);
         fixture.CharacterService.Received(1).Remove(fixture.Character);
         fixture.Character.Received(1).Destroy();
-        fixture.PersistenceService.Received(1).InitializeRevision(42, 7, 0);
-        fixture.PersistenceService.Received(1).Release(42, 0);
+        fixture.PersistenceLifecycle.Received(1).Initialize(42, 7, 0);
+        fixture.PersistenceLifecycle.Received(1).Release(42, 0);
         Assert.IsNull(fixture.Context.Features.Get<ICharacterFeature>());
     }
 
@@ -154,8 +154,8 @@ public sealed class WorldSessionAdmissionServiceTests
                 return ValueTask.FromResult(true);
             });
 #pragma warning restore CA2012
-        fixture.PersistenceService
-            .When(service => service.InitializeRevision(42, 7, 0))
+        fixture.PersistenceLifecycle
+            .When(service => service.Initialize(42, 7, 0))
             .Do(_ => order.Add("initialize"));
 
         var result = await fixture.Service.AdmitAsync(
@@ -188,8 +188,8 @@ public sealed class WorldSessionAdmissionServiceTests
 
         Assert.AreSame(failure, exception);
         fixture.Character.Received(1).Destroy();
-        fixture.PersistenceService.DidNotReceive().InitializeRevision(Arg.Any<uint>(), Arg.Any<long>(), Arg.Any<long>());
-        fixture.PersistenceService.DidNotReceive().Release(Arg.Any<uint>(), Arg.Any<long>());
+        fixture.PersistenceLifecycle.DidNotReceive().Initialize(Arg.Any<uint>(), Arg.Any<long>(), Arg.Any<long>());
+        fixture.PersistenceLifecycle.DidNotReceive().Release(Arg.Any<uint>(), Arg.Any<long>());
     }
 
     [TestMethod]
@@ -197,8 +197,8 @@ public sealed class WorldSessionAdmissionServiceTests
     {
         var fixture = CreateFixture(commitResult: true);
         var failure = new InvalidOperationException("persistence initialization failed");
-        fixture.PersistenceService
-            .When(service => service.InitializeRevision(42, 7, 0))
+        fixture.PersistenceLifecycle
+            .When(service => service.Initialize(42, 7, 0))
             .Do(_ => throw failure);
 
         var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
@@ -211,7 +211,7 @@ public sealed class WorldSessionAdmissionServiceTests
         Assert.AreSame(failure, exception);
         fixture.CharacterService.Received(1).Remove(fixture.Character);
         fixture.Character.Received(1).Destroy();
-        fixture.PersistenceService.DidNotReceive().Release(Arg.Any<uint>(), Arg.Any<long>());
+        fixture.PersistenceLifecycle.DidNotReceive().Release(Arg.Any<uint>(), Arg.Any<long>());
         await fixture.GameSessionService.Received(1).RemoveSession(fixture.Session, CancellationToken.None);
     }
 
@@ -255,7 +255,7 @@ public sealed class WorldSessionAdmissionServiceTests
         Assert.AreEqual(0, scheduler.TickCalls);
         fixture.CharacterService.Received(1).Remove(fixture.Character);
         fixture.Character.Received(1).Destroy();
-        fixture.PersistenceService.Received(1).Release(42, 0);
+        fixture.PersistenceLifecycle.Received(1).Release(42, 0);
         await fixture.GameSessionService.Received(1).RemoveSession(fixture.Session, CancellationToken.None);
     }
 
@@ -278,7 +278,7 @@ public sealed class WorldSessionAdmissionServiceTests
 
         fixture.CharacterService.Received(1).Remove(fixture.Character);
         fixture.Character.Received(1).Destroy();
-        fixture.PersistenceService.Received(1).Release(42, 0);
+        fixture.PersistenceLifecycle.Received(1).Release(42, 0);
     }
 
     [TestMethod]
@@ -300,7 +300,7 @@ public sealed class WorldSessionAdmissionServiceTests
 
         fixture.CharacterService.Received(1).Remove(fixture.Character);
         fixture.Character.Received(1).Destroy();
-        fixture.PersistenceService.Received(1).Release(42, 0);
+        fixture.PersistenceLifecycle.Received(1).Release(42, 0);
     }
 
     [TestMethod]
@@ -343,7 +343,7 @@ public sealed class WorldSessionAdmissionServiceTests
 
         fixture.CharacterService.Received(1).Remove(fixture.Character);
         fixture.Character.Received(1).Destroy();
-        fixture.PersistenceService.Received(1).Release(42, 0);
+        fixture.PersistenceLifecycle.Received(1).Release(42, 0);
         await fixture.GameSessionService.Received(1).RemoveSession(fixture.Session, CancellationToken.None);
     }
 
@@ -366,7 +366,8 @@ public sealed class WorldSessionAdmissionServiceTests
         hydration.HydrateAsync(character, Arg.Any<CharacterModel>()).Returns(Task.FromResult(true));
         var characterStore = Substitute.For<ICharacterStore>();
         characterStore.Remove(character).Returns(true);
-        var persistence = Substitute.For<ICharacterPersistenceService>();
+        var persistence = Substitute.For<ICharacterPersistenceLifecycle>();
+        persistence.Release(Arg.Any<uint>(), Arg.Any<long>()).Returns(CharacterPersistenceReleaseResult.Released);
         var sessionService = Substitute.For<IGameSessionService>();
         var session = Substitute.For<IGameWorldSession>();
         session.ConnectionId.Returns("connection");
@@ -460,7 +461,7 @@ public sealed class WorldSessionAdmissionServiceTests
         IGameSession Session,
         ICharacterService CharacterService,
         ICharacter Character,
-        ICharacterPersistenceService PersistenceService,
+        ICharacterPersistenceLifecycle PersistenceLifecycle,
         ICharacterStore CharacterStore,
         IRequestClient<HydrateCharacter> HydrateClient,
         TaskCompletionSource<bool> WorkerCompleted);
