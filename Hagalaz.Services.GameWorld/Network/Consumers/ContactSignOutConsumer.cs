@@ -1,5 +1,4 @@
 ﻿using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Game.Messages.Protocol;
 using Hagalaz.Game.Messages.Protocol.Model;
@@ -12,12 +11,10 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
     public class ContactSignOutConsumer : IConsumer<ContactSignOutMessage>
     {
         private readonly IGameConnectionService _connectionService;
-        private readonly IMapper _mapper;
 
-        public ContactSignOutConsumer(IGameConnectionService connectionService, IMapper mapper)
+        public ContactSignOutConsumer(IGameConnectionService connectionService)
         {
             _connectionService = connectionService;
-            _mapper = mapper;
         }
 
         public async Task Consume(ConsumeContext<ContactSignOutMessage> context)
@@ -34,7 +31,7 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
                 {
                     continue;
                 }
-                var friend = _mapper.Map<ContactDto>(message.Contact) with
+                var friend = ContactMappings.ToProtocolContact(message.Contact) with
                 {
                     WorldId = null,
                     WorldName = null

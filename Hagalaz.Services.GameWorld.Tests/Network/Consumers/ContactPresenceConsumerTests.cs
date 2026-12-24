@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Game.Abstractions.Features.Chat;
 using Hagalaz.Game.Abstractions.Features.FriendsChat;
@@ -25,19 +24,12 @@ public sealed class ContactPresenceConsumerTests
     public async Task SignInThenLateOlderSignOut_LeavesTheNewerPresenceOnline()
     {
         var contacts = new ContactList<Friend>();
-        contacts.Add(new Friend
-        {
-            MasterId = 42,
-            Rank = FriendsChatRank.Friend,
-            Availability = Availability.Everyone,
-            AreMutualFriends = true
-        });
+        contacts.Add(CreateFriend());
         var connection = CreateConnection(contacts);
         var connectionService = Substitute.For<IGameConnectionService>();
         connectionService.FindAll().Returns(One(connection));
-        var mapper = CreateMapper();
-        var signInConsumer = new ContactSignInConsumer(connectionService, mapper);
-        var signOutConsumer = new ContactSignOutConsumer(connectionService, mapper);
+        var signInConsumer = new ContactSignInConsumer(connectionService);
+        var signOutConsumer = new ContactSignOutConsumer(connectionService);
 
         await signInConsumer.Consume(CreateContext(new ContactSignInMessage(CreateContact(), 10, "old")));
         await signInConsumer.Consume(CreateContext(new ContactSignInMessage(CreateContact(), 11, "new")));
@@ -51,21 +43,7 @@ public sealed class ContactPresenceConsumerTests
     [TestMethod]
     public async Task SignOutWithWrongConnectionDoesNotRemoveCurrentPresence()
     {
-        var contacts = new ContactList<Friend>();
-        contacts.Add(new Friend
-        {
-            MasterId = 42,
-            Rank = FriendsChatRank.Friend,
-            Availability = Availability.Everyone,
-            AreMutualFriends = true
-        });
-        var connection = CreateConnection(contacts);
-        var connectionService = Substitute.For<IGameConnectionService>();
-        connectionService.FindAll().Returns(One(connection));
-        var signInConsumer = new ContactSignInConsumer(connectionService, CreateMapper());
-        await signInConsumer.Consume(CreateContext(new ContactSignInMessage(CreateContact(), 10, "current")));
-        connection.ClearReceivedCalls();
-        var consumer = new ContactSignOutConsumer(connectionService, CreateMapper());
+        var (connection, consumer) = await CreateSignedInSignOutScenarioAsync();
 
         await consumer.Consume(CreateContext(new ContactSignOutMessage(CreateContact(), 10, "other")));
 
@@ -75,26 +53,25 @@ public sealed class ContactPresenceConsumerTests
     [TestMethod]
     public async Task SignOutWithCurrentGenerationAndConnectionClearsPresence()
     {
-        var contacts = new ContactList<Friend>();
-        contacts.Add(new Friend
-        {
-            MasterId = 42,
-            Rank = FriendsChatRank.Friend,
-            Availability = Availability.Everyone,
-            AreMutualFriends = true
-        });
-        var connection = CreateConnection(contacts);
-        var connectionService = Substitute.For<IGameConnectionService>();
-        connectionService.FindAll().Returns(One(connection));
-        var signInConsumer = new ContactSignInConsumer(connectionService, CreateMapper());
-        await signInConsumer.Consume(CreateContext(new ContactSignInMessage(CreateContact(), 10, "current")));
-        connection.ClearReceivedCalls();
-        var consumer = new ContactSignOutConsumer(connectionService, CreateMapper());
+        var (connection, consumer) = await CreateSignedInSignOutScenarioAsync();
 
         await consumer.Consume(CreateContext(new ContactSignOutMessage(CreateContact(), 10, "current")));
         await consumer.Consume(CreateContext(new ContactSignOutMessage(CreateContact(), 10, "current")));
 
         await connection.Received(1).SendMessage(Arg.Any<FriendsListMessage>());
+    }
+
+    private static async Task<(IGameConnection Connection, ContactSignOutConsumer Consumer)> CreateSignedInSignOutScenarioAsync()
+    {
+        var contacts = new ContactList<Friend>();
+        contacts.Add(CreateFriend());
+        var connection = CreateConnection(contacts);
+        var connectionService = Substitute.For<IGameConnectionService>();
+        connectionService.FindAll().Returns(One(connection));
+        var signInConsumer = new ContactSignInConsumer(connectionService);
+        await signInConsumer.Consume(CreateContext(new ContactSignInMessage(CreateContact(), 10, "current")));
+        connection.ClearReceivedCalls();
+        return (connection, new ContactSignOutConsumer(connectionService));
     }
 
     [TestMethod]
@@ -105,9 +82,8 @@ public sealed class ContactPresenceConsumerTests
         var connection = CreateConnection(contacts);
         var connectionService = Substitute.For<IGameConnectionService>();
         connectionService.FindAll().Returns(One(connection));
-        var mapper = CreateMapper();
-        var signOutConsumer = new ContactSignOutConsumer(connectionService, mapper);
-        var signInConsumer = new ContactSignInConsumer(connectionService, mapper);
+        var signOutConsumer = new ContactSignOutConsumer(connectionService);
+        var signInConsumer = new ContactSignInConsumer(connectionService);
 
         await signOutConsumer.Consume(CreateContext(new ContactSignOutMessage(CreateContact(), 10, "old")));
         connection.ClearReceivedCalls();
@@ -123,23 +99,17 @@ public sealed class ContactPresenceConsumerTests
     public async Task OldSignInCannotOverwriteNewerSignIn()
     {
         var contacts = new ContactList<Friend>();
-        contacts.Add(new Friend
-        {
-            MasterId = 42,
-            Rank = FriendsChatRank.Friend,
-            Availability = Availability.Everyone,
-            AreMutualFriends = true
-        });
+        contacts.Add(CreateFriend());
         var connection = CreateConnection(contacts);
         var connectionService = Substitute.For<IGameConnectionService>();
         connectionService.FindAll().Returns(One(connection));
-        var consumer = new ContactSignInConsumer(connectionService, CreateMapper());
+        var consumer = new ContactSignInConsumer(connectionService);
 
         await consumer.Consume(CreateContext(new ContactSignInMessage(CreateContact(), 2, "new")));
         await consumer.Consume(CreateContext(new ContactSignInMessage(CreateContact(), 1, "old")));
 
         connection.ClearReceivedCalls();
-        var signOutConsumer = new ContactSignOutConsumer(connectionService, CreateMapper());
+        var signOutConsumer = new ContactSignOutConsumer(connectionService);
         await signOutConsumer.Consume(CreateContext(new ContactSignOutMessage(CreateContact(), 1, "old")));
 
         await connection.DidNotReceive().SendMessage(Arg.Is<FriendsListMessage>(message =>
@@ -150,17 +120,11 @@ public sealed class ContactPresenceConsumerTests
     public async Task DuplicateSignInForCurrentOwnerDoesNotNotifyAgain()
     {
         var contacts = new ContactList<Friend>();
-        contacts.Add(new Friend
-        {
-            MasterId = 42,
-            Rank = FriendsChatRank.Friend,
-            Availability = Availability.Everyone,
-            AreMutualFriends = true
-        });
+        contacts.Add(CreateFriend());
         var connection = CreateConnection(contacts);
         var connectionService = Substitute.For<IGameConnectionService>();
         connectionService.FindAll().Returns(One(connection));
-        var consumer = new ContactSignInConsumer(connectionService, CreateMapper());
+        var consumer = new ContactSignInConsumer(connectionService);
         var message = new ContactSignInMessage(CreateContact(), 2, "current");
 
         await consumer.Consume(CreateContext(message));
@@ -174,13 +138,7 @@ public sealed class ContactPresenceConsumerTests
     public async Task ConcurrentNewSignInAndOlderSignOutLeaveTheNewOwnerOnline()
     {
         var contacts = new ContactList<Friend>();
-        contacts.Add(new Friend
-        {
-            MasterId = 42,
-            Rank = FriendsChatRank.Friend,
-            Availability = Availability.Everyone,
-            AreMutualFriends = true
-        });
+        contacts.Add(CreateFriend());
         var connection = CreateConnection(contacts);
         var feature = connection.Features.Get<IContactsFeature>()!;
         Assert.IsNotNull(feature.TryApplySignIn(42, 10, "old"));
@@ -536,18 +494,6 @@ public sealed class ContactPresenceConsumerTests
         Availability = Availability.Everyone,
         AreMutualFriends = true
     };
-
-    private static IMapper CreateMapper()
-    {
-        var mapper = Substitute.For<IMapper>();
-        mapper.Map<ContactDto>(Arg.Any<Hagalaz.Contacts.Messages.Model.ContactDto>()).Returns(new ContactDto
-        {
-            MasterId = 42,
-            DisplayName = "Friend",
-            WorldId = 1
-        });
-        return mapper;
-    }
 
     private static ConsumeContext<T> CreateContext<T>(T message) where T : class
     {

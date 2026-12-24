@@ -1,6 +1,7 @@
 ﻿using System.Linq;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
-using AutoMapper;
+using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.GameWorld.Data;
@@ -10,24 +11,39 @@ namespace Hagalaz.Services.GameWorld.Services
 {
     public class CookingService : ICookingService
     {
+        private static readonly Expression<Func<SkillsCookingFoodDefinition, FoodDto>> ProjectFood = src => new FoodDto
+        {
+            ItemId = src.ItemId,
+            LeftItemId = src.LeftItemId,
+            EatingTime = (int)src.EatingTime,
+            HealAmount = src.HealAmount
+        };
+
+        private static readonly Expression<Func<SkillsCookingRawFoodDefinition, RawFoodDto>> ProjectRawFood = src => new RawFoodDto
+        {
+            ItemId = src.ItemId,
+            CookedItemId = src.CookedItemId,
+            BurntItemId = src.BurntItemId,
+            RequiredLevel = src.RequiredLevel,
+            StopBurningLevel = src.StopBurningLevel,
+            Experience = (double)src.Experience
+        };
+
         private readonly ICookingFoodRepository _cookingFoodRepository;
         private readonly ICookingRawFoodRepository _cookingRawFoodRepository;
-        private readonly IMapper _mapper;
 
-        public CookingService(ICookingFoodRepository cookingFoodRepository, ICookingRawFoodRepository cookingRawFoodRepository, IMapper mapper)
+        public CookingService(ICookingFoodRepository cookingFoodRepository, ICookingRawFoodRepository cookingRawFoodRepository)
         {
             _cookingFoodRepository = cookingFoodRepository;
             _cookingRawFoodRepository = cookingRawFoodRepository;
-            _mapper = mapper;
         }
 
-        public async Task<IReadOnlyList<FoodDto>> FindAllFood() => await _mapper.ProjectTo<FoodDto>(_cookingFoodRepository.FindAll()).ToListAsync();
+        public async Task<IReadOnlyList<FoodDto>> FindAllFood() => await _cookingFoodRepository.FindAll().Select(ProjectFood).ToListAsync();
 
+        public async Task<IReadOnlyList<RawFoodDto>> FindAllRawFood() => await _cookingRawFoodRepository.FindAll().Select(ProjectRawFood).ToListAsync();
 
-        public async Task<IReadOnlyList<RawFoodDto>> FindAllRawFood() => await _mapper.ProjectTo<RawFoodDto>(_cookingRawFoodRepository.FindAll()).ToListAsync();
+        public Task<FoodDto?> FindFoodById(int itemId) => _cookingFoodRepository.FindAll().Where(d => d.ItemId == itemId).Select(ProjectFood).FirstOrDefaultAsync();
 
-        public Task<FoodDto?> FindFoodById(int itemId) => _mapper.ProjectTo<FoodDto>(_cookingFoodRepository.FindAll().Where(d => d.ItemId == itemId)).FirstOrDefaultAsync();
-
-        public Task<RawFoodDto?> FindRawFoodById(int itemId) => _mapper.ProjectTo<RawFoodDto>(_cookingRawFoodRepository.FindAll().Where(d => d.ItemId == itemId)).FirstOrDefaultAsync();
+        public Task<RawFoodDto?> FindRawFoodById(int itemId) => _cookingRawFoodRepository.FindAll().Where(d => d.ItemId == itemId).Select(ProjectRawFood).FirstOrDefaultAsync();
     }
 }

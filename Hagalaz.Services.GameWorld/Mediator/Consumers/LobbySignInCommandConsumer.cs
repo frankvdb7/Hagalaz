@@ -1,5 +1,4 @@
 ﻿using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Game.Abstractions.Mediator;
 using Hagalaz.Game.Configuration;
@@ -30,11 +29,10 @@ namespace Hagalaz.Services.GameWorld.Mediator.Consumers
             IGameConnectionService connectionService,
             IOptions<WorldOptions> options,
             WorldInstanceIdentity identity,
-            IMapper mapper,
             ILogger<LobbySignInCommandConsumer> logger)
         {
             _publishEndpoint = publishEndpoint;
-            _contactSnapshotLoader = new ContactSnapshotLoader(getContactsRequestClient, mapper, connectionService);
+            _contactSnapshotLoader = new ContactSnapshotLoader(getContactsRequestClient, connectionService);
             _gameMediator = gameMediator;
             _options = options;
             _identity = identity;

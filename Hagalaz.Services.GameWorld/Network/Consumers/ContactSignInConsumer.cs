@@ -1,5 +1,4 @@
 ﻿using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Game.Messages.Protocol;
 using Hagalaz.Game.Messages.Protocol.Model;
@@ -12,18 +11,16 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
     public class ContactSignInConsumer : IConsumer<ContactSignInMessage>
     {
         private readonly IGameConnectionService _connectionService;
-        private readonly IMapper _mapper;
 
-        public ContactSignInConsumer(IGameConnectionService connectionService, IMapper mapper)
+        public ContactSignInConsumer(IGameConnectionService connectionService)
         {
             _connectionService = connectionService;
-            _mapper = mapper;
         }
 
         public async Task Consume(ConsumeContext<ContactSignInMessage> context)
         {
             var message = context.Message;
-            var friendContact = _mapper.Map<ContactDto>(message.Contact);
+            var friendContact = ContactMappings.ToProtocolContact(message.Contact);
             await foreach (var connection in _connectionService.FindAll())
             {
                 var contacts = connection.Features.Get<IContactsFeature>();

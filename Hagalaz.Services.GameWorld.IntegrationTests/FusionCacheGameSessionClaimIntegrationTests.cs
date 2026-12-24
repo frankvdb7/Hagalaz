@@ -1,6 +1,5 @@
 using System.Net;
 using System.Security.Claims;
-using AutoMapper;
 using Hagalaz.Authorization.Messages;
 using Hagalaz.Characters.Messages;
 using Hagalaz.Game.Abstractions.Mediator;
@@ -279,7 +278,6 @@ public sealed class FusionCacheGameSessionClaimIntegrationTests
             services.AddSingleton(harness.CharacterHydrationService);
             services.AddSingleton(harness.CharacterPersistenceService);
             services.AddSingleton(harness.CharacterLogoutService);
-            services.AddSingleton(harness.Mapper);
             services.AddSingleton(harness.ClaimsPrincipalFactory);
             services.AddSingleton(harness.ContextAccessor);
             services.AddSingleton(harness.Mediator);
@@ -311,9 +309,6 @@ public sealed class FusionCacheGameSessionClaimIntegrationTests
     private static SignInHarness CreateSignInHarness(string connectionId, SignInRaceGate gate)
     {
         var harness = new SignInHarness(connectionId);
-        var mapper = harness.Mapper;
-        mapper.Map<CharacterModel>(Arg.Any<CharacterHydrated>()).Returns(new CharacterModel());
-        mapper.Map<HydratedClaims>(Arg.Any<AuthenticationProperties>()).Returns(new HydratedClaims());
 
         // NSubstitute requires observing the ValueTask returned by each member while configuring it.
 #pragma warning disable CA2012
@@ -477,7 +472,6 @@ public sealed class FusionCacheGameSessionClaimIntegrationTests
         public ICharacterHydrationService CharacterHydrationService { get; } = Substitute.For<ICharacterHydrationService>();
         public ICharacterPersistenceService CharacterPersistenceService { get; } = Substitute.For<ICharacterPersistenceService>();
         public ICharacterLogoutService CharacterLogoutService { get; } = Substitute.For<ICharacterLogoutService>();
-        public IMapper Mapper { get; } = Substitute.For<IMapper>();
         public IClaimsPrincipalFactory ClaimsPrincipalFactory { get; } = Substitute.For<IClaimsPrincipalFactory>();
         public IRaidoCallerContextAccessor ContextAccessor { get; } = Substitute.For<IRaidoCallerContextAccessor>();
         public IGameMediator Mediator { get; } = Substitute.For<IGameMediator>();

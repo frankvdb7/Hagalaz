@@ -1,7 +1,6 @@
 ﻿using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Collections;
 using Hagalaz.Game.Abstractions.Model.Items;
@@ -10,6 +9,7 @@ using Hagalaz.Services.GameWorld.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using GameItemDefinition = Hagalaz.Services.GameWorld.Data.Model.ItemDefinition;
 
 namespace Hagalaz.Services.GameWorld.Store
 {
@@ -18,28 +18,21 @@ namespace Hagalaz.Services.GameWorld.Store
         private Dictionary<int, Hagalaz.Data.Entities.ItemDefinition> _databaseItems = new();
         private readonly IServiceProvider _serviceProvider;
         private readonly ITypeProvider<IItemType> _itemTypeProvider;
-        private readonly IMapper _mapper;
         private readonly ILogger<ItemStore> _logger;
 
-        public ItemStore(IServiceProvider serviceProvider, ITypeProvider<IItemType> itemTypeProvider, IMapper mapper, ILogger<ItemStore> logger)
+        public ItemStore(IServiceProvider serviceProvider, ITypeProvider<IItemType> itemTypeProvider, ILogger<ItemStore> logger)
         {
             _serviceProvider = serviceProvider;
             _itemTypeProvider = itemTypeProvider;
-            _mapper = mapper;
             _logger = logger;
         }
 
         private IItemDefinition LoadItemDefinition(int itemId)
         {
-            var definition = _mapper.Map<IItemDefinition>(_itemTypeProvider.Get(itemId));
+            var definition = new GameItemDefinition(_itemTypeProvider.Get(itemId));
             if (_databaseItems.TryGetValue(itemId, out var item))
             {
-                definition.Examine = item.Examine;
-                definition.TradeValue = item.TradePrice;
-                definition.LowAlchemyValue = item.LowAlchemyValue;
-                definition.HighAlchemyValue = item.HighAlchemyValue;
-                definition.Tradeable = item.Tradeable == 1;
-                definition.Weight = (double)item.Weight;
+                definition.ApplyDatabaseDefinition(item);
             }
             return definition;
         }

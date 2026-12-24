@@ -1,5 +1,4 @@
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Game.Messages;
 using Hagalaz.Services.GameWorld.Services;
 using Hagalaz.Services.GameWorld.Services.Model;
@@ -11,16 +10,13 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
     public class WorldOnlineConsumer : IConsumer<WorldOnlineMessage>
     {
         private readonly IWorldInfoService _worldInfoService;
-        private readonly IMapper _mapper;
         private readonly WorldRegistrationStore _registrations;
 
         public WorldOnlineConsumer(
             IWorldInfoService worldInfoService,
-            IMapper mapper,
             WorldRegistrationStore registrations)
         {
             _worldInfoService = worldInfoService;
-            _mapper = mapper;
             _registrations = registrations;
         }
 
@@ -35,7 +31,7 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
             }
 
             var activeMessage = update.ActiveMessage;
-            await _worldInfoService.AddOrUpdateWorldInfoAsync(_mapper.Map<WorldInfo>(activeMessage));
+            await _worldInfoService.AddOrUpdateWorldInfoAsync(WorldMappings.ToServiceWorldInfo(activeMessage));
             await _worldInfoService.UpdateWorldCharacterInfoAsync(
                 new WorldCharacterInfo(activeMessage.Id, activeMessage.CharacterCount, true));
         }

@@ -1,6 +1,4 @@
-﻿using AutoMapper;
-using Hagalaz.Characters.Messages;
-using Hagalaz.Game.Abstractions.Logic.Characters.Model;
+﻿using Hagalaz.Characters.Messages;
 using Hagalaz.Services.GameWorld.Logic.Characters.Messages;
 using Hagalaz.Services.GameWorld.Logic.Characters.States;
 using MassTransit;
@@ -9,7 +7,7 @@ namespace Hagalaz.Services.GameWorld.Logic.Characters.StateMachines
 {
     public class CharacterHydrationStateMachine : MassTransitStateMachine<CharacterHydrationState>
     {
-        public CharacterHydrationStateMachine(IMapper mapper)
+        public CharacterHydrationStateMachine()
         {
             InstanceState(x => x.CurrentState);
 
@@ -35,18 +33,18 @@ namespace Hagalaz.Services.GameWorld.Logic.Characters.StateMachines
                     {
                         var message = context.Message;
                         context.Saga.SnapshotRevision = message.SnapshotRevision;
-                        context.Saga.Appearance = mapper.Map<HydratedAppearanceDto>(message.Appearance);
-                        context.Saga.Details = mapper.Map<HydratedDetailsDto>(message.Details);
-                        context.Saga.Statistics = mapper.Map<HydratedStatisticsDto>(message.Statistics);
-                        context.Saga.ItemCollection = mapper.Map<HydratedItemCollectionDto>(message.ItemCollection);
-                        context.Saga.Familiar = mapper.Map<HydratedFamiliarDto>(message.Familiar);
-                        context.Saga.Music = mapper.Map<HydratedMusicDto>(message.Music);
-                        context.Saga.Farming = mapper.Map<HydratedFarmingDto>(message.Farming);
-                        context.Saga.Slayer = mapper.Map<HydratedSlayerDto>(message.Slayer);
-                        context.Saga.Notes = mapper.Map<HydratedNotesDto>(message.Notes);
-                        context.Saga.Profile = mapper.Map<HydratedProfileDto>(message.Profile);
-                        context.Saga.ItemAppearanceCollection = mapper.Map<HydratedItemAppearanceCollectionDto>(message.ItemAppearanceCollection);
-                        context.Saga.State = mapper.Map<HydratedStateDto>(message.State);
+                        context.Saga.Appearance = CharacterModelMappings.ToHydrated(message.Appearance);
+                        context.Saga.Details = CharacterModelMappings.ToHydrated(message.Details);
+                        context.Saga.Statistics = CharacterModelMappings.ToHydrated(message.Statistics);
+                        context.Saga.ItemCollection = CharacterModelMappings.ToHydrated(message.ItemCollection);
+                        context.Saga.Familiar = CharacterModelMappings.ToHydrated(message.Familiar);
+                        context.Saga.Music = CharacterModelMappings.ToHydrated(message.Music);
+                        context.Saga.Farming = CharacterModelMappings.ToHydrated(message.Farming);
+                        context.Saga.Slayer = CharacterModelMappings.ToHydrated(message.Slayer);
+                        context.Saga.Notes = CharacterModelMappings.ToHydrated(message.Notes);
+                        context.Saga.Profile = CharacterModelMappings.ToHydrated(message.Profile);
+                        context.Saga.ItemAppearanceCollection = CharacterModelMappings.ToHydrated(message.ItemAppearanceCollection);
+                        context.Saga.State = CharacterModelMappings.ToHydrated(message.State);
 
                         var endpoint = await context.GetSendEndpoint(context.Saga.ResponseAddress!);
                         await endpoint.Send(

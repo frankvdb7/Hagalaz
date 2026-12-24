@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Connections;
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Model;
@@ -9,6 +8,7 @@ using Hagalaz.Game.Abstractions.Model.Creatures.Npcs;
 using Hagalaz.Game.Abstractions.Model.Maps.Updates;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Services.GameWorld.Model.Maps.Regions;
+using Hagalaz.Services.GameWorld.Model.Maps.Regions.Updates;
 using Hagalaz.Services.GameWorld.Store;
 using NSubstitute;
 using Raido.Common.Protocol;
@@ -21,8 +21,6 @@ public sealed class MapRegionClientUpdateTests
     [TestMethod]
     public void MajorClientUpdateTick_ContinuesAfterOneCharacterUpdateFails()
     {
-        var mapper = Substitute.For<IMapper>();
-        mapper.Map<RaidoMessage>(Arg.Any<object>()).Returns(Substitute.For<RaidoMessage>());
         var region = new MapRegion(
             Location.Zero,
             new int[4],
@@ -30,7 +28,6 @@ public sealed class MapRegionClientUpdateTests
             Substitute.For<IMapRegionService>(),
             Substitute.For<IGameObjectBuilder>(),
             Substitute.For<IGroundItemBuilder>(),
-            mapper,
             new EntityStore());
         var failingCharacter = CreateCharacter(1);
         var healthyCharacter = CreateCharacter(2);
@@ -39,7 +36,7 @@ public sealed class MapRegionClientUpdateTests
 
         region.Add(failingCharacter);
         region.Add(healthyCharacter);
-        region.QueueUpdate(new TestRegionPartUpdate());
+        region.QueueUpdate(new DrawTileStringUpdate("test", 1, 0, 0, Location.Zero));
         region.MajorClientPrepareUpdateTick();
 
         region.MajorClientUpdateTick(new Dictionary<int, ICharacter>());
@@ -52,8 +49,6 @@ public sealed class MapRegionClientUpdateTests
     [TestMethod]
     public void MajorClientUpdateTick_PropagatesUnexpectedCharacterFailures()
     {
-        var mapper = Substitute.For<IMapper>();
-        mapper.Map<RaidoMessage>(Arg.Any<object>()).Returns(Substitute.For<RaidoMessage>());
         var region = new MapRegion(
             Location.Zero,
             new int[4],
@@ -61,14 +56,13 @@ public sealed class MapRegionClientUpdateTests
             Substitute.For<IMapRegionService>(),
             Substitute.For<IGameObjectBuilder>(),
             Substitute.For<IGroundItemBuilder>(),
-            mapper,
             new EntityStore());
         var character = CreateCharacter(1);
         character.Session.When(session => session.SendMessage(Arg.Any<RaidoMessage>()))
             .Do(_ => throw new InvalidOperationException("programming failure"));
 
         region.Add(character);
-        region.QueueUpdate(new TestRegionPartUpdate());
+        region.QueueUpdate(new DrawTileStringUpdate("test", 1, 0, 0, Location.Zero));
         region.MajorClientPrepareUpdateTick();
 
         Assert.ThrowsExactly<InvalidOperationException>(
@@ -80,8 +74,6 @@ public sealed class MapRegionClientUpdateTests
     [TestMethod]
     public void MajorClientUpdateTick_PropagatesUnexpectedNpcFailures()
     {
-        var mapper = Substitute.For<IMapper>();
-        mapper.Map<RaidoMessage>(Arg.Any<object>()).Returns(Substitute.For<RaidoMessage>());
         var region = new MapRegion(
             Location.Zero,
             new int[4],
@@ -89,7 +81,6 @@ public sealed class MapRegionClientUpdateTests
             Substitute.For<IMapRegionService>(),
             Substitute.For<IGameObjectBuilder>(),
             Substitute.For<IGroundItemBuilder>(),
-            mapper,
             new EntityStore());
         var npc = Substitute.For<INpc>();
         npc.Index.Returns(1);
@@ -109,17 +100,10 @@ public sealed class MapRegionClientUpdateTests
     {
         var character = Substitute.For<ICharacter>();
         character.Index.Returns(index);
-        character.Viewport.Returns(Substitute.For<IViewport>());
+        var viewport = Substitute.For<IViewport>();
+        viewport.InBounds(Arg.Any<ILocation>()).Returns(true);
+        character.Viewport.Returns(viewport);
         character.Session.Returns(Substitute.For<IGameSession>());
         return character;
-    }
-
-    private sealed class TestRegionPartUpdate : IRegionPartUpdate
-    {
-        public ILocation Location { get; } = Hagalaz.Game.Abstractions.Model.Location.Zero;
-
-        public bool CanUpdateFor(ICharacter character) => true;
-
-        public void OnUpdatedFor(ICharacter character) { }
     }
 }

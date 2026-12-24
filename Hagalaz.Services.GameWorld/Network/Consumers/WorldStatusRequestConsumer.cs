@@ -1,5 +1,4 @@
 using System.Threading.Tasks;
-using AutoMapper;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -18,7 +17,6 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
         private readonly IOptions<WorldOptions> _worldOptions;
         private readonly ICharacterService _characterService;
         private readonly IWorldRepository _worldRepository;
-        private readonly IMapper _mapper;
         private readonly WorldInstanceIdentity _identity;
         private readonly IPublishEndpoint _publishEndpoint;
 
@@ -26,14 +24,12 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
             IOptions<WorldOptions> worldOptions,
             ICharacterService characterService,
             IWorldRepository worldRepository,
-            IMapper mapper,
             WorldInstanceIdentity identity,
             IPublishEndpoint publishEndpoint)
         {
             _worldOptions = worldOptions;
             _characterService = characterService;
             _worldRepository = worldRepository;
-            _mapper = mapper;
             _identity = identity;
             _publishEndpoint = publishEndpoint;
         }
@@ -44,8 +40,8 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
             var world = await _worldRepository.FindWorldById(options.Id).FirstOrDefaultAsync(context.CancellationToken)
                 ?? throw new NotFoundException();
             var characterCount = await _characterService.CountAsync();
-            var settings = _mapper.Map<WorldOnlineMessage.WorldSettings>(world);
-            var location = _mapper.Map<WorldOnlineMessage.WorldLocation>(world);
+            var settings = WorldMappings.ToOnlineSettings(world);
+            var location = WorldMappings.ToOnlineLocation(world);
             var now = DateTimeOffset.UtcNow;
             var onlineMessage = new WorldOnlineMessage
             {

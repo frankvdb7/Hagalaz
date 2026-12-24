@@ -1,22 +1,16 @@
 using System.Globalization;
-using AutoMapper;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services.Model;
-using Hagalaz.Services.GameWorld.Profiles;
-using Microsoft.Extensions.Logging;
 
 namespace Hagalaz.Services.GameWorld.Tests;
 
 [TestClass]
 public sealed class FletchingMappingTests
 {
-    private static IMapper CreateMapper() =>
-        new MapperConfiguration(expression => expression.AddProfile<SkillsProfile>(), LoggerFactory.Create(_ => { })).CreateMapper();
-
     [TestMethod]
     public void Definition_maps_every_column_to_the_recipe()
     {
-        var dto = CreateMapper().Map<FletchingDto>(new SkillsFletchingDefinition
+        var dto = SkillsMappings.ToFletchingDto(new SkillsFletchingDefinition
         {
             ResourceId = 1511,
             ToolId = 946,
@@ -41,7 +35,7 @@ public sealed class FletchingMappingTests
     [TestMethod]
     public void Definition_without_animation_maps_to_minus_one()
     {
-        var dto = CreateMapper().Map<FletchingDto>(NewDefinition("6", animationId: null));
+        var dto = SkillsMappings.ToFletchingDto(NewDefinition("6", animationId: null));
 
         Assert.AreEqual(-1, dto.AnimationId);
     }
@@ -53,7 +47,7 @@ public sealed class FletchingMappingTests
         CultureInfo.CurrentCulture = new CultureInfo("nl-NL");
         try
         {
-            var dto = CreateMapper().Map<FletchingDto>(NewDefinition("0.33,83.25,91.5"));
+            var dto = SkillsMappings.ToFletchingDto(NewDefinition("0.33,83.25,91.5"));
 
             CollectionAssert.AreEqual(new[] { 0.33, 83.25, 91.5 }, dto.ProductExperiences);
         }

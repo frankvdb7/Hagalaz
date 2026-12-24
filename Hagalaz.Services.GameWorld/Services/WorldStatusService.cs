@@ -1,6 +1,5 @@
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Mediator;
 using Hagalaz.Game.Configuration;
 using Hagalaz.Game.Messages;
@@ -24,7 +23,6 @@ public sealed class WorldStatusService : BackgroundService
     private readonly WorldRegistrationStore _registrations;
     private readonly WorldLifecycleState _lifecycle;
     private readonly IServiceScopeFactory _scopeFactory;
-    private readonly IMapper _mapper;
     private int _publishedOnline;
 
     public WorldStatusService(
@@ -36,8 +34,7 @@ public sealed class WorldStatusService : BackgroundService
         WorldInstanceIdentity identity,
         WorldRegistrationStore registrations,
         WorldLifecycleState lifecycle,
-        IServiceScopeFactory scopeFactory,
-        IMapper mapper)
+        IServiceScopeFactory scopeFactory)
     {
         _publishEndpoint = publishEndpoint;
         _mediator = mediator;
@@ -48,7 +45,6 @@ public sealed class WorldStatusService : BackgroundService
         _registrations = registrations;
         _lifecycle = lifecycle;
         _scopeFactory = scopeFactory;
-        _mapper = mapper;
     }
 
     public override Task StartAsync(CancellationToken cancellationToken)
@@ -190,7 +186,7 @@ public sealed class WorldStatusService : BackgroundService
                 continue;
             }
 
-            await worldInfoService.AddOrUpdateWorldInfoAsync(_mapper.Map<WorldInfo>(update.ActiveMessage));
+            await worldInfoService.AddOrUpdateWorldInfoAsync(WorldMappings.ToServiceWorldInfo(update.ActiveMessage));
             await worldInfoService.UpdateWorldCharacterInfoAsync(
                 new WorldCharacterInfo(update.WorldId, update.ActiveMessage.CharacterCount, true));
         }

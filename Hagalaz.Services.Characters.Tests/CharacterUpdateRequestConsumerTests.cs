@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Characters.Messages;
 using Hagalaz.Characters.Messages.Model;
 using Hagalaz.Data;
@@ -37,7 +36,6 @@ public sealed class CharacterUpdateRequestConsumerTests
                         return Interlocked.Decrement(ref remainingFailures) >= 0 ? CreateCommitFailure() : null;
                     },
                     onCommitted: () => commitCompleted.TrySetResult()))
-            .AddAutoMapper(_ => { }, typeof(Program))
             .AddMassTransitTestHarness(x =>
             {
                 x.AddConsumer<UpdateCharacterRequestConsumer, TestCharacterPersistenceConsumerDefinition>();
@@ -87,7 +85,6 @@ public sealed class CharacterUpdateRequestConsumerTests
                     },
                     () => Interlocked.Increment(ref resetCount),
                     () => commitCompleted.TrySetResult()))
-            .AddAutoMapper(_ => { }, typeof(Program))
             .AddMassTransitTestHarness(x =>
             {
                 x.AddConsumer<UpdateCharacterRequestConsumer, TestCharacterPersistenceConsumerDefinition>();
@@ -532,8 +529,7 @@ public sealed class CharacterUpdateRequestConsumerTests
         await SeedCharacterAsync(databaseName);
         await using var context = CreateContext(databaseName);
         var unitOfWork = CreateUnitOfWorkWithCommitFailure(new CharacterUnitOfWork(context), CreateCommitFailure);
-        var mapper = CreateMapper();
-        var consumer = new UpdateCharacterRequestConsumer(unitOfWork, mapper);
+        var consumer = new UpdateCharacterRequestConsumer(unitOfWork);
         var consumeContext = Substitute.For<ConsumeContext<UpdateCharacterRequest>>();
         consumeContext.Message.Returns(CreateRequest());
 
@@ -546,7 +542,7 @@ public sealed class CharacterUpdateRequestConsumerTests
     [TestMethod]
     public async Task Consume_NonPositiveSnapshotRevision_RejectsRequest()
     {
-        var consumer = new UpdateCharacterRequestConsumer(Substitute.For<ICharacterUnitOfWork>(), CreateMapper());
+        var consumer = new UpdateCharacterRequestConsumer(Substitute.For<ICharacterUnitOfWork>());
         var consumeContext = Substitute.For<ConsumeContext<UpdateCharacterRequest>>();
         consumeContext.Message.Returns(CreateRequest() with { SnapshotRevision = 0 });
 
@@ -570,18 +566,14 @@ public sealed class CharacterUpdateRequestConsumerTests
     }
 
     [TestMethod]
-    public void CharacterFarmingProfile_RejectsUnsignedTicksAboveSignedRange()
+    public void ToFarmingPatch_RejectsUnsignedTicksAboveSignedRange()
     {
-        var mapper = CreateMapper();
         var patch = new CharactersFarmingPatch
         {
             CurrentCycleTicks = (uint)int.MaxValue + 1
         };
 
-        var exception = Assert.ThrowsExactly<AutoMapperMappingException>(
-            () => mapper.Map<Hagalaz.Services.Characters.Services.Model.Farming.Patch>(patch));
-
-        Assert.IsInstanceOfType<OverflowException>(exception.InnerException);
+        Assert.ThrowsExactly<OverflowException>(() => CharacterMappings.ToFarmingPatch(patch));
     }
 
     [TestMethod]
@@ -680,7 +672,6 @@ public sealed class CharacterUpdateRequestConsumerTests
         new ServiceCollection()
             .AddScoped(_ => createContext())
             .AddScoped<ICharacterUnitOfWork, CharacterUnitOfWork>()
-            .AddAutoMapper(_ => { }, typeof(Program))
             .AddMassTransitTestHarness(x =>
             {
                 x.AddConsumer<UpdateCharacterRequestConsumer>();
@@ -721,15 +712,6 @@ public sealed class CharacterUpdateRequestConsumerTests
         CycleTicks = 100,
         Type = "Allotment"
     };
-
-    private static IMapper CreateMapper()
-    {
-        using var provider = new ServiceCollection()
-            .AddLogging()
-            .AddAutoMapper(_ => { }, typeof(Program))
-            .BuildServiceProvider();
-        return provider.GetRequiredService<IMapper>();
-    }
 
     private sealed class TestCharacterPersistenceConsumerDefinition : ConsumerDefinition<UpdateCharacterRequestConsumer>
     {

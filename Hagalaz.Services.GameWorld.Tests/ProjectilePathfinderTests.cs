@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Model;
@@ -456,7 +455,6 @@ public sealed class ProjectilePathfinderTests
             mapRegionService,
             Substitute.For<IGameObjectBuilder>(),
             Substitute.For<IGroundItemBuilder>(),
-            Substitute.For<IMapper>(),
             new EntityStore());
         var gameObject = CreateGameObject(shapeType, rotation, solid, gateway);
 

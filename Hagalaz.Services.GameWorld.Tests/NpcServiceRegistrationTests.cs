@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Game.Abstractions.Model.Creatures.Npcs;
 using Hagalaz.Game.Abstractions.Store;
@@ -305,7 +304,6 @@ public sealed class NpcServiceRegistrationTests
         var definitionStore = new NpcDefinitionStore(
             Substitute.For<IServiceProvider>(),
             Substitute.For<ITypeProvider<INpcType>>(),
-            Substitute.For<IMapper>(),
             NullLogger<NpcDefinitionStore>.Instance);
         return new NpcService(
             store,

@@ -106,7 +106,6 @@ public sealed class MapRegionDestructionTests
         Substitute.For<IMapRegionService>(),
         Substitute.For<IGameObjectBuilder>(),
         Substitute.For<IGroundItemBuilder>(),
-        Substitute.For<AutoMapper.IMapper>(),
         entityStore ?? new EntityStore());
 
     private static INpc CreateNpc(int index)

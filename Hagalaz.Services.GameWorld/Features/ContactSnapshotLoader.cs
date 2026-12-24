@@ -1,6 +1,5 @@
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Services.GameWorld.Services;
@@ -13,15 +12,12 @@ internal sealed class ContactSnapshotLoader
 {
     private readonly IRequestClient<GetContactsRequest> _getContactsRequestClient;
     private readonly IGameConnectionService _connectionService;
-    private readonly IMapper _mapper;
 
     public ContactSnapshotLoader(
         IRequestClient<GetContactsRequest> getContactsRequestClient,
-        IMapper mapper,
         IGameConnectionService connectionService)
     {
         _getContactsRequestClient = getContactsRequestClient;
-        _mapper = mapper;
         _connectionService = connectionService;
     }
 
@@ -54,7 +50,7 @@ internal sealed class ContactSnapshotLoader
                     session.ConnectionId,
                     observationBoundary),
                 cancellationToken);
-            if (!ContactSnapshotApplicator.TryApply(response.Message, session, contacts, _mapper))
+            if (!ContactSnapshotApplicator.TryApply(response.Message, session, contacts))
             {
                 logger.LogWarning(
                     "Discarded contacts snapshot for stale session '{ConnectionId}' and account '{MasterId}'.",

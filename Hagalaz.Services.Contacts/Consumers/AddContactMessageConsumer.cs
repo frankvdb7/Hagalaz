@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using MassTransit;
 using Hagalaz.Exceptions;
@@ -13,17 +12,14 @@ namespace Hagalaz.Services.Contacts.Consumers
         private readonly IContactService _contactService;
         private readonly ContactSessionStore _contactSessionStore;
         private readonly WorldSessionStore _worldSessionStore;
-        private readonly IMapper _mapper;
 
         public AddContactMessageConsumer(
-            ICharacterService characterService, IContactService contactService, ContactSessionStore contactSessionStore, WorldSessionStore worldSessionStore,
-            IMapper mapper)
+            ICharacterService characterService, IContactService contactService, ContactSessionStore contactSessionStore, WorldSessionStore worldSessionStore)
         {
             _characterService = characterService;
             _contactService = contactService;
             _contactSessionStore = contactSessionStore;
             _worldSessionStore = worldSessionStore;
-            _mapper = mapper;
         }
 
         public async Task Consume(ConsumeContext<AddContactMessageRequest> context)
@@ -57,7 +53,7 @@ namespace Hagalaz.Services.Contacts.Consumers
                 throw new NotFoundException(nameof(sender));
             }
 
-            var senderDto = _mapper.Map<ContactMessageNotification.SenderDto>(sender);
+            var senderDto = ContactMappings.ToSenderDto(sender);
             await context.Publish(new ContactMessageNotification()
                 {
                     MasterId = receiver.MasterId, MessageLength = message.MessageLength, MessagePayload = message.MessagePayload, Sender = senderDto

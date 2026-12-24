@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Builders.Location;
@@ -1440,7 +1439,6 @@ public sealed class MapRegionServiceTests
         gameObjectBuilder ?? Substitute.For<IGameObjectBuilder>(),
         Substitute.For<IGroundItemBuilder>(),
         Substitute.For<ILogger<MapRegionService>>(),
-        Substitute.For<IMapper>(),
         provider.GetRequiredService<IMapRegionLoadScheduler>(),
         provider.GetRequiredService<IRsTaskService>(),
         provider.GetRequiredService<IEntityStore>());

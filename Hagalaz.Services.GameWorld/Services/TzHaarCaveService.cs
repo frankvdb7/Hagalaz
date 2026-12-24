@@ -1,5 +1,5 @@
-﻿using System.Threading.Tasks;
-using AutoMapper;
+﻿using System.Linq;
+using System.Threading.Tasks;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.GameWorld.Data;
@@ -10,15 +10,18 @@ namespace Hagalaz.Services.GameWorld.Services
     public class TzHaarCaveService : ITzHaarCaveService
     {
         private readonly ITzhaarWaveDefinitionRepository _waveDefinitionRepository;
-        private readonly IMapper _mapper;
 
-        public TzHaarCaveService(ITzhaarWaveDefinitionRepository waveDefinitionRepository, IMapper mapper)
+        public TzHaarCaveService(ITzhaarWaveDefinitionRepository waveDefinitionRepository)
         {
             _waveDefinitionRepository = waveDefinitionRepository;
-            _mapper = mapper;
         }
 
-
-        public async Task<IReadOnlyList<WaveDto>> FindAllWaves() => await _mapper.ProjectTo<WaveDto>(_waveDefinitionRepository.FindAll()).ToListAsync();
+        public async Task<IReadOnlyList<WaveDto>> FindAllWaves() => await _waveDefinitionRepository.FindAll()
+            .Select(src => new WaveDto
+            {
+                WaveId = (int)src.WaveId,
+                Npcs = new List<WaveDto.NpcWaveDto> { new(src.NpcId, (int)src.Count) }
+            })
+            .ToListAsync();
     }
 }

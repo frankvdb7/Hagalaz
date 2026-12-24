@@ -1,39 +1,73 @@
 ﻿using System.Linq;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
-using AutoMapper;
+using Hagalaz.Data.Entities;
+using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.GameWorld.Data;
+using Hagalaz.Utilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hagalaz.Services.GameWorld.Services
 {
     public class MagicService : IMagicService
     {
+        private static readonly Expression<Func<SkillsMagicEnchantProduct, EnchantingSpellProductDto>> ProjectProduct = src => new EnchantingSpellProductDto
+        {
+            ProductId = src.ProductId,
+            ButtonId = src.ButtonId,
+            ResourceId = src.ResourceId
+        };
+
         private readonly IMagicEnchantingSpellsRepository _enchantingSpellsRepository;
         private readonly IMagicEnchantingSpellsProductRepository _enchantingSpellsProductRepository;
-        private readonly IMapper _mapper;
 
         public MagicService(
             IMagicEnchantingSpellsRepository enchantingSpellsRepository,
-            IMagicEnchantingSpellsProductRepository enchantingSpellsProductRepository, IMapper mapper)
+            IMagicEnchantingSpellsProductRepository enchantingSpellsProductRepository)
         {
             _enchantingSpellsRepository = enchantingSpellsRepository;
             _enchantingSpellsProductRepository = enchantingSpellsProductRepository;
-            _mapper = mapper;
         }
 
-        public async Task<IReadOnlyList<EnchantingSpellDto>> FindAllEnchantingSpells() =>
-            await _mapper.ProjectTo<EnchantingSpellDto>(_enchantingSpellsRepository.FindAll().AsNoTracking()).ToListAsync();
+        public async Task<IReadOnlyList<EnchantingSpellDto>> FindAllEnchantingSpells()
+        {
+            var rows = await _enchantingSpellsRepository.FindAll()
+                .AsNoTracking()
+                .Select(src => new
+                {
+                    src.RequiredRunes,
+                    src.RequiredRunesCounts,
+                    src.Experience,
+                    src.RequiredLevel,
+                    src.ButtonId,
+                    src.GraphicId
+                })
+                .ToListAsync();
+            return rows.Select(src => new EnchantingSpellDto
+            {
+                RequiredRunes = StringUtilities.SelectIntFromString(src.RequiredRunes).Cast<RuneType>().ToArray(),
+                RequiredRunesCounts = StringUtilities.SelectIntFromString(src.RequiredRunesCounts).ToArray(),
+                Experience = (double)src.Experience,
+                RequiredLevel = src.RequiredLevel,
+                ButtonId = src.ButtonId,
+                GraphicId = src.GraphicId
+            }).ToList();
+        }
 
         public async Task<EnchantingSpellProductDto?> FindEnchantingSpellProductByButtonId(int buttonId, int resourceId) =>
-            await _mapper.ProjectTo<EnchantingSpellProductDto>(
-                    _enchantingSpellsProductRepository.FindAll().AsNoTracking()
-                        .Where(s => s.ButtonId == buttonId && s.ResourceId == resourceId))
+            await _enchantingSpellsProductRepository.FindAll()
+                .AsNoTracking()
+                .Where(s => s.ButtonId == buttonId && s.ResourceId == resourceId)
+                .Select(ProjectProduct)
                 .FirstOrDefaultAsync();
 
         public async Task<IReadOnlyList<EnchantingSpellProductDto>> FindEnchantingSpellProductsByButtonId(int buttonId) =>
-            await _mapper.ProjectTo<EnchantingSpellProductDto>(_enchantingSpellsProductRepository.FindAll().AsNoTracking().Where(s => s.ButtonId == buttonId))
+            await _enchantingSpellsProductRepository.FindAll()
+                .AsNoTracking()
+                .Where(s => s.ButtonId == buttonId)
+                .Select(ProjectProduct)
                 .ToListAsync();
     }
 }

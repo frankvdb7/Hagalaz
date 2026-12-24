@@ -1,7 +1,6 @@
 using System.Net;
 using System.Reflection;
 using System.Security.Claims;
-using AutoMapper;
 using Hagalaz.Authorization.Messages;
 using Hagalaz.Characters.Messages;
 using Hagalaz.Game.Abstractions.Model;
@@ -1333,10 +1332,6 @@ public sealed partial class AuthenticationSignInTests
         IRequestClient<SignInUserRequestMessage>? signInUserRequestClient = null,
         ResiliencePipeline? authLoginPipeline = null)
     {
-        var mapper = Substitute.For<IMapper>();
-        mapper.Map<CharacterModel>(Arg.Any<CharacterHydrated>()).Returns(new CharacterModel { SnapshotRevision = snapshotRevision });
-        mapper.Map<HydratedClaims>(Arg.Any<AuthenticationProperties>()).Returns(new HydratedClaims());
-
         var signInResponse = CreateResponse(signInResponseMessage ?? new SignInUserResponseMessage
         {
             Succeeded = true,
@@ -1383,7 +1378,7 @@ public sealed partial class AuthenticationSignInTests
                 .ReturnsForAnyArgs(Task.FromResult(userInfoResponse));
         }
 
-        var characterResponse = CreateResponse<CharacterHydrated, CharacterNotFound>(CreateCharacterHydrated());
+        var characterResponse = CreateResponse<CharacterHydrated, CharacterNotFound>(CreateCharacterHydrated() with { SnapshotRevision = snapshotRevision });
         var hydrateRequestClient = Substitute.For<IRequestClient<HydrateCharacter>>();
         hydrateRequestClient
             .GetResponse<CharacterHydrated, CharacterNotFound>(
@@ -1418,7 +1413,6 @@ public sealed partial class AuthenticationSignInTests
         var persistenceService = characterPersistenceService ?? Substitute.For<ICharacterPersistenceLifecycle>();
         var worldSessionAdmissionService = new WorldSessionAdmissionService(
             NullLogger<WorldSessionAdmissionService>.Instance,
-            mapper,
             characterServiceSubstitute,
             characterFactorySubstitute,
             characterHydrationServiceSubstitute,

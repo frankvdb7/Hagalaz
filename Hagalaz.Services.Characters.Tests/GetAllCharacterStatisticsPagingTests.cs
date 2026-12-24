@@ -144,7 +144,6 @@ public sealed class GetAllCharacterStatisticsPagingTests
         await using var provider = new ServiceCollection()
             .AddScoped(_ => CreateContext(databaseName))
             .AddScoped<ICharacterUnitOfWork, CharacterUnitOfWork>()
-            .AddAutoMapper(_ => { }, typeof(Program))
             .AddMassTransitTestHarness(x => x.AddConsumer<GetAllCharacterStatisticsQueryConsumer>())
             .BuildServiceProvider(true);
 

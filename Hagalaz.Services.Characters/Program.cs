@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Threading.Tasks;
-using AutoMapper;
 using MassTransit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -69,15 +68,7 @@ namespace Hagalaz.Services.Characters
                 c.AddConsumer<GetAllCharacterStatisticsQueryConsumer>();
             });
 
-            builder.Services.AddAutoMapper(_ => { }, typeof(Program));
-
             var app = builder.Build();
-
-            if (app.Environment.IsDevelopment())
-            {
-                var mapper = app.Services.GetRequiredService<IMapper>();
-                mapper.ConfigurationProvider.AssertConfigurationIsValid();
-            }
 
             app.UseServiceDefaults();
 

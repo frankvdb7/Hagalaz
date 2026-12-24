@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Characters.Messages;
 using Hagalaz.Characters.Messages.Model;
@@ -365,7 +364,7 @@ internal static class PlayerOwnedHouseTestData
             _services = services.BuildServiceProvider();
             var builder = new GameObjectBuilder(_services, scripts);
             Maps = new MapRegionService(_services, new LocationBuilder(), builder, Substitute.For<IGroundItemBuilder>(),
-                NullLogger<MapRegionService>.Instance, Substitute.For<IMapper>(), _services.GetRequiredService<IMapRegionLoadScheduler>(),
+                NullLogger<MapRegionService>.Instance, _services.GetRequiredService<IMapRegionLoadScheduler>(),
                 Scheduler, _services.GetRequiredService<IEntityStore>(), Clock);
             Cleanup = new(Maps, NullLogger<MapRegionBackgroundService>.Instance);
             var scopeFactory = _services.GetRequiredService<IServiceScopeFactory>();

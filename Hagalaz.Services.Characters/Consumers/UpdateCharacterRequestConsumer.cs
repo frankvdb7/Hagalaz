@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Characters.Messages;
 using Hagalaz.Characters.Messages.Model;
 using Hagalaz.Data.Entities;
@@ -18,18 +17,15 @@ namespace Hagalaz.Services.Characters.Consumers
     public class UpdateCharacterRequestConsumer : IConsumer<UpdateCharacterRequest>, IConsumer<PersistCharacterCommand>
     {
         private readonly ICharacterUnitOfWork _unitOfWork;
-        private readonly IMapper _mapper;
         private readonly CharacterPersistenceMetrics _metrics;
         private readonly IPublishEndpoint? _publishEndpoint;
 
         public UpdateCharacterRequestConsumer(
             ICharacterUnitOfWork unitOfWork,
-            IMapper mapper,
             CharacterPersistenceMetrics? metrics = null,
             IPublishEndpoint? publishEndpoint = null)
         {
             _unitOfWork = unitOfWork;
-            _mapper = mapper;
             _metrics = metrics ?? new CharacterPersistenceMetrics();
             _publishEndpoint = publishEndpoint;
         }
@@ -177,7 +173,7 @@ namespace Hagalaz.Services.Characters.Consumers
                 appearance = new CharactersLook { MasterId = message.MasterId };
                 _unitOfWork.Add(appearance);
             }
-            _mapper.Map(message.Appearance, appearance);
+            CharacterMappings.ApplyAppearance(message.Appearance, appearance);
 
             var statistics = await _unitOfWork.CharacterStatisticsRepository.FindById(message.MasterId).SingleOrDefaultAsync();
             if (statistics == null)
@@ -185,7 +181,7 @@ namespace Hagalaz.Services.Characters.Consumers
                 statistics = new CharactersStatistic { MasterId = message.MasterId };
                 _unitOfWork.Add(statistics);
             }
-            _mapper.Map(message.Statistics, statistics);
+            CharacterMappings.ApplyStatistics(message.Statistics, statistics);
 
             await ReplaceItemsAsync(message);
             await ReplaceFarmingAsync(message);
@@ -239,7 +235,7 @@ namespace Hagalaz.Services.Characters.Consumers
                 familiar = new CharactersFamiliar { MasterId = message.MasterId };
                 _unitOfWork.Add(familiar);
             }
-            _mapper.Map(message.Familiar, familiar);
+            CharacterMappings.ApplyFamiliar(message.Familiar, familiar);
         }
 
         private async Task UpdateMusicAsync(ICharacterPersistenceMessage message)
@@ -250,7 +246,7 @@ namespace Hagalaz.Services.Characters.Consumers
                 music = new CharactersMusic { MasterId = message.MasterId };
                 _unitOfWork.Add(music);
             }
-            _mapper.Map(message.Music, music);
+            CharacterMappings.ApplyMusic(message.Music, music);
 
             var playlist = await _unitOfWork.CharacterMusicPlaylistRepository.FindById(message.MasterId).SingleOrDefaultAsync();
             if (playlist == null)
@@ -258,7 +254,7 @@ namespace Hagalaz.Services.Characters.Consumers
                 playlist = new CharactersMusicPlaylist { MasterId = message.MasterId };
                 _unitOfWork.Add(playlist);
             }
-            _mapper.Map(message.Music, playlist);
+            CharacterMappings.ApplyMusicPlaylist(message.Music, playlist);
         }
 
         private async Task UpdateProfileAsync(ICharacterPersistenceMessage message)
@@ -269,7 +265,7 @@ namespace Hagalaz.Services.Characters.Consumers
                 profile = new CharactersProfile { MasterId = message.MasterId };
                 _unitOfWork.Add(profile);
             }
-            _mapper.Map(message.Profile, profile);
+            CharacterMappings.ApplyProfile(message.Profile, profile);
         }
 
         private async Task UpdateSlayerAsync(ICharacterPersistenceMessage message)
@@ -290,7 +286,7 @@ namespace Hagalaz.Services.Characters.Consumers
                 slayer = new CharactersSlayerTask { MasterId = message.MasterId };
                 _unitOfWork.Add(slayer);
             }
-            _mapper.Map(message.Slayer.Task, slayer);
+            CharacterMappings.ApplySlayerTask(message.Slayer.Task, slayer);
         }
 
         private async Task ReplaceItemsAsync(ICharacterPersistenceMessage message)
@@ -313,108 +309,78 @@ namespace Hagalaz.Services.Characters.Consumers
         {
             foreach (var itemDto in items)
             {
-                var item = _mapper.Map<CharactersItem>(itemDto);
-                item.MasterId = masterId;
-                item.ContainerType = (sbyte)containerType;
-                _unitOfWork.Add(item);
+                _unitOfWork.Add(CharacterMappings.ToCharactersItem(itemDto, masterId, containerType));
             }
         }
 
-        private async Task ReplaceFarmingAsync(ICharacterPersistenceMessage message)
+        private async Task ReconcileCollectionAsync<TEntity, TDto, TKey>(
+            IQueryable<TEntity> existingQuery,
+            IEnumerable<TDto> incomingItems,
+            Func<TEntity, TKey> entityKeySelector,
+            Func<TDto, TKey> dtoKeySelector,
+            Func<TEntity> createEntity,
+            Action<TDto, TEntity> apply)
+            where TEntity : class
+            where TKey : notnull
         {
-            var existing = await _unitOfWork.CharacterFarmingRepository.FindById(message.MasterId).ToListAsync();
-            var incoming = message.Farming.Patches.ToDictionary(patch => checked((uint)patch.Id));
-            foreach (var patch in existing)
+            var existing = await existingQuery.ToListAsync();
+            var incoming = incomingItems.ToDictionary(dtoKeySelector);
+            foreach (var entity in existing)
             {
-                if (!incoming.TryGetValue(patch.PatchId, out var patchDto))
+                var key = entityKeySelector(entity);
+                if (!incoming.TryGetValue(key, out var dto))
                 {
-                    _unitOfWork.Remove(patch);
+                    _unitOfWork.Remove(entity);
                     continue;
                 }
 
-                _mapper.Map(patchDto, patch);
-                incoming.Remove(patch.PatchId);
+                apply(dto, entity);
+                incoming.Remove(key);
             }
 
-            foreach (var patchDto in incoming.Values)
+            foreach (var dto in incoming.Values)
             {
-                var patch = _mapper.Map<CharactersFarmingPatch>(patchDto);
-                patch.MasterId = message.MasterId;
-                _unitOfWork.Add(patch);
+                var entity = createEntity();
+                apply(dto, entity);
+                _unitOfWork.Add(entity);
             }
         }
 
-        private async Task ReplaceNotesAsync(ICharacterPersistenceMessage message)
-        {
-            var existing = await _unitOfWork.CharacterNotesRepository.FindById(message.MasterId).ToListAsync();
-            var incoming = message.Notes.Notes.ToDictionary(note => checked((byte)note.Id));
-            foreach (var note in existing)
-            {
-                if (!incoming.TryGetValue(note.NoteId, out var noteDto))
-                {
-                    _unitOfWork.Remove(note);
-                    continue;
-                }
+        private Task ReplaceFarmingAsync(ICharacterPersistenceMessage message) =>
+            ReconcileCollectionAsync(
+                _unitOfWork.CharacterFarmingRepository.FindById(message.MasterId),
+                message.Farming.Patches,
+                patch => patch.PatchId,
+                patch => checked((uint)patch.Id),
+                () => new CharactersFarmingPatch { MasterId = message.MasterId },
+                CharacterMappings.ApplyFarmingPatch);
 
-                _mapper.Map(noteDto, note);
-                incoming.Remove(note.NoteId);
-            }
+        private Task ReplaceNotesAsync(ICharacterPersistenceMessage message) =>
+            ReconcileCollectionAsync(
+                _unitOfWork.CharacterNotesRepository.FindById(message.MasterId),
+                message.Notes.Notes,
+                note => note.NoteId,
+                note => checked((byte)note.Id),
+                () => new CharactersNote { MasterId = message.MasterId },
+                CharacterMappings.ApplyNote);
 
-            foreach (var noteDto in incoming.Values)
-            {
-                var note = _mapper.Map<CharactersNote>(noteDto);
-                note.MasterId = message.MasterId;
-                _unitOfWork.Add(note);
-            }
-        }
+        private Task ReplaceItemAppearancesAsync(ICharacterPersistenceMessage message) =>
+            ReconcileCollectionAsync(
+                _unitOfWork.CharacterItemLookRepository.FindById(message.MasterId),
+                message.ItemAppearanceCollection.Appearances,
+                appearance => appearance.ItemId,
+                appearance => checked((ushort)appearance.Id),
+                () => new CharactersItemsLook { MasterId = message.MasterId },
+                CharacterMappings.ApplyItemAppearance);
 
-        private async Task ReplaceItemAppearancesAsync(ICharacterPersistenceMessage message)
-        {
-            var existing = await _unitOfWork.CharacterItemLookRepository.FindById(message.MasterId).ToListAsync();
-            var incoming = message.ItemAppearanceCollection.Appearances.ToDictionary(appearance => checked((ushort)appearance.Id));
-            foreach (var appearance in existing)
-            {
-                if (!incoming.TryGetValue(appearance.ItemId, out var appearanceDto))
-                {
-                    _unitOfWork.Remove(appearance);
-                    continue;
-                }
-
-                _mapper.Map(appearanceDto, appearance);
-                incoming.Remove(appearance.ItemId);
-            }
-
-            foreach (var appearanceDto in incoming.Values)
-            {
-                var appearance = _mapper.Map<CharactersItemsLook>(appearanceDto);
-                appearance.MasterId = message.MasterId;
-                _unitOfWork.Add(appearance);
-            }
-        }
-
-        private async Task ReplaceStatesAsync(ICharacterPersistenceMessage message)
-        {
-            var existing = await _unitOfWork.CharacterStateRepository.FindAll().Where(s => s.MasterId == message.MasterId).ToListAsync();
-            var incoming = message.State.StatesEx.ToDictionary(state => state.Id);
-            foreach (var state in existing)
-            {
-                if (!incoming.TryGetValue(state.StateId, out var stateDto))
-                {
-                    _unitOfWork.Remove(state);
-                    continue;
-                }
-
-                _mapper.Map(stateDto, state);
-                incoming.Remove(state.StateId);
-            }
-
-            foreach (var stateDto in incoming.Values)
-            {
-                var state = _mapper.Map<CharactersState>(stateDto);
-                state.MasterId = message.MasterId;
-                _unitOfWork.Add(state);
-            }
-        }
+        private Task ReplaceStatesAsync(ICharacterPersistenceMessage message) =>
+            ReconcileCollectionAsync(
+                _unitOfWork.CharacterStateRepository.FindAll().Where(s => s.MasterId == message.MasterId),
+                message.State.StatesEx,
+                state => state.StateId,
+                state => state.Id,
+                () => new CharactersState { MasterId = message.MasterId },
+                CharacterMappings.ApplyState);
 
         private static void Validate(ICharacterPersistenceMessage message)
         {

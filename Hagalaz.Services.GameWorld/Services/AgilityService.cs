@@ -1,7 +1,7 @@
 using System.Collections.Frozen;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.Abstractions;
@@ -29,12 +29,20 @@ namespace Hagalaz.Services.GameWorld.Services
         public async Task LoadAsync(CancellationToken cancellationToken = default)
         {
             using var scope = _serviceProvider.CreateScope();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
-            var obstacles = await mapper
-                .ProjectTo<AgilityObstacleDto>(scope.ServiceProvider.GetRequiredService<IAgilityObstacleDefinitionRepository>().FindAll())
+            var obstacles = await scope.ServiceProvider.GetRequiredService<IAgilityObstacleDefinitionRepository>().FindAll()
+                .Select(src => new AgilityObstacleDto
+                {
+                    ObjectId = (int)src.ObjectId,
+                    Experience = (double)src.Experience,
+                    RequiredLevel = src.RequiredLevel
+                })
                 .ToListAsync(cancellationToken);
-            var courses = await mapper
-                .ProjectTo<AgilityCourseDto>(scope.ServiceProvider.GetRequiredService<IAgilityCourseDefinitionRepository>().FindAll())
+            var courses = await scope.ServiceProvider.GetRequiredService<IAgilityCourseDefinitionRepository>().FindAll()
+                .Select(src => new AgilityCourseDto
+                {
+                    Id = (AgilityCourseId)src.Id,
+                    CompletionExperience = (double)src.CompletionExperience
+                })
                 .ToListAsync(cancellationToken);
             _obstacles = obstacles.ToFrozenDictionary(o => o.ObjectId);
             _courses = courses.ToFrozenDictionary(c => c.Id);

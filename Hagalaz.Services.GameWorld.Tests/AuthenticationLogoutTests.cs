@@ -909,7 +909,6 @@ public sealed class AuthenticationLogoutTests
             gameSessionService,
             new WorldSessionAdmissionService(
                 NullLogger<WorldSessionAdmissionService>.Instance,
-                Substitute.For<AutoMapper.IMapper>(),
                 characterService,
                 Substitute.For<ICharacterFactory>(),
                 Substitute.For<ICharacterHydrationService>(),

@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -101,7 +100,15 @@ public sealed class GameWorldPopulationMetricsTests
         using var spy = CreateSpy();
         var baseline = spy.ObserveGauges()[IdleRegions];
         using var provider = CreateProvider();
-        var service = CreateService(provider);
+        var service = new MapRegionService(
+            provider,
+            new LocationBuilder(),
+            Substitute.For<IGameObjectBuilder>(),
+            Substitute.For<IGroundItemBuilder>(),
+            Substitute.For<ILogger<MapRegionService>>(),
+            provider.GetRequiredService<IMapRegionLoadScheduler>(),
+            provider.GetRequiredService<IRsTaskService>(),
+            provider.GetRequiredService<IEntityStore>());
         var region = service.GetOrCreateMapRegion(1, 0);
         region.MarkReady();
         var other = service.GetOrCreateMapRegion(2, 0);
@@ -173,15 +180,4 @@ public sealed class GameWorldPopulationMetricsTests
         .AddSingleton(Substitute.For<IMapRegionLoadScheduler>())
         .AddSingleton<IRsTaskService>(_ => new RsTaskService(Substitute.For<ILogger<RsTaskService>>()))
         .BuildServiceProvider();
-
-    private static MapRegionService CreateService(IServiceProvider provider) => new(
-        provider,
-        new LocationBuilder(),
-        Substitute.For<IGameObjectBuilder>(),
-        Substitute.For<IGroundItemBuilder>(),
-        Substitute.For<ILogger<MapRegionService>>(),
-        Substitute.For<IMapper>(),
-        provider.GetRequiredService<IMapRegionLoadScheduler>(),
-        provider.GetRequiredService<IRsTaskService>(),
-        provider.GetRequiredService<IEntityStore>());
 }

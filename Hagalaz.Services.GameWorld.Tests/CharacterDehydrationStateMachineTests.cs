@@ -5,7 +5,6 @@ using Hagalaz.Services.GameWorld.Logic.Characters.Messages;
 using Hagalaz.Services.GameWorld.Logic.Characters.Model;
 using Hagalaz.Services.GameWorld.Logic.Characters.StateMachines;
 using Hagalaz.Services.GameWorld.Logic.Characters.States;
-using Hagalaz.Services.GameWorld.Profiles;
 using MassTransit;
 using MassTransit.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -171,7 +170,6 @@ namespace Hagalaz.Services.GameWorld.Tests
         public async Task Should_dehydrate_character()
         {
             await using var provider = new ServiceCollection()
-            .AddAutoMapper(x => x.AddProfile<CharacterProfile>())
             .AddMassTransitTestHarness(x =>
             {
                 x.AddConsumer<UpdateCharacterRequestConsumer>();
@@ -237,7 +235,6 @@ namespace Hagalaz.Services.GameWorld.Tests
         public async Task Should_dehydrate_concurrent_characters_independently()
         {
             await using var provider = new ServiceCollection()
-                .AddAutoMapper(x => x.AddProfile<CharacterProfile>())
                 .AddMassTransitTestHarness(x =>
                 {
                     x.AddConsumer<UpdateCharacterRequestConsumer>();
@@ -266,7 +263,6 @@ namespace Hagalaz.Services.GameWorld.Tests
         public async Task Should_not_dehydrate_notfound_character()
         {
             await using var provider = new ServiceCollection()
-            .AddAutoMapper(x => x.AddProfile<CharacterProfile>())
             .AddMassTransitTestHarness(x =>
             {
                 x.AddConsumer<CharacterNotFoundConsumer>();

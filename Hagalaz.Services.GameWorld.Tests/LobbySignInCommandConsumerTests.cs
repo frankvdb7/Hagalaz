@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Game.Abstractions.Features.Chat;
 using Hagalaz.Game.Abstractions.Features.FriendsChat;
@@ -153,7 +152,6 @@ public sealed class LobbySignInCommandConsumerTests
             connectionService,
             Options.Create(new WorldOptions { Id = 1 }),
             identity,
-            Substitute.For<IMapper>(),
             NullLogger<LobbySignInCommandConsumer>.Instance);
         var context = Substitute.For<ConsumeContext<LobbySignInCommand>>();
         context.Message.Returns(new LobbySignInCommand(42, session));

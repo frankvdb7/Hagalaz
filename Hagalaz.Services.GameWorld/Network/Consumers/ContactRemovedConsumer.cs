@@ -1,5 +1,4 @@
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Game.Messages.Protocol;
 using Hagalaz.Game.Messages.Protocol.Model;
@@ -12,12 +11,10 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
     public class ContactRemovedConsumer : IConsumer<ContactRemovedMessage>
     {
         private readonly IGameConnectionService _connectionService;
-        private readonly IMapper _mapper;
 
-        public ContactRemovedConsumer(IGameConnectionService connectionService, IMapper mapper)
+        public ContactRemovedConsumer(IGameConnectionService connectionService)
         {
             _connectionService = connectionService;
-            _mapper = mapper;
         }
 
         public async Task Consume(ConsumeContext<ContactRemovedMessage> context)
@@ -30,7 +27,7 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
                 return;
             }
             masterFriend.AreMutualFriends = false;
-            var masterContact = _mapper.Map<ContactDto>(message.Master);
+            var masterContact = ContactMappings.ToProtocolContact(message.Master);
             await characterContact.SendMessage(new FriendsListMessage()
             {
                 Friends = new List<ContactDto>()
