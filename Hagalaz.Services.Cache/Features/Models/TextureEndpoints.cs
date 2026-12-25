@@ -1,7 +1,7 @@
 using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Abstractions.Logic.Codecs;
 using Hagalaz.Cache.Abstractions.Types;
-using Hagalaz.Cache.Logic.Rendering;
+using Hagalaz.Services.Cache.Features.Rendering;
 using Hagalaz.Services.Cache.Features.Shared;
 using Hagalaz.Services.Cache.Features.Models.Dtos;
 using System.Text.Json;
@@ -128,7 +128,7 @@ public static class TextureEndpoints
         hash.AppendData(source);
         hash.AppendData(Encoding.UTF8.GetBytes(metadata));
         var pngAlphaMode = RenderAlphaMode(material, sourceAlpha);
-        var etag = new EntityTagHeaderValue($"\"texture-png-v1{(pngAlphaMode == alphaMode ? "" : "-source-alpha")}-{System.Convert.ToHexStringLower(hash.GetHashAndReset())}\"", isWeak: true);
+        var etag = new EntityTagHeaderValue($"\"texture-png-v2{(pngAlphaMode == alphaMode ? "" : "-source-alpha")}-{System.Convert.ToHexStringLower(hash.GetHashAndReset())}\"", isWeak: true);
         context.Response.Headers["X-Texture-Alpha-Mode"] = alphaMode.ToString(System.Globalization.CultureInfo.InvariantCulture);
         context.Response.Headers["X-Texture-Color-Blend"] = material.ColorBlend.ToString(System.Globalization.CultureInfo.InvariantCulture);
         context.Response.Headers["X-Texture-Brightness"] = material.Brightness.ToString(System.Globalization.CultureInfo.InvariantCulture);

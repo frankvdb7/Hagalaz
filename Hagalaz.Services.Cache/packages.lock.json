@@ -17,6 +17,22 @@
           "OpenIddict.Validation.DataProtection": "7.6.0"
         }
       },
+      "SkiaSharp": {
+        "type": "Direct",
+        "requested": "[4.159.0, )",
+        "resolved": "4.159.0",
+        "contentHash": "8vtRQYuOVdK9PzZ4R9bdyc9JCDclakO1JmMMSR90ODDaLnPRd1+7R3nAjCNWMIBJfsmPZ9hJNK356o3TETE6RQ==",
+        "dependencies": {
+          "SkiaSharp.NativeAssets.Win32": "4.159.0",
+          "SkiaSharp.NativeAssets.macOS": "4.159.0"
+        }
+      },
+      "SkiaSharp.NativeAssets.Linux.NoDependencies": {
+        "type": "Direct",
+        "requested": "[4.159.0, )",
+        "resolved": "4.159.0",
+        "contentHash": "TNJ8884ReQvhX9AYsCOLcxRfxBBLjKvHeCZk45yyudADP4yNZ3eEyAktjcDc4jZU2inb8YLxfXRqInm3bCNo7g=="
+      },
       "Asp.Versioning.Abstractions": {
         "type": "Transitive",
         "resolved": "10.0.0",
@@ -520,10 +536,15 @@
         "resolved": "1.4.2",
         "contentHash": "yjj+3zgz8zgXpiiC3ZdF/iyTBbz2fFvMxZFEBPUcwZjIvXOf37Ylm+K58hqMfIBt5JgU/Z2uoUS67JmTLe973A=="
       },
-      "SixLabors.ImageSharp": {
+      "SkiaSharp.NativeAssets.macOS": {
         "type": "Transitive",
-        "resolved": "3.1.12",
-        "contentHash": "iAg6zifihXEFS/t7fiHhZBGAdCp3FavsF4i2ZIDp0JfeYeDVzvmlbY1CNhhIKimaIzrzSi5M/NBFcWvZT2rB/A=="
+        "resolved": "4.159.0",
+        "contentHash": "s3n/xJPxbEFISW9bd+MJFtzpMxuKkF5LLEeFPQndhaC3m2FmAAJ9mvmpPBecCdzQc/r9GOv1eYgwSkd41vimVw=="
+      },
+      "SkiaSharp.NativeAssets.Win32": {
+        "type": "Transitive",
+        "resolved": "4.159.0",
+        "contentHash": "CaXGpYyLv7z3NDnZXmT2p+NeDJXFhjmcunNH9Q0rYS98iRYF2cNNK44YoF63oVYarFSNJzIPE+IyobGHG3TzsA=="
       },
       "System.IO.Hashing": {
         "type": "Transitive",
@@ -548,15 +569,11 @@
           "Hagalaz.Cache.Abstractions": "[1.0.0, )",
           "Hagalaz.Cache.Extensions": "[1.0.0, )",
           "Hagalaz.Security": "[1.0.0, )",
-          "SharpZipLib": "[1.4.2, )",
-          "SixLabors.ImageSharp": "[3.1.12, )"
+          "SharpZipLib": "[1.4.2, )"
         }
       },
       "hagalaz.cache.abstractions": {
-        "type": "Project",
-        "dependencies": {
-          "SixLabors.ImageSharp": "[3.1.12, )"
-        }
+        "type": "Project"
       },
       "hagalaz.cache.extensions": {
         "type": "Project",

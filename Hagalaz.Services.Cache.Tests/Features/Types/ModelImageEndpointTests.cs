@@ -1,18 +1,15 @@
 using System.Net;
-
 using Hagalaz.Cache.Logic.Codecs;
 using Hagalaz.Cache.Models;
 using Hagalaz.Services.Cache.Features.Models;
+using Hagalaz.Services.Cache.Features.Rendering;
 using Hagalaz.TestSupport;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 
 namespace Hagalaz.Services.Cache.Tests.Features.Types;
 
 [TestClass]
 public sealed class ModelImageEndpointTests
 {
-    // The version-12 single-triangle model used by the item icon tests.
     private static readonly byte[] TriangleModel = [0, 0, 1, 3, 1, 64, 65, 65, 0, 43, 1, 0, 127, 74, 54, 84, 0, 0, 0, 1, 0, 2,
         0, 3, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 0, 3, 0, 1, 255, 255];
 
@@ -23,14 +20,14 @@ public sealed class ModelImageEndpointTests
         using var client = CacheServiceTestHost.CreateClient(app);
         const string path = "/api/v1/cache/models/0/widget-image?width=64&height=48&zoom=300&pitch=0&yaw=1024&roll=0&y=0&z=0&flags=1&baseWidth=0&baseHeight=0";
 
-        using var centered = Image.Load<Rgba32>(await client.GetByteArrayAsync(path + "&x=0"));
-        using var shifted = Image.Load<Rgba32>(await client.GetByteArrayAsync(path + "&x=8"));
+        var centered = CacheImageCodec.DecodeArgb(await client.GetByteArrayAsync(path + "&x=0"));
+        var shifted = CacheImageCodec.DecodeArgb(await client.GetByteArrayAsync(path + "&x=8"));
         Assert.AreEqual((64, 48), (centered.Width, centered.Height));
         Assert.AreEqual(FirstDrawnColumn(centered) + 8, FirstDrawnColumn(shifted));
     }
 
-    private static int FirstDrawnColumn(Image<Rgba32> image) =>
-        Enumerable.Range(0, image.Width).First(x => Enumerable.Range(0, image.Height).Any(y => image[x, y].A > 0));
+    private static int FirstDrawnColumn((int Width, int Height, int[] Argb) image) =>
+        Enumerable.Range(0, image.Width).First(x => Enumerable.Range(0, image.Height).Any(y => (image.Argb[y * image.Width + x] >>> 24) > 0));
 
     [TestMethod]
     public async Task Image_RendersAnyModelAtTheRequestedSizeAndRevalidates()
@@ -41,8 +38,8 @@ public sealed class ModelImageEndpointTests
         using var response = await client.GetAsync("/api/v1/cache/models/0/image?width=64&height=48");
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
         Assert.AreEqual("image/png", response.Content.Headers.ContentType?.MediaType);
-        using var image = Image.Load<Rgba32>(await response.Content.ReadAsByteArrayAsync());
-        Assert.AreEqual((64, 48), (image.Width, image.Height));
+        var (width, height, _) = CacheImageCodec.DecodeArgb(await response.Content.ReadAsByteArrayAsync());
+        Assert.AreEqual((64, 48), (width, height));
 
         using var conditional = new HttpRequestMessage(HttpMethod.Get, "/api/v1/cache/models/0/image?width=64&height=48");
         conditional.Headers.IfNoneMatch.Add(response.Headers.ETag!);

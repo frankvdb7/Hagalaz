@@ -1,6 +1,7 @@
 using Hagalaz.Cache;
 using Hagalaz.Cache.Extensions;
 using Hagalaz.Services.Cache.Features;
+using Hagalaz.Services.Cache.Features.Rendering;
 using Hagalaz.Services.Cache.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -19,6 +20,7 @@ public class CacheEndpointsAuthorizationTests
         builder.Services.AddAuthorization();
         builder.Services.Configure<CacheOptions>(options => options.Path = "./Cache");
         builder.Services.AddGameCache();
+        builder.Services.AddCacheRendering();
 
         var app = builder.Build();
         app.MapCacheEndpoints();

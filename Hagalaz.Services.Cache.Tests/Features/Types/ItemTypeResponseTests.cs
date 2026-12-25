@@ -3,6 +3,7 @@ using Hagalaz.Cache;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Cache.Extensions;
 using Hagalaz.Cache.Logic.Codecs;
+using Hagalaz.Services.Cache.Features.Rendering;
 using Hagalaz.Services.Cache.Features.Types;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -65,6 +66,7 @@ public class ItemTypeResponseTests
         var builder = WebApplication.CreateBuilder();
         builder.Services.Configure<CacheOptions>(options => options.Path = "./Cache");
         builder.Services.AddGameCache();
+        builder.Services.AddCacheRendering();
         builder.Services.AddSingleton<ITypeProvider<IItemType>>(new ItemProvider(item));
         await using var app = builder.Build();
         app.MapTypeEndpoints();

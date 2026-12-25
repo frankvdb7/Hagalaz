@@ -37,7 +37,6 @@ public class EndpointErrorsTests
             ("argument", HttpStatusCode.BadRequest, "application/json", "Invalid request.", "invalid"),
             ("unsupported", HttpStatusCode.UnprocessableEntity, "application/problem+json", "Unsupported cache data.", "unsupported format"),
             ("invalid-data", HttpStatusCode.UnprocessableEntity, "application/problem+json", "Unsupported cache data.", "truncated"),
-            ("image", HttpStatusCode.UnprocessableEntity, "application/problem+json", "Unsupported cache data.", "unknown image"),
             ("unexpected", HttpStatusCode.InternalServerError, "application/problem+json", "Unexpected cache error.", "boom")
         };
 
@@ -139,7 +138,6 @@ public class EndpointErrorsTests
         "argument" => throw new ArgumentException("invalid"),
         "unsupported" => throw new NotSupportedException("unsupported format"),
         "invalid-data" => throw new InvalidDataException("truncated"),
-        "image" => throw new SixLabors.ImageSharp.UnknownImageFormatException("unknown image"),
         _ => throw new InvalidOperationException("boom")
     };
 }

@@ -3,6 +3,7 @@ using Hagalaz.Cache;
 using Hagalaz.Cache.Extensions;
 using Hagalaz.ServiceDefaults;
 using Hagalaz.Services.Cache.Features;
+using Hagalaz.Services.Cache.Features.Rendering;
 using Hagalaz.Services.Cache.Features.Shared;
 using Hagalaz.Services.Cache.Security;
 using Microsoft.AspNetCore.Builder;
@@ -16,6 +17,7 @@ builder.AddServiceDefaults();
 
 builder.Services.Configure<CacheOptions>(builder.Configuration.GetSection(CacheOptions.Key));
 builder.Services.AddGameCache();
+builder.Services.AddCacheRendering();
 builder.Services.AddOutputCache(options => options.SizeLimit = 32 * 1024 * 1024);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<CacheExceptionHandler>();

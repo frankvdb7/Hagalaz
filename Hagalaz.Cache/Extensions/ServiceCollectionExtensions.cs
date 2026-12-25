@@ -148,7 +148,6 @@ namespace Hagalaz.Cache.Extensions
             services.TryAddTransient<IEquipmentDefaultsProvider, EquipmentDefaultsProvider>();
 
             services.TryAddTransient<ModelAssembler>();
-            services.TryAddTransient<ItemIconComposer>();
 
             return services;
         }

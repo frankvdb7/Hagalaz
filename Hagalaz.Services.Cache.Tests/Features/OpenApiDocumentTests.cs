@@ -3,6 +3,7 @@ using System.Text.Json;
 using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Extensions;
 using Hagalaz.Services.Cache.Features;
+using Hagalaz.Services.Cache.Features.Rendering;
 using Hagalaz.Services.Cache.Security;
 using Hagalaz.TestSupport;
 using Microsoft.AspNetCore.Builder;
@@ -21,6 +22,7 @@ public sealed class OpenApiDocumentTests
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
         builder.Services.AddSingleton<IFileStore>(new MemoryFileStore());
         builder.Services.AddGameCache();
+        builder.Services.AddCacheRendering();
         builder.Services.AddOutputCache();
         builder.Services.AddCacheAuthorization();
         builder.Services.AddOpenApi();

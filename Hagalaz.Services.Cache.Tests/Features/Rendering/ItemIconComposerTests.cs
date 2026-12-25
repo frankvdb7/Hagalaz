@@ -1,11 +1,12 @@
 using Hagalaz.Cache.Logic.Rendering;
-using Xunit;
+using Hagalaz.Services.Cache.Features.Rendering;
+using Hagalaz.TestSupport;
 
-namespace Hagalaz.Cache.Tests.Rendering;
+namespace Hagalaz.Services.Cache.Tests.Features.Rendering;
 
-public class ItemIconComposerTests
+[TestClass]
+public sealed class ItemIconComposerTests
 {
-    // Version-12 triangle facing -Z; test items yaw half a turn (rotation2 1024) to face the icon camera.
     private static readonly byte[] TriangleModel = [0, 0, 1, 3, 1, 64, 65, 65, 0, 43, 1, 0, 127, 74, 54, 84, 0, 0, 0, 1, 0, 2,
         0, 3, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 0, 3, 0, 1, 255, 255];
 
@@ -26,27 +27,35 @@ public class ItemIconComposerTests
         return bytes.ToArray();
     }
 
-    private static RenderingTestCache Cache(params byte[][] items) => new RenderingTestCache()
+    private static RenderingTestCache CreateCache() => new(services => services.AddCacheRendering());
+
+    private static RenderingTestCache Cache(params byte[][] items) => CreateCache()
         .Container(ModelAssembler.ModelIndex, 0, TriangleModel)
         .Archive(19, 0, items.Select((data, id) => (id, data)).ToArray());
 
-    [Fact]
-    public void SourceIndexes_KeepTheValidatorOrder() =>
-        Assert.Equal([19, 16, 7, 8, 13, 9, 26], ItemIconComposer.SourceIndexes);
+    [TestMethod]
+    public void AddCacheRendering_RegistersItemIconComposer()
+    {
+        using var cache = CreateCache();
+        Assert.IsNotNull(cache.Get<ItemIconComposer>());
+    }
 
-    [Fact]
+    [TestMethod]
+    public void SourceIndexes_KeepTheValidatorOrder() =>
+        CollectionAssert.AreEqual(new[] { 19, 16, 7, 8, 13, 9, 26 }, ItemIconComposer.SourceIndexes.ToArray());
+
+    [TestMethod]
     public void Render_DrawsTheInventoryModel()
     {
         using var cache = Cache(Item());
-
         var pixels = cache.Get<ItemIconComposer>().Render(0, Plain);
 
-        Assert.True(pixels.IsSuccess);
-        Assert.Equal(36 * 32, pixels.Value.Length);
-        Assert.Contains(pixels.Value, argb => argb != 0);
+        Assert.IsTrue(pixels.IsSuccess);
+        Assert.HasCount(36 * 32, pixels.Value);
+        Assert.IsTrue(pixels.Value.Any(argb => argb != 0));
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_UsesTheStackVariantForTheQuantity()
     {
         using var cache = Cache(Item(stack: (1, 5)), Item(zoom: 1400));
@@ -54,34 +63,33 @@ public class ItemIconComposerTests
 
         var variant = composer.Render(0, Plain with { Quantity = 5 }).Value;
 
-        Assert.Equal(composer.Render(1, Plain with { Quantity = 5 }).Value, variant);
-        Assert.NotEqual(composer.Render(0, Plain).Value, variant);
+        CollectionAssert.AreEqual(composer.Render(1, Plain with { Quantity = 5 }).Value, variant);
+        CollectionAssert.AreNotEqual(composer.Render(0, Plain).Value, variant);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_LayersNotedAndLentItems()
     {
         using var cache = Cache(Item(), Item(zoom: 1400), Item(note: (0, 1)), Item(lend: (0, 1))).Font();
         var composer = cache.Get<ItemIconComposer>();
         var plain = composer.Render(1, Plain).Value;
 
-        Assert.NotEqual(plain, composer.Render(2, Plain).Value);
-        Assert.NotEqual(plain, composer.Render(3, Plain).Value);
-        Assert.NotEqual(composer.Render(2, Plain).Value, composer.Render(3, Plain).Value);
+        CollectionAssert.AreNotEqual(plain, composer.Render(2, Plain).Value);
+        CollectionAssert.AreNotEqual(plain, composer.Render(3, Plain).Value);
+        CollectionAssert.AreNotEqual(composer.Render(2, Plain).Value, composer.Render(3, Plain).Value);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_StopsAfterOneNestedTemplateLevel()
     {
-        // Item 2's note content is item 1, whose own note content (item 0) would be a second nested level.
         using var cache = Cache(Item(), Item(note: (0, 0)), Item(note: (1, 0))).Font();
         var composer = cache.Get<ItemIconComposer>();
 
-        Assert.True(composer.Render(1, Plain).IsSuccess);
-        Assert.True(composer.Render(2, Plain).HasError<ModelSubjectAbsentError>());
+        Assert.IsTrue(composer.Render(1, Plain).IsSuccess);
+        Assert.IsTrue(composer.Render(2, Plain).HasError<ModelSubjectAbsentError>());
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_DrawsTheQuantityLabelUnlessTheModeHidesIt()
     {
         using var cache = Cache(Item(stackable: true), Item()).Font();
@@ -92,8 +100,8 @@ public class ItemIconComposerTests
         var hidden = composer.Render(0, Plain with { Quantity = 1000, QuantityMode = 0 }).Value;
         var forced = composer.Render(1, Plain with { QuantityMode = 1 }).Value;
 
-        Assert.NotEqual(unlabelled, labelled);
-        Assert.Equal(unlabelled, hidden);
-        Assert.NotEqual(unlabelled, forced);
+        CollectionAssert.AreNotEqual(unlabelled, labelled);
+        CollectionAssert.AreEqual(unlabelled, hidden);
+        CollectionAssert.AreNotEqual(unlabelled, forced);
     }
 }

@@ -1,24 +1,32 @@
+using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Abstractions.Model;
 using Hagalaz.Cache.Extensions;
 using Hagalaz.Cache.Logic.Codecs;
 using Hagalaz.Cache.Models;
-using Hagalaz.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Hagalaz.Cache.Tests.Rendering;
+namespace Hagalaz.TestSupport;
 
 /// <summary>An in-memory cache wired through <c>AddGameCache</c>, with helpers to store containers and archives.</summary>
-internal sealed class RenderingTestCache : IDisposable
+internal sealed class RenderingTestCache(Action<IServiceCollection>? configureServices = null) : IDisposable
 {
     private readonly Dictionary<int, ReferenceTable> _tables = [];
     private ServiceProvider? _services;
 
     public MemoryFileStore Store { get; } = new();
 
-    public IServiceProvider Services => _services ??= new ServiceCollection()
-        .AddSingleton<Abstractions.IFileStore>(Store)
-        .AddGameCache()
-        .BuildServiceProvider();
+    public IServiceProvider Services
+    {
+        get
+        {
+            if (_services is not null) return _services;
+            var services = new ServiceCollection()
+                .AddSingleton<IFileStore>(Store)
+                .AddGameCache();
+            configureServices?.Invoke(services);
+            return _services = services.BuildServiceProvider();
+        }
+    }
 
     public T Get<T>() where T : notnull => Services.GetRequiredService<T>();
 

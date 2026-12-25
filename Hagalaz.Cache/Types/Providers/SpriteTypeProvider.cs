@@ -29,20 +29,10 @@ namespace Hagalaz.Cache.Types.Providers
         public ISpriteType[] GetRange(int startTypeId, int endTypeId)
         {
             var types = new List<ISpriteType>();
-            try
-            {
-                for (var id = startTypeId; id < endTypeId; id++)
-                    types.Add(Get(id));
+            for (var id = startTypeId; id < endTypeId; id++)
+                types.Add(Get(id));
 
-                return types.ToArray();
-            }
-            catch
-            {
-                foreach (var type in types)
-                    type.Dispose();
-
-                throw;
-            }
+            return types.ToArray();
         }
 
         public ISpriteType[] GetAll() => GetRange(0, ArchiveSize);

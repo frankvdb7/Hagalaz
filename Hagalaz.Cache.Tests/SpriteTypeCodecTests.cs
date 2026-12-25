@@ -1,97 +1,85 @@
+using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Cache.Logic.Codecs;
 using Hagalaz.Cache.Types;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests
 {
     public class SpriteTypeCodecTests
     {
+        private static int Argb(byte r, byte g, byte b, byte a = 255) => SpriteFrame.PackArgb(r, g, b, a);
+
+        private static SpriteType CreateSprite(int id, int width, int height, params int[][] framePixels)
+        {
+            var frames = framePixels.Select(pixels => SpriteFrame.FromOwnedBuffer(width, height, pixels)).ToArray();
+            return new SpriteType(id, width, height, frames);
+        }
+
         [Fact]
         public void Encode_Decode_RoundTrip_ShouldRestoreSameData()
         {
-            // Arrange
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, 1, 1);
-            originalSprite.Image[0, 0] = new Rgba32(255, 0, 0);
+            var originalSprite = CreateSprite(1, 1, 1, [Argb(255, 0, 0)]);
 
-            // Act
-            using var decodedSprite = RoundTrip(codec, originalSprite);
+            var decodedSprite = RoundTrip(codec, originalSprite);
 
-            // Assert
-            Assert.Equal(originalSprite.Image[0,0], decodedSprite.Image.Frames[0][0, 0]);
+            Assert.Equal(originalSprite.Frames[0][0, 0], decodedSprite.Frames[0][0, 0]);
         }
 
         [Fact]
         public void Encode_Decode_MultiFrame_ShouldRestoreAllFrames()
         {
-            // Arrange
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, 2, 1);
+            var originalSprite = CreateSprite(
+                1,
+                2,
+                1,
+                [Argb(255, 0, 0), Argb(0, 255, 0)],
+                [Argb(0, 0, 255), Argb(255, 255, 0)]);
 
-            originalSprite.Image.Frames.RootFrame[0, 0] = new Rgba32(255, 0, 0);
-            originalSprite.Image.Frames.RootFrame[1, 0] = new Rgba32(0, 255, 0);
+            var decodedSprite = RoundTrip(codec, originalSprite);
 
-            using var secondImage = new Image<Rgba32>(2, 1);
-            secondImage.Frames.RootFrame[0, 0] = new Rgba32(0, 0, 255);
-            secondImage.Frames.RootFrame[1, 0] = new Rgba32(255, 255, 0);
-            originalSprite.Image.Frames.AddFrame(secondImage.Frames.RootFrame);
-
-            // Act
-            using var decodedSprite = RoundTrip(codec, originalSprite);
-
-            // Assert
-            Assert.Equal(originalSprite.Image.Frames.Count, decodedSprite.Image.Frames.Count);
-
-            Assert.Equal(originalSprite.Image.Frames[0][0,0], decodedSprite.Image.Frames[0][0,0]);
-            Assert.Equal(originalSprite.Image.Frames[0][1,0], decodedSprite.Image.Frames[0][1,0]);
-            Assert.Equal(originalSprite.Image.Frames[1][0,0], decodedSprite.Image.Frames[1][0,0]);
-            Assert.Equal(originalSprite.Image.Frames[1][1,0], decodedSprite.Image.Frames[1][1,0]);
+            Assert.Equal(originalSprite.Frames.Count, decodedSprite.Frames.Count);
+            Assert.Equal(originalSprite.Frames[0][0, 0], decodedSprite.Frames[0][0, 0]);
+            Assert.Equal(originalSprite.Frames[0][1, 0], decodedSprite.Frames[0][1, 0]);
+            Assert.Equal(originalSprite.Frames[1][0, 0], decodedSprite.Frames[1][0, 0]);
+            Assert.Equal(originalSprite.Frames[1][1, 0], decodedSprite.Frames[1][1, 0]);
         }
 
         [Fact]
         public void Encode_Decode_WithAlpha_ShouldRestoreAlpha()
         {
-            // Arrange
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, 1, 1);
-            originalSprite.Image[0, 0] = new Rgba32(255, 0, 0, 128);
+            var originalSprite = CreateSprite(1, 1, 1, [Argb(255, 0, 0, 128)]);
 
-            // Act
-            using var decodedSprite = RoundTrip(codec, originalSprite);
+            var decodedSprite = RoundTrip(codec, originalSprite);
 
-            // Assert
-            Assert.Equal(originalSprite.Image[0,0], decodedSprite.Image.Frames[0][0,0]);
-            Assert.Equal(128, decodedSprite.Image.Frames[0][0,0].A);
+            Assert.Equal(originalSprite.Frames[0][0, 0], decodedSprite.Frames[0][0, 0]);
+            Assert.Equal(128, decodedSprite.Frames[0][0, 0] >>> 24);
         }
 
         [Fact]
         public void Encode_Decode_OpaqueBlack_ShouldRemainBlackWithoutAlphaPlane()
         {
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, 1, 1);
-            originalSprite.Image[0, 0] = new Rgba32(0, 0, 0, 255);
+            var originalSprite = CreateSprite(1, 1, 1, [Argb(0, 0, 0, 255)]);
 
-            using var decodedSprite = RoundTrip(codec, originalSprite);
+            var decodedSprite = RoundTrip(codec, originalSprite);
 
-            Assert.Equal(new Rgba32(0, 0, 0, 255), decodedSprite.Image.Frames[0][0, 0]);
+            Assert.Equal(Argb(0, 0, 0, 255), decodedSprite.Frames[0][0, 0]);
         }
 
         [Fact]
         public void Encode_Decode_BlackWithTransparencyAndPartialAlpha_ShouldPreservePixels()
         {
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, 3, 1);
-            originalSprite.Image[0, 0] = new Rgba32(0, 0, 0, 128);
-            originalSprite.Image[1, 0] = new Rgba32(0, 0, 0, 0);
-            originalSprite.Image[2, 0] = new Rgba32(0, 0, 0, 255);
+            var originalSprite = CreateSprite(1, 3, 1, [Argb(0, 0, 0, 128), Argb(0, 0, 0, 0), Argb(0, 0, 0, 255)]);
 
-            using var decodedSprite = RoundTrip(codec, originalSprite);
+            var decodedSprite = RoundTrip(codec, originalSprite);
 
-            for (var x = 0; x < originalSprite.Image.Width; x++)
+            for (var x = 0; x < originalSprite.Width; x++)
             {
-                Assert.Equal(originalSprite.Image[x, 0], decodedSprite.Image.Frames[0][x, 0]);
+                Assert.Equal(originalSprite.Frames[0][x, 0], decodedSprite.Frames[0][x, 0]);
             }
         }
 
@@ -99,25 +87,21 @@ namespace Hagalaz.Cache.Tests
         public void Encode_Decode_AnimatedBlackPixels_ShouldPreserveColorAndAlphaInEveryFrame()
         {
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, 3, 1);
-            originalSprite.Image[0, 0] = new Rgba32(0, 0, 0, 255);
-            originalSprite.Image[1, 0] = new Rgba32(0, 0, 0, 0);
-            originalSprite.Image[2, 0] = new Rgba32(0, 0, 0, 255);
+            var originalSprite = CreateSprite(
+                1,
+                3,
+                1,
+                [Argb(0, 0, 0, 255), Argb(0, 0, 0, 0), Argb(0, 0, 0, 255)],
+                [Argb(0, 0, 0, 128), Argb(0, 0, 0, 0), Argb(0, 0, 0, 255)]);
 
-            using var secondFrame = new Image<Rgba32>(3, 1);
-            secondFrame[0, 0] = new Rgba32(0, 0, 0, 128);
-            secondFrame[1, 0] = new Rgba32(0, 0, 0, 0);
-            secondFrame[2, 0] = new Rgba32(0, 0, 0, 255);
-            originalSprite.Image.Frames.AddFrame(secondFrame.Frames.RootFrame);
+            var decodedSprite = RoundTrip(codec, originalSprite);
 
-            using var decodedSprite = RoundTrip(codec, originalSprite);
-
-            Assert.Equal(2, decodedSprite.Image.Frames.Count);
-            for (var frameIndex = 0; frameIndex < originalSprite.Image.Frames.Count; frameIndex++)
+            Assert.Equal(2, decodedSprite.Frames.Count);
+            for (var frameIndex = 0; frameIndex < originalSprite.Frames.Count; frameIndex++)
             {
-                for (var x = 0; x < originalSprite.Image.Width; x++)
+                for (var x = 0; x < originalSprite.Width; x++)
                 {
-                    Assert.Equal(originalSprite.Image.Frames[frameIndex][x, 0], decodedSprite.Image.Frames[frameIndex][x, 0]);
+                    Assert.Equal(originalSprite.Frames[frameIndex][x, 0], decodedSprite.Frames[frameIndex][x, 0]);
                 }
             }
         }
@@ -126,62 +110,67 @@ namespace Hagalaz.Cache.Tests
         public void Encode_Decode_FullyTransparentRgbWithoutAlphaPlane_ShouldRemainTransparent()
         {
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, 3, 1);
-            originalSprite.Image[0, 0] = new Rgba32(255, 0, 0, 255);
-            originalSprite.Image[1, 0] = new Rgba32(255, 0, 255, 0);
-            originalSprite.Image[2, 0] = new Rgba32(0, 255, 0, 255);
+            var originalSprite = CreateSprite(1, 3, 1, [Argb(255, 0, 0, 255), Argb(255, 0, 255, 0), Argb(0, 255, 0, 255)]);
 
-            using var decodedSprite = RoundTrip(codec, originalSprite);
+            var decodedSprite = RoundTrip(codec, originalSprite);
 
-            Assert.Equal(new Rgba32(0, 0, 0, 0), decodedSprite.Image.Frames[0][1, 0]);
+            Assert.Equal(0, decodedSprite.Frames[0][1, 0]);
+        }
+
+        [Fact]
+        public void Encode_Decode_FullyTransparentFrame_ShouldRoundTripAsTransparentCanvas()
+        {
+            var codec = new SpriteTypeCodec();
+            var originalSprite = new SpriteType(1, 4, 3);
+
+            var decodedSprite = RoundTrip(codec, originalSprite);
+
+            Assert.Equal(4, decodedSprite.Width);
+            Assert.Equal(3, decodedSprite.Height);
+            Assert.Single(decodedSprite.Frames);
+            Assert.All(decodedSprite.Frames[0].Pixels.ToArray(), pixel => Assert.Equal(0, pixel));
         }
 
         [Fact]
         public void Encode_Decode_AnimatedFramesWithTransparentRgbAndAlphaVariants_ShouldPreserveVisiblePixels()
         {
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, 257, 1);
-            using var secondFrame = new Image<Rgba32>(257, 1);
-
+            var first = new int[257];
+            var second = new int[257];
             for (var x = 0; x < 257; x++)
             {
-                originalSprite.Image[x, 0] = x switch
+                first[x] = x switch
                 {
-                    0 => new Rgba32(20, 40, 60, 255),
-                    1 => new Rgba32(255, 0, 255, 0),
-                    _ => new Rgba32(20, 40, 60, (byte)(x - 1))
+                    0 => Argb(20, 40, 60, 255),
+                    1 => Argb(255, 0, 255, 0),
+                    _ => Argb(20, 40, 60, (byte)(x - 1))
                 };
 
-                secondFrame[x, 0] = x switch
+                second[x] = x switch
                 {
-                    0 => new Rgba32(20, 40, 60, 255),
-                    1 => new Rgba32(255, 0, 255, 0),
-                    _ => new Rgba32(20, 40, 60, (byte)(257 - x))
+                    0 => Argb(20, 40, 60, 255),
+                    1 => Argb(255, 0, 255, 0),
+                    _ => Argb(20, 40, 60, (byte)(257 - x))
                 };
             }
 
-            originalSprite.Image.Frames.AddFrame(secondFrame.Frames.RootFrame);
+            var originalSprite = CreateSprite(1, 257, 1, first, second);
+            var decodedSprite = RoundTrip(codec, originalSprite);
 
-            using var decodedSprite = RoundTrip(codec, originalSprite);
-
-            Assert.Equal(2, decodedSprite.Image.Frames.Count);
-            for (var frameIndex = 0; frameIndex < originalSprite.Image.Frames.Count; frameIndex++)
+            Assert.Equal(2, decodedSprite.Frames.Count);
+            for (var frameIndex = 0; frameIndex < originalSprite.Frames.Count; frameIndex++)
             {
-                for (var x = 0; x < originalSprite.Image.Width; x++)
+                for (var x = 0; x < originalSprite.Width; x++)
                 {
-                    var expected = originalSprite.Image.Frames[frameIndex][x, 0];
-                    var actual = decodedSprite.Image.Frames[frameIndex][x, 0];
-
-                    Assert.Equal(expected.A, actual.A);
-                    if (expected.A == 0)
+                    var expected = originalSprite.Frames[frameIndex][x, 0];
+                    var actual = decodedSprite.Frames[frameIndex][x, 0];
+                    if ((expected >>> 24) == 0)
                     {
-                        Assert.Equal(new Rgba32(0, 0, 0, 0), actual);
+                        Assert.Equal(0, actual);
                     }
                     else
                     {
-                        Assert.Equal(expected.R, actual.R);
-                        Assert.Equal(expected.G, actual.G);
-                        Assert.Equal(expected.B, actual.B);
+                        Assert.Equal(expected, actual);
                     }
                 }
             }
@@ -190,56 +179,45 @@ namespace Hagalaz.Cache.Tests
         [Fact]
         public void Encode_Decode_DifferentDimensions_ShouldRestoreCorrectly()
         {
-            // Arrange
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, 10, 20);
-            originalSprite.Image[5, 10] = new Rgba32(128, 0, 128);
+            var pixels = new int[10 * 20];
+            pixels[10 * 10 + 5] = Argb(128, 0, 128);
+            var originalSprite = CreateSprite(1, 10, 20, pixels);
 
-            // Act
-            using var decodedSprite = RoundTrip(codec, originalSprite);
+            var decodedSprite = RoundTrip(codec, originalSprite);
 
-            // Assert
-            Assert.Equal(originalSprite.Image.Width, decodedSprite.Image.Width);
-            Assert.Equal(originalSprite.Image.Height, decodedSprite.Image.Height);
-
-            Assert.Equal(originalSprite.Image[5,10], decodedSprite.Image.Frames[0][5,10]);
+            Assert.Equal(originalSprite.Width, decodedSprite.Width);
+            Assert.Equal(originalSprite.Height, decodedSprite.Height);
+            Assert.Equal(originalSprite.Frames[0][5, 10], decodedSprite.Frames[0][5, 10]);
         }
 
         [Fact]
         public void Encode_Decode_WithOffset_ShouldRestoreCorrectly()
         {
-            // Arrange
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, 20, 20);
-            // Create a 2x2 red square at offset (5, 8)
-            originalSprite.Image[5, 8] = new Rgba32(255, 0, 0);
-            originalSprite.Image[6, 8] = new Rgba32(255, 0, 0);
-            originalSprite.Image[5, 9] = new Rgba32(255, 0, 0);
-            originalSprite.Image[6, 9] = new Rgba32(255, 0, 0);
+            var pixels = new int[20 * 20];
+            pixels[8 * 20 + 5] = Argb(255, 0, 0);
+            pixels[8 * 20 + 6] = Argb(255, 0, 0);
+            pixels[9 * 20 + 5] = Argb(255, 0, 0);
+            pixels[9 * 20 + 6] = Argb(255, 0, 0);
+            var originalSprite = CreateSprite(1, 20, 20, pixels);
 
-            // Act
-            using var decodedSprite = RoundTrip(codec, originalSprite);
+            var decodedSprite = RoundTrip(codec, originalSprite);
 
-            // Assert
-            Assert.Equal(originalSprite.Image.Width, decodedSprite.Image.Width);
-            Assert.Equal(originalSprite.Image.Height, decodedSprite.Image.Height);
-
-            // Check the pixels of the red square
-            Assert.Equal(originalSprite.Image[5, 8], decodedSprite.Image.Frames[0][5, 8]);
-            Assert.Equal(originalSprite.Image[6, 8], decodedSprite.Image.Frames[0][6, 8]);
-            Assert.Equal(originalSprite.Image[5, 9], decodedSprite.Image.Frames[0][5, 9]);
-            Assert.Equal(originalSprite.Image[6, 9], decodedSprite.Image.Frames[0][6, 9]);
-
-            // Check a pixel outside the square to ensure it's transparent
-            Assert.Equal(new Rgba32(0,0,0,0), decodedSprite.Image.Frames[0][0, 0]);
+            Assert.Equal(originalSprite.Width, decodedSprite.Width);
+            Assert.Equal(originalSprite.Height, decodedSprite.Height);
+            Assert.Equal(Argb(255, 0, 0), decodedSprite.Frames[0][5, 8]);
+            Assert.Equal(Argb(255, 0, 0), decodedSprite.Frames[0][6, 8]);
+            Assert.Equal(Argb(255, 0, 0), decodedSprite.Frames[0][5, 9]);
+            Assert.Equal(Argb(255, 0, 0), decodedSprite.Frames[0][6, 9]);
+            Assert.Equal(0, decodedSprite.Frames[0][0, 0]);
         }
 
         [Fact]
         public void Decode_InvalidPaletteIndex_Throws()
         {
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, 1, 1);
-            originalSprite.Image[0, 0] = new Rgba32(255, 0, 0);
+            var originalSprite = CreateSprite(1, 1, 1, [Argb(255, 0, 0)]);
             using var encoded = codec.Encode(originalSprite);
             var corruptData = encoded.ToArray();
             corruptData[1] = byte.MaxValue;
@@ -252,11 +230,11 @@ namespace Hagalaz.Cache.Tests
         public void Decode_HorizontalAlphaPixels_PreservesPixelOrder()
         {
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, 2, 2);
-            originalSprite.Image[0, 0] = new Rgba32(255, 0, 0, 64);
-            originalSprite.Image[0, 1] = new Rgba32(0, 255, 0, 128);
-            originalSprite.Image[1, 0] = new Rgba32(0, 0, 255, 192);
-            originalSprite.Image[1, 1] = new Rgba32(255, 255, 0, 255);
+            var originalSprite = CreateSprite(
+                1,
+                2,
+                2,
+                [Argb(255, 0, 0, 64), Argb(0, 0, 255, 192), Argb(0, 255, 0, 128), Argb(255, 255, 0, 255)]);
 
             using var encoded = codec.Encode(originalSprite);
             var horizontalData = encoded.ToArray();
@@ -265,34 +243,82 @@ namespace Hagalaz.Cache.Tests
             (horizontalData[6], horizontalData[7]) = (horizontalData[7], horizontalData[6]);
             using var horizontalStream = new MemoryStream(horizontalData);
 
-            using var decodedSprite = (SpriteType)codec.Decode(originalSprite.Id, horizontalStream);
+            var decodedSprite = (SpriteType)codec.Decode(originalSprite.Id, horizontalStream);
 
             for (var y = 0; y < 2; y++)
             {
                 for (var x = 0; x < 2; x++)
                 {
-                    Assert.Equal(originalSprite.Image[x, y], decodedSprite.Image.Frames[0][x, y]);
+                    Assert.Equal(originalSprite.Frames[0][x, y], decodedSprite.Frames[0][x, y]);
                 }
             }
+        }
+
+        [Fact]
+        public void Decode_HorizontalNonAlphaPixels_PreservesPixelOrder()
+        {
+            var codec = new SpriteTypeCodec();
+            var originalSprite = CreateSprite(
+                1,
+                2,
+                2,
+                [Argb(255, 0, 0), Argb(0, 0, 255), Argb(0, 255, 0), Argb(255, 255, 0)]);
+
+            using var encoded = codec.Encode(originalSprite);
+            var horizontalData = encoded.ToArray();
+            horizontalData[0] = 0;
+            (horizontalData[2], horizontalData[3]) = (horizontalData[3], horizontalData[2]);
+            using var horizontalStream = new MemoryStream(horizontalData);
+
+            var decodedSprite = (SpriteType)codec.Decode(originalSprite.Id, horizontalStream);
+
+            for (var y = 0; y < 2; y++)
+            {
+                for (var x = 0; x < 2; x++)
+                {
+                    Assert.Equal(originalSprite.Frames[0][x, y], decodedSprite.Frames[0][x, y]);
+                }
+            }
+        }
+
+        [Fact]
+        public void Decode_TruncatedStream_ThrowsInvalidDataException()
+        {
+            var codec = new SpriteTypeCodec();
+            using var shortStream = new MemoryStream([1, 2, 3]);
+
+            Assert.Throws<InvalidDataException>(() => codec.Decode(1, shortStream));
+        }
+
+        [Fact]
+        public void Decode_SubRectangleOutOfBounds_ThrowsInvalidDataException()
+        {
+            var codec = new SpriteTypeCodec();
+            var originalSprite = CreateSprite(1, 2, 2, [Argb(255, 0, 0), 0, 0, 0]);
+            using var encoded = codec.Encode(originalSprite);
+            var corruptData = encoded.ToArray();
+            // Frame offsetY is at length - 2 (frameCount) - 2 (subHeight) - 2 (subWidth) - 2 (offsetY) = length - 8
+            corruptData[^8] = 5;
+            using var corruptStream = new MemoryStream(corruptData);
+
+            Assert.Throws<InvalidDataException>(() => codec.Decode(1, corruptStream));
         }
 
         [Fact]
         public void Encode_TooManyColorsAcrossFrames_ThrowsArgumentException()
         {
             var codec = new SpriteTypeCodec();
-            using var sprite = new SpriteType(1, 128, 1);
-            using var secondFrame = new Image<Rgba32>(128, 1);
-
+            var first = new int[128];
+            var second = new int[128];
             for (var x = 0; x < 128; x++)
             {
-                sprite.Image[x, 0] = new Rgba32((byte)x, 0, 0, 255);
-                secondFrame[x, 0] = new Rgba32((byte)x, 1, 0, 255);
+                first[x] = Argb((byte)x, 0, 0);
+                second[x] = Argb((byte)x, 1, 0);
             }
 
-            sprite.Image.Frames.AddFrame(secondFrame.Frames.RootFrame);
+            var sprite = CreateSprite(1, 128, 1, first, second);
 
             var exception = Assert.Throws<ArgumentException>(() => codec.Encode(sprite));
-
             Assert.Contains("255 visible RGB colors", exception.Message);
         }
 
@@ -300,18 +326,18 @@ namespace Hagalaz.Cache.Tests
         public void Encode_Decode_MaximumPaletteColorCount_ShouldSucceed()
         {
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, 255, 1);
-
+            var pixels = new int[255];
             for (var x = 0; x < 255; x++)
             {
-                originalSprite.Image[x, 0] = new Rgba32(10, 0, (byte)x);
+                pixels[x] = Argb(10, 0, (byte)x);
             }
 
-            using var decodedSprite = RoundTrip(codec, originalSprite);
+            var originalSprite = CreateSprite(1, 255, 1, pixels);
+            var decodedSprite = RoundTrip(codec, originalSprite);
 
             for (var x = 0; x < 255; x++)
             {
-                Assert.Equal(originalSprite.Image[x, 0], decodedSprite.Image.Frames[0][x, 0]);
+                Assert.Equal(originalSprite.Frames[0][x, 0], decodedSprite.Frames[0][x, 0]);
             }
         }
 
@@ -321,13 +347,13 @@ namespace Hagalaz.Cache.Tests
         public void Encode_Decode_MaximumDimensions_ShouldSucceed(int width, int height)
         {
             var codec = new SpriteTypeCodec();
-            using var originalSprite = new SpriteType(1, width, height);
+            var originalSprite = new SpriteType(1, width, height);
 
             using var encoded = codec.Encode(originalSprite);
-            using var decoded = codec.Decode(originalSprite.Id, encoded);
+            var decoded = codec.Decode(originalSprite.Id, encoded);
 
-            Assert.Equal(width, decoded.Image.Width);
-            Assert.Equal(height, decoded.Image.Height);
+            Assert.Equal(width, decoded.Width);
+            Assert.Equal(height, decoded.Height);
         }
 
         [Theory]
@@ -336,11 +362,30 @@ namespace Hagalaz.Cache.Tests
         public void Encode_DimensionsAboveUnsignedShort_ShouldThrow(int width, int height)
         {
             var codec = new SpriteTypeCodec();
-            using var sprite = new SpriteType(1, width, height);
+            var sprite = new SpriteType(1, width, height);
 
             var exception = Assert.Throws<ArgumentOutOfRangeException>(() => codec.Encode(sprite));
-
             Assert.Contains("65535", exception.Message);
+        }
+
+        [Fact]
+        public void SpriteFrame_SpanConstructor_CopiesInputAndPreventsAliasing()
+        {
+            var source = new[] { Argb(10, 20, 30) };
+            var frame = new SpriteFrame(1, 1, source);
+            source[0] = Argb(200, 200, 200);
+
+            Assert.Equal(Argb(10, 20, 30), frame[0, 0]);
+        }
+
+        [Fact]
+        public void SpriteFrame_FromOwnedBuffer_ReusesSuppliedArrayWithoutCopy()
+        {
+            var buffer = new[] { Argb(10, 20, 30), Argb(40, 50, 60) };
+            var frame = SpriteFrame.FromOwnedBuffer(2, 1, buffer);
+
+            Assert.Equal(Argb(10, 20, 30), frame[0, 0]);
+            Assert.Equal(Argb(40, 50, 60), frame[1, 0]);
         }
 
         [Fact]

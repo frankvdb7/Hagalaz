@@ -5,10 +5,10 @@ using System.Linq;
 using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Abstractions.Logic.Codecs;
 using Hagalaz.Cache.Abstractions.Types;
+using Hagalaz.Cache.Logic.Rendering;
 using Hagalaz.Cache.Types;
-using SixLabors.ImageSharp;
 
-namespace Hagalaz.Cache.Logic.Rendering;
+namespace Hagalaz.Services.Cache.Features.Rendering;
 
 /// <summary>
 /// Reads the textures, material table and quantity font one render needs, each at most once per instance.
@@ -57,16 +57,17 @@ public sealed class TextureSource(ICacheAPI cache, ITypeCodec<IMaterialTableType
         using var metrics = cache.ReadContainer(FontMetricsIndex, id);
         using var sprites = cache.ReadContainer(SpriteIndex, id);
         using var spriteData = new MemoryStream(sprites.Data.ToArray());
-        using var sprite = spriteCodec.Decode(id, spriteData);
-        var glyphs = new ClientFont.Glyph[sprite.Image.Frames.Count];
+        var sprite = spriteCodec.Decode(id, spriteData);
+        var glyphs = new ClientFont.Glyph[sprite.Frames.Count];
         for (var frame = 0; frame < glyphs.Length; frame++)
         {
-            var image = sprite.Image.Frames[frame];
-            var mask = new bool[image.Width * image.Height];
-            for (var y = 0; y < image.Height; y++)
-                for (var x = 0; x < image.Width; x++)
-                    mask[y * image.Width + x] = image[x, y].A > 0;
-            glyphs[frame] = new ClientFont.Glyph(image.Width, image.Height, mask);
+            var pixels = sprite.Frames[frame].Pixels.Span;
+            var mask = new bool[pixels.Length];
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                mask[i] = (pixels[i] >>> 24) > 0;
+            }
+            glyphs[frame] = new ClientFont.Glyph(sprite.Width, sprite.Height, mask);
         }
         return _font = new ClientFont(metrics.Data.ToArray(), glyphs);
     }
@@ -89,7 +90,7 @@ public sealed class TextureSource(ICacheAPI cache, ITypeCodec<IMaterialTableType
             var (width, height, argb) = TextureImageConverter.ToArgb(container.Data.ToArray(), material.AlphaMode);
             texture = new ItemIconRenderer.Texture(width, height, argb, material.ColorBlend, material.Brightness);
         }
-        catch (Exception error) when (error is FileNotFoundException or NotSupportedException or UnknownImageFormatException or InvalidDataException or EndOfStreamException)
+        catch (Exception error) when (error is FileNotFoundException or NotSupportedException or InvalidDataException or EndOfStreamException)
         {
             // A missing or unsupported texture leaves the face in its lit colour, as the model viewer does.
         }
