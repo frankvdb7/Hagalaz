@@ -54,21 +54,25 @@ public sealed class CacheImageCodecTests
             palette,
             // Frame 0 (Keep): [red, green]
             (0, 0, 2, 1, Disposal: 1, TransparentIndex: 0, [1, 2]),
-            // Frame 1 (RestoreBackgroundColor): sub-rect at (1,0) = [blue] -> [red, blue]
-            (1, 0, 1, 1, Disposal: 2, TransparentIndex: 0, [3]),
-            // Frame 2 (RestorePrevious): sub-rect at (0,0) = [transparent] -> prior restored to bg ([red, transparent])
-            (0, 0, 1, 1, Disposal: 3, TransparentIndex: 0, [0]));
+            // Frame 1 (RestorePrevious): sub-rect at (1,0) = [blue] -> [red, blue], then restores frame 0 ([red, green])
+            (1, 0, 1, 1, Disposal: 3, TransparentIndex: 0, [3]),
+            // Frame 2 (RestoreBackgroundColor): sub-rect at (0,0) = [blue] -> [blue, green], then clears (0,0) to transparent
+            (0, 0, 1, 1, Disposal: 2, TransparentIndex: 0, [3]),
+            // Frame 3 (Keep): sub-rect at (0,0) = [transparent] -> [transparent, green]
+            (0, 0, 1, 1, Disposal: 1, TransparentIndex: 0, [0]));
 
         var (width, height, frames) = CacheImageCodec.DecodeSpriteFrames(gif);
 
         Assert.AreEqual((2, 1), (width, height));
-        Assert.HasCount(3, frames);
+        Assert.HasCount(4, frames);
         Assert.AreEqual(TestImageFactory.Argb(255, 0, 0), frames[0][0, 0]);
         Assert.AreEqual(TestImageFactory.Argb(0, 255, 0), frames[0][1, 0]);
         Assert.AreEqual(TestImageFactory.Argb(255, 0, 0), frames[1][0, 0]);
         Assert.AreEqual(TestImageFactory.Argb(0, 0, 255), frames[1][1, 0]);
-        Assert.AreEqual(TestImageFactory.Argb(255, 0, 0), frames[2][0, 0]);
-        Assert.AreEqual(0, frames[2][1, 0] >>> 24);
+        Assert.AreEqual(TestImageFactory.Argb(0, 0, 255), frames[2][0, 0]);
+        Assert.AreEqual(TestImageFactory.Argb(0, 255, 0), frames[2][1, 0]);
+        Assert.AreEqual(0, frames[3][0, 0] >>> 24);
+        Assert.AreEqual(TestImageFactory.Argb(0, 255, 0), frames[3][1, 0]);
     }
 
     [TestMethod]
@@ -86,6 +90,41 @@ public sealed class CacheImageCodecTests
         Assert.AreEqual(TestImageFactory.Argb(0, 255, 0, 255), frames[0][1, 0]);
         Assert.AreEqual(TestImageFactory.Argb(0, 0, 255, 255), frames[1][0, 0]);
         Assert.AreEqual(0, frames[1][1, 0] >>> 24);
+    }
+
+    [TestMethod]
+    public void DecodeSpriteFrames_AnimatedWebp_BlendsSubRectangleOverPriorFrame()
+    {
+        var frame0 = new byte[]
+        {
+            255, 0, 0, 255,
+            255, 0, 0, 255,
+            0, 255, 0, 255,
+            0, 255, 0, 255
+        };
+        var frame1SubRect = new byte[]
+        {
+            0, 0, 255, 128,
+            0, 0, 0, 0
+        };
+        var webp = TestImageFactory.AnimatedWebp(
+            4,
+            1,
+            (0, 0, 4, 1, Blend: false, frame0),
+            (2, 0, 2, 1, Blend: true, frame1SubRect));
+
+        var (width, height, frames) = CacheImageCodec.DecodeSpriteFrames(webp);
+
+        Assert.AreEqual((4, 1), (width, height));
+        Assert.HasCount(2, frames);
+        Assert.AreEqual(TestImageFactory.Argb(255, 0, 0, 255), frames[1][0, 0]);
+        Assert.AreEqual(TestImageFactory.Argb(255, 0, 0, 255), frames[1][1, 0]);
+        var blended = frames[1][2, 0];
+        Assert.AreEqual(255, blended >>> 24);
+        Assert.AreEqual(0, (blended >> 16) & 0xFF);
+        Assert.IsTrue(((blended >> 8) & 0xFF) is 127 or 128, $"Expected blended green ~127-128, got {(blended >> 8) & 0xFF}.");
+        Assert.IsTrue((blended & 0xFF) is 127 or 128, $"Expected blended blue ~127-128, got {blended & 0xFF}.");
+        Assert.AreEqual(TestImageFactory.Argb(0, 255, 0, 255), frames[1][3, 0]);
     }
 
     [TestMethod]

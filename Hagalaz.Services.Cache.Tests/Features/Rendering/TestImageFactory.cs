@@ -276,34 +276,49 @@ internal static class TestImageFactory
         return ~crc;
     }
 
-    public static byte[] MinimalAnimatedWebp(int width, int height, byte[] firstRgba, byte[] secondRgba)
+    public static byte[] MinimalAnimatedWebp(int width, int height, byte[] firstRgba, byte[] secondRgba) =>
+        AnimatedWebp(
+            width,
+            height,
+            (0, 0, width, height, Blend: false, firstRgba),
+            (0, 0, width, height, Blend: false, secondRgba));
+
+    public static byte[] AnimatedWebp(
+        int width,
+        int height,
+        params (int X, int Y, int W, int H, bool Blend, byte[] Rgba)[] frames)
     {
         using var data = new MemoryStream();
-        // Use lossless VP8L? Simpler: check if SKWebpEncoder works via SKAnimEncoder in SkiaSharp 4.x or build a tiny VP8X/ANIM/ANMF with encoded WebP frames.
-        byte[] MakeSingleWebpChunkPayload(byte[] rgba)
+        byte[] MakeSingleWebpChunkPayload(int frameWidth, int frameHeight, byte[] rgba)
         {
-            using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+            using var bitmap = new SKBitmap(new SKImageInfo(frameWidth, frameHeight, SKColorType.Rgba8888, SKAlphaType.Unpremul));
             rgba.CopyTo(bitmap.GetPixelSpan());
             using var pixmap = bitmap.PeekPixels() ?? throw new InvalidOperationException();
             using var encoded = pixmap.Encode(new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossless, 100)) ?? throw new InvalidOperationException();
             var bytes = encoded.ToArray();
-            // Strip RIFF header (12 bytes) to get VP8 /VP8L/ALPH chunks
+            // Strip RIFF header (12 bytes) to get VP8/VP8L/ALPH chunks
             return bytes[12..];
         }
 
-        var f1Payload = MakeSingleWebpChunkPayload(firstRgba);
-        var f2Payload = MakeSingleWebpChunkPayload(secondRgba);
-
-        byte[] BuildAnmf(byte[] payload)
+        byte[] BuildAnmf(int x, int y, int frameWidth, int frameHeight, bool blend, byte[] payload)
         {
+            if ((x & 1) != 0 || (y & 1) != 0)
+            {
+                throw new ArgumentException("WebP ANMF frame offsets must be even.");
+            }
+
             var buf = new byte[16 + payload.Length];
-            // X, Y, W-1, H-1 (all 24-bit LE)
-            var wm1 = width - 1;
-            var hm1 = height - 1;
+            // X/2, Y/2, W-1, H-1 (all 24-bit LE)
+            var xHalf = x >> 1;
+            var yHalf = y >> 1;
+            var wm1 = frameWidth - 1;
+            var hm1 = frameHeight - 1;
+            buf[0] = (byte)xHalf; buf[1] = (byte)(xHalf >> 8); buf[2] = (byte)(xHalf >> 16);
+            buf[3] = (byte)yHalf; buf[4] = (byte)(yHalf >> 8); buf[5] = (byte)(yHalf >> 16);
             buf[6] = (byte)wm1; buf[7] = (byte)(wm1 >> 8); buf[8] = (byte)(wm1 >> 16);
             buf[9] = (byte)hm1; buf[10] = (byte)(hm1 >> 8); buf[11] = (byte)(hm1 >> 16);
             buf[12] = 100; // duration ms
-            buf[15] = 0x02; // do not blend (replace canvas)
+            buf[15] = (byte)(blend ? 0x00 : 0x02); // bit 1 = do not blend
             payload.CopyTo(buf, 16);
             return buf;
         }
@@ -331,8 +346,11 @@ internal static class TestImageFactory
 
         var anim = new byte[6]; // bg = 0, loop = 0
         WriteChunk(riffBody, "ANIM", anim);
-        WriteChunk(riffBody, "ANMF", BuildAnmf(f1Payload));
-        WriteChunk(riffBody, "ANMF", BuildAnmf(f2Payload));
+        foreach (var frame in frames)
+        {
+            var payload = MakeSingleWebpChunkPayload(frame.W, frame.H, frame.Rgba);
+            WriteChunk(riffBody, "ANMF", BuildAnmf(frame.X, frame.Y, frame.W, frame.H, frame.Blend, payload));
+        }
 
         var body = riffBody.ToArray();
         data.Write("RIFF"u8);

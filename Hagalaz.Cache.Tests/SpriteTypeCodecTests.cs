@@ -226,50 +226,30 @@ namespace Hagalaz.Cache.Tests
             Assert.Throws<IndexOutOfRangeException>(() => codec.Decode(1, corruptStream));
         }
 
-        [Fact]
-        public void Decode_HorizontalAlphaPixels_PreservesPixelOrder()
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Decode_HorizontalPixels_PreservesPixelOrder(bool withAlpha)
         {
             var codec = new SpriteTypeCodec();
             var originalSprite = CreateSprite(
                 1,
                 2,
                 2,
-                [Argb(255, 0, 0, 64), Argb(0, 0, 255, 192), Argb(0, 255, 0, 128), Argb(255, 255, 0, 255)]);
+                withAlpha
+                    ? [Argb(255, 0, 0, 64), Argb(0, 0, 255, 192), Argb(0, 255, 0, 128), Argb(255, 255, 0, 255)]
+                    : [Argb(255, 0, 0), Argb(0, 0, 255), Argb(0, 255, 0), Argb(255, 255, 0)]);
 
             using var encoded = codec.Encode(originalSprite);
             var horizontalData = encoded.ToArray();
-            horizontalData[0] = (byte)SpriteType.Flags.Alpha;
+            horizontalData[0] = withAlpha ? (byte)SpriteType.Flags.Alpha : (byte)0;
             (horizontalData[2], horizontalData[3]) = (horizontalData[3], horizontalData[2]);
-            (horizontalData[6], horizontalData[7]) = (horizontalData[7], horizontalData[6]);
-            using var horizontalStream = new MemoryStream(horizontalData);
-
-            var decodedSprite = (SpriteType)codec.Decode(originalSprite.Id, horizontalStream);
-
-            for (var y = 0; y < 2; y++)
+            if (withAlpha)
             {
-                for (var x = 0; x < 2; x++)
-                {
-                    Assert.Equal(originalSprite.Frames[0][x, y], decodedSprite.Frames[0][x, y]);
-                }
+                (horizontalData[6], horizontalData[7]) = (horizontalData[7], horizontalData[6]);
             }
-        }
 
-        [Fact]
-        public void Decode_HorizontalNonAlphaPixels_PreservesPixelOrder()
-        {
-            var codec = new SpriteTypeCodec();
-            var originalSprite = CreateSprite(
-                1,
-                2,
-                2,
-                [Argb(255, 0, 0), Argb(0, 0, 255), Argb(0, 255, 0), Argb(255, 255, 0)]);
-
-            using var encoded = codec.Encode(originalSprite);
-            var horizontalData = encoded.ToArray();
-            horizontalData[0] = 0;
-            (horizontalData[2], horizontalData[3]) = (horizontalData[3], horizontalData[2]);
             using var horizontalStream = new MemoryStream(horizontalData);
-
             var decodedSprite = (SpriteType)codec.Decode(originalSprite.Id, horizontalStream);
 
             for (var y = 0; y < 2; y++)

@@ -17,21 +17,19 @@ public sealed class CacheDependencyBoundaryTests
     [Fact]
     public void CoreCacheAssemblies_DoNotReferenceGraphicsLibraries()
     {
-        foreach (var assembly in new[] { typeof(ISpriteType).Assembly, typeof(SpriteType).Assembly })
-        {
-            var forbidden = assembly.GetReferencedAssemblies()
-                .Select(name => name.Name ?? string.Empty)
-                .Where(IsGraphicsLibrary)
-                .ToArray();
+        var forbidden = new[] { typeof(ISpriteType).Assembly, typeof(SpriteType).Assembly }
+            .SelectMany(assembly => assembly.GetReferencedAssemblies())
+            .Select(name => name.Name ?? string.Empty)
+            .Where(IsGraphicsLibrary)
+            .ToArray();
 
-            Assert.Empty(forbidden);
-        }
+        Assert.Empty(forbidden);
     }
 
     [Fact]
     public void CacheTestsDepsJson_DoesNotContainGraphicsLibraries()
     {
-        var depsPath = Path.Combine(AppContext.BaseDirectory, "Hagalaz.Cache.Tests.deps.json");
+        var depsPath = Path.Join(AppContext.BaseDirectory, "Hagalaz.Cache.Tests.deps.json");
         Assert.True(File.Exists(depsPath), $"Expected deps manifest at {depsPath}.");
 
         using var document = JsonDocument.Parse(File.ReadAllText(depsPath));
@@ -50,16 +48,15 @@ public sealed class CacheDependencyBoundaryTests
         var repoRoot = FindSolutionRoot();
         var lockFiles = Directory.EnumerateDirectories(repoRoot)
             .Where(dir => !Path.GetFileName(dir).StartsWith('.'))
-            .Select(dir => Path.Combine(dir, "packages.lock.json"))
-            .Where(File.Exists)
+            .Select(dir => (ProjectName: Path.GetFileName(dir), LockFile: Path.Join(dir, "packages.lock.json")))
+            .Where(entry => File.Exists(entry.LockFile))
             .ToArray();
 
         Assert.NotEmpty(lockFiles);
 
         var violations = new List<string>();
-        foreach (var lockFile in lockFiles)
+        foreach (var (projectName, lockFile) in lockFiles)
         {
-            var projectName = Path.GetFileName(Path.GetDirectoryName(lockFile)!);
             using var document = JsonDocument.Parse(File.ReadAllText(lockFile));
             if (!document.RootElement.TryGetProperty("dependencies", out var dependencies))
             {
@@ -96,7 +93,7 @@ public sealed class CacheDependencyBoundaryTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            if (File.Exists(Path.Combine(dir.FullName, "Hagalaz.sln")))
+            if (File.Exists(Path.Join(dir.FullName, "Hagalaz.sln")))
             {
                 return dir.FullName;
             }
