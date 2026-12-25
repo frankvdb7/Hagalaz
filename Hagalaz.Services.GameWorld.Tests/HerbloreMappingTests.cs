@@ -1,21 +1,15 @@
-using AutoMapper;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services.Model;
-using Hagalaz.Services.GameWorld.Profiles;
-using Microsoft.Extensions.Logging;
 
 namespace Hagalaz.Services.GameWorld.Tests;
 
 [TestClass]
 public sealed class HerbloreMappingTests
 {
-    private static IMapper CreateMapper() =>
-        new MapperConfiguration(expression => expression.AddProfile<SkillsProfile>(), LoggerFactory.Create(_ => { })).CreateMapper();
-
     [TestMethod]
     public void Definition_maps_every_column_to_the_potion()
     {
-        var dto = CreateMapper().Map<PotionDto>(new SkillsHerblorePotionDefinition
+        var dto = SkillsMappings.ToPotionDto(new SkillsHerblorePotionDefinition
         {
             PotionId = 15325,
             Kind = (byte)PotionKind.Standard,
@@ -40,7 +34,7 @@ public sealed class HerbloreMappingTests
     [TestMethod]
     public void Overload_without_primary_ingredients_maps_every_secondary_ingredient()
     {
-        var dto = CreateMapper().Map<PotionDto>(new SkillsHerblorePotionDefinition
+        var dto = SkillsMappings.ToPotionDto(new SkillsHerblorePotionDefinition
         {
             PotionId = 15333,
             Kind = (byte)PotionKind.Overload,

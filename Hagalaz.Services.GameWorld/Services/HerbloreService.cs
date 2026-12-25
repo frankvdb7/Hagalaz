@@ -1,7 +1,8 @@
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
+using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.Abstractions;
@@ -17,6 +18,14 @@ namespace Hagalaz.Services.GameWorld.Services
     /// </summary>
     public class HerbloreService : IHerbloreService, IStartupService
     {
+        private static readonly Expression<Func<SkillsHerbloreHerbDefinition, HerbDto>> ProjectHerb = src => new HerbDto
+        {
+            CleanHerbId = src.CleanItemId,
+            GrimyHerbId = src.GrimyItemId,
+            CleanLevel = src.RequiredLevel,
+            CleanExperience = (double)src.Experience
+        };
+
         private readonly IServiceProvider _serviceProvider;
         private PotionDto[] _potions = [];
 
@@ -25,15 +34,13 @@ namespace Hagalaz.Services.GameWorld.Services
         public async Task<IReadOnlyList<HerbDto>> FindAllHerbs()
         {
             using var scope = _serviceProvider.CreateScope();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
-            return await mapper.ProjectTo<HerbDto>(scope.ServiceProvider.GetRequiredService<IHerbloreRepository>().FindAll()).ToListAsync();
+            return await scope.ServiceProvider.GetRequiredService<IHerbloreRepository>().FindAll().Select(ProjectHerb).ToListAsync();
         }
 
         public async Task<HerbDto?> FindGrimyHerbById(int id)
         {
             using var scope = _serviceProvider.CreateScope();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
-            return await mapper.ProjectTo<HerbDto>(scope.ServiceProvider.GetRequiredService<IHerbloreRepository>().FindGrimyHerbById(id)).FirstOrDefaultAsync();
+            return await scope.ServiceProvider.GetRequiredService<IHerbloreRepository>().FindGrimyHerbById(id).Select(ProjectHerb).FirstOrDefaultAsync();
         }
 
         public IReadOnlyList<PotionDto> FindPotions(PotionKind kind) => _potions.Where(potion => potion.Kind == kind).ToArray();
@@ -51,12 +58,11 @@ namespace Hagalaz.Services.GameWorld.Services
         public async Task LoadAsync(CancellationToken cancellationToken = default)
         {
             using var scope = _serviceProvider.CreateScope();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
             var definitions = await scope.ServiceProvider.GetRequiredService<IHerblorePotionDefinitionRepository>().FindAll()
                 .AsNoTracking()
                 .OrderBy(definition => definition.PotionId)
                 .ToListAsync(cancellationToken);
-            _potions = mapper.Map<PotionDto[]>(definitions);
+            _potions = definitions.Select(SkillsMappings.ToPotionDto).ToArray();
         }
     }
 }

@@ -1,9 +1,7 @@
-using AutoMapper;
 using Hagalaz.Data;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.GameWorld.Data;
-using Hagalaz.Services.GameWorld.Profiles;
 using Hagalaz.Services.GameWorld.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -102,8 +100,6 @@ public sealed class FletchingServiceIntegrationTests
         services.AddLogging();
         services.AddDbContext<HagalazDbContext>(options => options.UseMySQL(_database!.GetConnectionString()));
         services.AddScoped<IFletchingDefinitionRepository, FletchingDefinitionRepository>();
-        services.AddSingleton<IMapper>(provider =>
-            new MapperConfiguration(expression => expression.AddProfile<SkillsProfile>(), provider.GetRequiredService<ILoggerFactory>()).CreateMapper());
         return services.BuildServiceProvider();
     }
 

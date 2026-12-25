@@ -1,5 +1,5 @@
-﻿using System.Threading.Tasks;
-using AutoMapper;
+﻿using System.Linq;
+using System.Threading.Tasks;
 using Hagalaz.Game.Messages.Mediator;
 using Hagalaz.Game.Messages.Protocol;
 using Hagalaz.Services.GameWorld.Services;
@@ -10,12 +10,10 @@ namespace Hagalaz.Services.GameWorld.Mediator.Consumers
     public class SendWorldInfoCommandConsumer : IConsumer<SendWorldInfoCommand>
     {
         private readonly IWorldInfoService _worldInfoService;
-        private readonly IMapper _mapper;
 
-        public SendWorldInfoCommandConsumer(IWorldInfoService worldInfoService, IMapper mapper)
+        public SendWorldInfoCommandConsumer(IWorldInfoService worldInfoService)
         {
             _worldInfoService = worldInfoService;
-            _mapper = mapper;
         }
 
         public async Task Consume(ConsumeContext<SendWorldInfoCommand> context)
@@ -29,9 +27,9 @@ namespace Hagalaz.Services.GameWorld.Mediator.Consumers
             var setWorldInfoMessage = new SetWorldInfoMessage
             {
                 FullUpdate = cache.Checksum != message.Checksum,
-                LocationInfos = _mapper.Map<IReadOnlyList<SetWorldInfoMessage.WorldLocationInfoDto>>(cache.LocationInfos),
-                WorldInfos = _mapper.Map<IReadOnlyList<SetWorldInfoMessage.WorldInfoDto>>(cache.WorldInfos),
-                CharacterInfos = _mapper.Map<IReadOnlyList<SetWorldInfoMessage.WorldCharacterInfoDto>>(characterInfo),
+                LocationInfos = cache.LocationInfos.Select(WorldMappings.ToProtocolLocation).ToList(),
+                WorldInfos = cache.WorldInfos.Select(WorldMappings.ToProtocolWorldInfo).ToList(),
+                CharacterInfos = characterInfo.Select(WorldMappings.ToProtocolCharacterInfo).ToList(),
                 Checksum = cache.Checksum
             };
 

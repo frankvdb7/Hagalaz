@@ -2,7 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Builders.Location;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
@@ -47,7 +46,6 @@ namespace Hagalaz.Services.GameWorld.Services
         private readonly IGameObjectBuilder _gameObjectBuilder;
         private readonly IGroundItemBuilder _groundItemBuilder;
         private readonly ILogger<MapRegionService> _logger;
-        private readonly IMapper _mapper;
         private readonly IMapRegionLoadScheduler _loadScheduler;
         private readonly IRsTaskService _taskScheduler;
         private readonly IEntityStore _entityStore;
@@ -58,7 +56,6 @@ namespace Hagalaz.Services.GameWorld.Services
             IGameObjectBuilder gameObjectBuilder,
             IGroundItemBuilder groundItemBuilder,
             ILogger<MapRegionService> logger,
-            IMapper mapper,
             IMapRegionLoadScheduler loadScheduler,
             IRsTaskService taskScheduler,
             IEntityStore entityStore,
@@ -71,7 +68,6 @@ namespace Hagalaz.Services.GameWorld.Services
             _gameObjectBuilder = gameObjectBuilder;
             _groundItemBuilder = groundItemBuilder;
             _logger = logger;
-            _mapper = mapper;
             _loadScheduler = loadScheduler;
             _taskScheduler = taskScheduler;
             _entityStore = entityStore;
@@ -350,7 +346,6 @@ namespace Hagalaz.Services.GameWorld.Services
                 this,
                 _gameObjectBuilder,
                 _groundItemBuilder,
-                _mapper,
                 _entityStore,
                 _timeProvider);
         }

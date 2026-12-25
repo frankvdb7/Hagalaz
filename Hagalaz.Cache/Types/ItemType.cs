@@ -115,6 +115,85 @@ namespace Hagalaz.Cache.Types
             EquipType = -1;
         }
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="ItemType"/> class copied from an existing item type.
+        /// </summary>
+        /// <param name="source">The source item type to copy from.</param>
+        protected ItemType(IItemType source)
+            : this(source.Id)
+        {
+            ExtraData = source.ExtraData;
+            InterfaceModelId = source.InterfaceModelId;
+            Name = source.Name;
+            ModelZoom = source.ModelZoom;
+            ModelRotation1 = source.ModelRotation1;
+            ModelRotation2 = source.ModelRotation2;
+            ModelOffset1 = source.ModelOffset1;
+            ModelOffset2 = source.ModelOffset2;
+            StackableType = source.StackableType;
+            Value = source.Value;
+            MembersOnly = source.MembersOnly;
+            MaleWornModelId1 = source.MaleWornModelId1;
+            MaleWornModelId2 = source.MaleWornModelId2;
+            FemaleWornModelId1 = source.FemaleWornModelId1;
+            FemaleWornModelId2 = source.FemaleWornModelId2;
+            GroundOptions = source.GroundOptions;
+            InventoryOptions = source.InventoryOptions;
+            OriginalModelColors = source.OriginalModelColors;
+            ModifiedModelColors = source.ModifiedModelColors;
+            OriginalTextureColors = source.OriginalTextureColors;
+            ModifiedTextureColors = source.ModifiedTextureColors;
+            UnknownArray1 = source.UnknownArray1;
+            MaleWornModelId3 = source.MaleWornModelId3;
+            FemaleWornModelId3 = source.FemaleWornModelId3;
+            MaleHeadModel = source.MaleHeadModel;
+            FemaleHeadModel = source.FemaleHeadModel;
+            MaleHeadModel2 = source.MaleHeadModel2;
+            FemaleHeadModel2 = source.FemaleHeadModel2;
+            Zan2D = source.Zan2D;
+            NoteId = source.NoteId;
+            NoteTemplateId = source.NoteTemplateId;
+            TeamId = source.TeamId;
+            LendId = source.LendId;
+            LendTemplateId = source.LendTemplateId;
+            MaleWearXOffset = source.MaleWearXOffset;
+            MaleWearYOffset = source.MaleWearYOffset;
+            MaleWearZOffset = source.MaleWearZOffset;
+            FemaleWearXOffset = source.FemaleWearXOffset;
+            FemaleWearYOffset = source.FemaleWearYOffset;
+            FemaleWearZOffset = source.FemaleWearZOffset;
+            BoughtItemId = source.BoughtItemId;
+            BoughtTemplateId = source.BoughtTemplateId;
+            EquipSlot = source.EquipSlot;
+            EquipType = source.EquipType;
+
+            if (source is ItemType concrete)
+            {
+                PreservedOpcodes = concrete.PreservedOpcodes;
+                QuestIDs = concrete.QuestIDs;
+                Unnoted = concrete.Unnoted;
+                MultiStackSize = concrete.MultiStackSize;
+                UnknownInt6 = concrete.UnknownInt6;
+                StackIds = concrete.StackIds;
+                StackAmounts = concrete.StackAmounts;
+                ScaleX = concrete.ScaleX;
+                ScaleY = concrete.ScaleY;
+                ScaleZ = concrete.ScaleZ;
+                Ambient = concrete.Ambient;
+                Contrast = concrete.Contrast;
+                UnknownInt18 = concrete.UnknownInt18;
+                UnknownInt19 = concrete.UnknownInt19;
+                UnknownInt20 = concrete.UnknownInt20;
+                UnknownInt21 = concrete.UnknownInt21;
+                UnknownInt22 = concrete.UnknownInt22;
+                UnknownInt23 = concrete.UnknownInt23;
+                UnknownInt24 = concrete.UnknownInt24;
+                UnknownInt25 = concrete.UnknownInt25;
+                PickSizeShift = concrete.PickSizeShift;
+                SomeEquipInt = concrete.SomeEquipInt;
+            }
+        }
+
         /// <inheritdoc />
         public void MakeNote(IItemType item, IItemType template)
         {

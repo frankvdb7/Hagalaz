@@ -1,6 +1,8 @@
 ﻿using System.Linq;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
-using AutoMapper;
+using Hagalaz.Data.Entities;
+using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.GameWorld.Data;
@@ -10,22 +12,43 @@ namespace Hagalaz.Services.GameWorld.Services
 {
     public class FarmingService : IFarmingService
     {
+        private static readonly Expression<Func<SkillsFarmingPatchDefinition, PatchDto>> ProjectPatch = src => new PatchDto
+        {
+            ObjectID = (int)src.ObjectId,
+            Type = Enum.Parse<PatchType>(src.Type)
+        };
+
         private readonly IFarmingPatchDefinitionRepository _farmingPatchDefinitionRepository;
         private readonly IFarmingSeedDefinitionRepository _seedDefinitionRepository;
-        private readonly IMapper _mapper;
 
-        public FarmingService(IFarmingPatchDefinitionRepository farmingPatchDefinitionRepository, IFarmingSeedDefinitionRepository seedDefinitionRepository, IMapper mapper)
+        public FarmingService(IFarmingPatchDefinitionRepository farmingPatchDefinitionRepository, IFarmingSeedDefinitionRepository seedDefinitionRepository)
         {
             _farmingPatchDefinitionRepository = farmingPatchDefinitionRepository;
             _seedDefinitionRepository = seedDefinitionRepository;
-            _mapper = mapper;
         }
 
+        public async Task<IReadOnlyList<PatchDto>> FindAllPatches() => await _farmingPatchDefinitionRepository.FindAll().Select(ProjectPatch).ToListAsync();
 
-        public async Task<IReadOnlyList<PatchDto>> FindAllPatches() => await _mapper.ProjectTo<PatchDto>(_farmingPatchDefinitionRepository.FindAll()).ToListAsync();
+        public Task<SeedDto?> FindSeedById(int itemId) => _seedDefinitionRepository.FindAll()
+            .Where(s => s.ItemId == itemId)
+            .Select(src => new SeedDto
+            {
+                ItemID = src.ItemId,
+                ProductID = src.ProductId,
+                MinimumProductCount = (int)src.MinimumProductCount,
+                MaximumProductCount = (int)src.MaximumProductCount,
+                RequiredLevel = src.RequiredLevel,
+                PlantingExperience = (double)src.PlantingExperience,
+                HarvestExperience = (double)src.HarvestExperience,
+                ProductExperience = (double)src.ProductExperience,
+                ProductRegrowTicks = (int)src.ProductRegrowTicks,
+                VarpBitIndex = src.VarpbitIndex,
+                MaxCycles = src.MaxCycles,
+                CycleTicks = (int)src.CycleTicks,
+                Type = Enum.Parse<PatchType>(src.Type)
+            })
+            .FirstOrDefaultAsync();
 
-        public Task<SeedDto?> FindSeedById(int itemId) => _mapper.ProjectTo<SeedDto>(_seedDefinitionRepository.FindAll().Where(s => s.ItemId == itemId)).FirstOrDefaultAsync();
-
-        public Task<PatchDto?> FindPatchById(int objectId) => _mapper.ProjectTo<PatchDto>(_farmingPatchDefinitionRepository.FindAll().Where(p => p.ObjectId == objectId)).FirstOrDefaultAsync();
+        public Task<PatchDto?> FindPatchById(int objectId) => _farmingPatchDefinitionRepository.FindAll().Where(p => p.ObjectId == objectId).Select(ProjectPatch).FirstOrDefaultAsync();
     }
 }

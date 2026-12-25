@@ -9,7 +9,6 @@ using Hagalaz.Cache.Types.Providers;
 using Hagalaz.Game.Abstractions.Providers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using AutoMapper;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Cache.Abstractions.Types.Providers;
 using Hagalaz.Data.Entities;
@@ -26,7 +25,6 @@ using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Store;
 using Hagalaz.Services.GameWorld.Data;
 using Hagalaz.Services.GameWorld.Builders;
-using Hagalaz.Services.GameWorld.Profiles;
 using Hagalaz.Services.GameWorld.Model.Items;
 using Hagalaz.Services.GameWorld.Model.Maps.GameObjects;
 using Hagalaz.Services.GameWorld.Model.Maps.Regions;
@@ -490,7 +488,6 @@ public sealed class MapRegionLoaderTests
             regionService,
             Substitute.For<IGameObjectBuilder>(),
             Substitute.For<IGroundItemBuilder>(),
-            Substitute.For<IMapper>(),
             store);
         var location = Location.Create(65, 65, 0, 0);
         var item = new GroundItem(
@@ -581,7 +578,7 @@ public sealed class MapRegionLoaderTests
         var regionService = Substitute.For<IMapRegionService>();
         var destination = new MapRegion(Location.Create(100 * 64, 90 * 64, 0), [],
             Substitute.For<INpcService>(), regionService, new GameObjectBuilder(services, scriptProvider), Substitute.For<IGroundItemBuilder>(),
-            Substitute.For<IMapper>(), new EntityStore());
+            new EntityStore());
         regionService.When(service => service.FlagCollision(Arg.Any<ILocation>(), Arg.Any<CollisionFlag>()))
             .Do(call =>
             {
@@ -760,7 +757,7 @@ public sealed class MapRegionLoaderTests
         var regionService = Substitute.For<IMapRegionService>();
         var region = new MapRegion(Location.Create(3200, 3200, 0), [],
             Substitute.For<INpcService>(), regionService, builder, Substitute.For<IGroundItemBuilder>(),
-            Substitute.For<IMapper>(), store);
+            store);
         regionService.When(service => service.FlagCollision(Arg.Any<ILocation>(), Arg.Any<CollisionFlag>()))
             .Do(call =>
             {
@@ -984,14 +981,6 @@ public sealed class MapRegionLoaderTests
         IMapRegionService? regionService = null,
         IGameObjectService? gameObjectService = null)
     {
-        var mapperConfiguration = new MapperConfiguration(
-            configuration =>
-            {
-                configuration.AddProfile<NpcProfile>();
-                configuration.AddProfile<ItemProfile>();
-            },
-            LoggerFactory.Create(_ => { }));
-
         var npcRepository = Substitute.For<INpcSpawnRepository>();
         npcRepository.FindByBounds(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>())
             .Returns(new TestAsyncEnumerable<NpcSpawn>(npcSpawns ?? []));
@@ -1036,7 +1025,6 @@ public sealed class MapRegionLoaderTests
             groundItemBuilder ?? Substitute.For<IGroundItemBuilder>(),
             gameObjectBuilder ?? Substitute.For<IGameObjectBuilder>(),
             npcBuilder,
-            mapperConfiguration.CreateMapper(),
             Substitute.For<ILogger<MapRegionLoader>>(),
             entityStore ?? new EntityStore());
         return new LoaderFixture(loader, regionService, npcService, npcBuilder, gameObjectService);

@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Model;
@@ -179,7 +178,7 @@ public sealed class MapRegionBackgroundServiceTests
         clock.GetTimestamp().Returns(_ => timestamp);
         using var provider = CreateServiceProvider(Substitute.For<INpcService>());
         var regions = new MapRegionService(provider, new LocationBuilder(), Substitute.For<IGameObjectBuilder>(),
-            Substitute.For<IGroundItemBuilder>(), Substitute.For<ILogger<MapRegionService>>(), Substitute.For<IMapper>(),
+            Substitute.For<IGroundItemBuilder>(), Substitute.For<ILogger<MapRegionService>>(),
             Substitute.For<IMapRegionLoadScheduler>(), Substitute.For<IRsTaskService>(), provider.GetRequiredService<IEntityStore>(), clock);
         Assert.IsTrue(regions.TryCreateDimension(out var temporary));
         var location = Location.Create(64, 64, 0, temporary!.Id);
@@ -263,7 +262,6 @@ public sealed class MapRegionBackgroundServiceTests
             Substitute.For<IGameObjectBuilder>(),
             Substitute.For<IGroundItemBuilder>(),
             Substitute.For<ILogger<MapRegionService>>(),
-            Substitute.For<IMapper>(),
             loadScheduler,
             Substitute.For<IRsTaskService>(),
             provider.GetRequiredService<IEntityStore>());

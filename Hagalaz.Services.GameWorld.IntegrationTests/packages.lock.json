@@ -76,16 +76,6 @@
           "Asp.Versioning.Http": "10.0.0"
         }
       },
-      "AutoMapper": {
-        "type": "Transitive",
-        "resolved": "16.2.0",
-        "contentHash": "PE8HgPc5BZJnAFwjvDTE72gWL6YrYib+V7+vxtLXDYz0CH/fFgbVcwLUC9UHk5ALwspZ6Vbmoo6PHvseIk/0ZA==",
-        "dependencies": {
-          "Microsoft.Extensions.Logging.Abstractions": "10.0.0",
-          "Microsoft.Extensions.Options": "10.0.0",
-          "Microsoft.IdentityModel.JsonWebTokens": "8.14.0"
-        }
-      },
       "BouncyCastle.Cryptography": {
         "type": "Transitive",
         "resolved": "2.6.2",
@@ -749,14 +739,6 @@
         "type": "Transitive",
         "resolved": "8.19.2",
         "contentHash": "HJbo/lnSfNHUfphPRT910poQc4T2/9+8svFLvzuaYHGAOJ2Tu+oEDqpX0BVP3BJ4OuUM1kylEKyaiX2fCAK3Cw=="
-      },
-      "Microsoft.IdentityModel.JsonWebTokens": {
-        "type": "Transitive",
-        "resolved": "8.14.0",
-        "contentHash": "4jOpiA4THdtpLyMdAb24dtj7+6GmvhOhxf5XHLYWmPKF8ApEnApal1UnJsKO4HxUWRXDA6C4WQVfYyqsRhpNpQ==",
-        "dependencies": {
-          "Microsoft.IdentityModel.Tokens": "8.14.0"
-        }
       },
       "Microsoft.IdentityModel.Logging": {
         "type": "Transitive",
@@ -1532,7 +1514,6 @@
       "hagalaz.services.gameworld": {
         "type": "Project",
         "dependencies": {
-          "AutoMapper": "[16.2.0, )",
           "Hagalaz.Authorization.Constants": "[1.0.0, )",
           "Hagalaz.Authorization.Messages": "[1.0.0, )",
           "Hagalaz.Cache": "[1.0.0, )",

@@ -1,5 +1,4 @@
-﻿using AutoMapper;
-using Hagalaz.Configuration;
+﻿using Hagalaz.Configuration;
 using Hagalaz.Contacts.Messages.Model;
 using Microsoft.EntityFrameworkCore;
 using Hagalaz.Data.Entities;
@@ -17,14 +16,12 @@ namespace Hagalaz.Services.Contacts.Services
     {
         private readonly ICharacterUnitOfWork _unitOfWork;
         private readonly ContactSessionStore _contactStore;
-        private readonly IMapper _mapper;
         private readonly ILogger<ContactService> _logger;
 
-        public ContactService(ICharacterUnitOfWork unitOfWork, ContactSessionStore contactStore, IMapper mapper, ILogger<ContactService> logger)
+        public ContactService(ICharacterUnitOfWork unitOfWork, ContactSessionStore contactStore, ILogger<ContactService> logger)
         {
             _unitOfWork = unitOfWork;
             _contactStore = contactStore;
-            _mapper = mapper;
             _logger = logger;
         }
 
@@ -32,15 +29,21 @@ namespace Hagalaz.Services.Contacts.Services
             await MapContactsAsync(_unitOfWork.CharacterContactsRepository.FindFriendsByMasterId(masterId), masterId).ToListAsync();
 
         public async ValueTask<ContactDto?> FindFriendByIdAsync(uint masterId, uint contactId) =>
-            await _mapper.ProjectTo<ContactDto>(_unitOfWork.CharacterContactsRepository.FindFriendsByMasterId(masterId).Where(c => c.ContactId == contactId))
+            await _unitOfWork.CharacterContactsRepository.FindFriendsByMasterId(masterId)
+                .Where(c => c.ContactId == contactId)
+                .Select(ContactMappings.ProjectContact)
                 .AsNoTracking()
                 .FirstOrDefaultAsync();
 
         public async ValueTask<IReadOnlyList<ContactDto>> FindIgnoresByIdAsync(uint masterId) =>
-            await _mapper.ProjectTo<ContactDto>(_unitOfWork.CharacterContactsRepository.FindIgnoresByMasterId(masterId)).ToListAsync();
+            await _unitOfWork.CharacterContactsRepository.FindIgnoresByMasterId(masterId)
+                .Select(ContactMappings.ProjectContact)
+                .ToListAsync();
 
         public async ValueTask<ContactDto?> FindIgnoreByIdAsync(uint masterId, uint contactId) =>
-            await _mapper.ProjectTo<ContactDto>(_unitOfWork.CharacterContactsRepository.FindIgnoresByMasterId(masterId).Where(c => c.ContactId == contactId))
+            await _unitOfWork.CharacterContactsRepository.FindIgnoresByMasterId(masterId)
+                .Where(c => c.ContactId == contactId)
+                .Select(ContactMappings.ProjectContact)
                 .AsNoTracking()
                 .FirstOrDefaultAsync();
 
@@ -114,7 +117,7 @@ namespace Hagalaz.Services.Contacts.Services
 
             try
             {
-                var availability = _mapper.Map<byte>(settings.Availability);
+                var availability = ContactMappings.ToAvailabilityFlag(settings.Availability);
                 var dictionary = new JsonDictionary(ProfileConstants.DefaultOptions);
                 dictionary.FromJson(profile.Data);
                 dictionary.SetValue(ProfileConstants.ChatSettingsFriendsFilter, availability);
@@ -130,13 +133,19 @@ namespace Hagalaz.Services.Contacts.Services
             }
         }
 
-        public async ValueTask<ContactSettingsDto?> FindContactSettingsAsync(uint masterId) =>
-            await _mapper.ProjectTo<ContactSettingsDto>(_unitOfWork.CharacterProfilesRepository.FindById(masterId)).AsNoTracking().FirstOrDefaultAsync();
+        public async ValueTask<ContactSettingsDto?> FindContactSettingsAsync(uint masterId)
+        {
+            var data = await _unitOfWork.CharacterProfilesRepository.FindById(masterId)
+                .Select(profile => profile.Data)
+                .AsNoTracking()
+                .FirstOrDefaultAsync();
+            return data == null ? null : ContactMappings.ToContactSettings(data);
+        }
 
 
         private async IAsyncEnumerable<ContactDto> MapContactsAsync(IQueryable<CharactersContact> contacts, uint masterId)
         {
-            foreach (var contact in await _mapper.ProjectTo<ContactDto>(contacts).ToListAsync())
+            foreach (var contact in await contacts.Select(ContactMappings.ProjectContact).ToListAsync())
             {
                 var mutualFriend = await FindFriendByIdAsync(contact.MasterId, masterId);
                 var settings = await FindContactSettingsAsync(contact.MasterId);

@@ -6,7 +6,6 @@ using Microsoft.Extensions.Configuration;
 using Raido.Server;
 using Raido.Server.Extensions;
 using MassTransit;
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Cache;
 using Hagalaz.Cache.Abstractions.Types;
@@ -889,16 +888,10 @@ namespace Hagalaz.Services.GameWorld
                             FailureRatio = 0.1, SamplingDuration = TimeSpan.FromSeconds(30), BreakDuration = TimeSpan.FromSeconds(30), MinimumThroughput = 100
                         });
                 });
-
-            services.AddAutoMapper(_ => { },typeof(Startup));
         }
 
-        public void Configure(IApplicationBuilder app, IWebHostEnvironment env, IMapper mapper)
+        public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
         {
-            if (env.IsDevelopment())
-            {
-                mapper.ConfigurationProvider.AssertConfigurationIsValid();
-            }
         }
     }
 }

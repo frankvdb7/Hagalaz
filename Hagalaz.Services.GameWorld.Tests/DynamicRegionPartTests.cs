@@ -1,5 +1,4 @@
 using System.Reflection;
-using AutoMapper;
 using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Abstractions.Types.Providers;
 using Hagalaz.Cache.Extensions;
@@ -19,6 +18,7 @@ using Hagalaz.Services.GameWorld.Builders;
 using Hagalaz.Services.GameWorld.Data.Model;
 using Hagalaz.Services.GameWorld.Model.Maps.GameObjects;
 using Hagalaz.Services.GameWorld.Model.Maps.Regions;
+using Hagalaz.Services.GameWorld.Model.Maps.Regions.Updates;
 using Hagalaz.Services.GameWorld.Store;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
@@ -431,9 +431,12 @@ public sealed class DynamicRegionPartTests
         var part = destination.GetRegionPartByLocalPart(DestinationLocalPartX, DestinationLocalPartY, 0);
         var removed = destination.FindAllGameObjects().Single(obj => obj.Id == 1);
         destination.Remove(removed);
-        var kept = Substitute.For<IRegionPartUpdate>();
-        kept.Location.Returns(Location.Create(DestinationRegionX * 64 + DestinationMinX + 3, DestinationRegionY * 64 + DestinationMinY + 3, 0, 0));
-        kept.CanUpdateFor(Arg.Any<ICharacter>()).Returns(true);
+        var kept = new DrawTileStringUpdate(
+            "kept",
+            1,
+            0,
+            0,
+            Location.Create(DestinationRegionX * 64 + DestinationMinX + 3, DestinationRegionY * 64 + DestinationMinY + 3, 0, 0));
         destination.QueueUpdate(kept);
         if (preparedBeforeRewrite)
         {
@@ -447,10 +450,11 @@ public sealed class DynamicRegionPartTests
         }
 
         var character = CreateObserver(out _, out var zoneMessages);
+        character.Viewport.InBounds(Arg.Any<ILocation>()).Returns(true);
         part.SendUpdates(character);
 
         Assert.AreEqual(1, zoneMessages.Count);
-        kept.Received(1).OnUpdatedFor(character);
+        character.Session.Received(1).SendMessage(Arg.Is<Hagalaz.Game.Messages.Protocol.Map.DrawTileStringMessage>(message => message != null && message.Value == "kept"));
         removed.Script.DidNotReceive().OnDeletedFor(character);
     }
 
@@ -1473,7 +1477,7 @@ public sealed class DynamicRegionPartTests
         {
             var region = new MapRegion(Location.Create(regionX * 64, regionY * 64, 0, dimension), [0, 0, 0, 0],
                 Substitute.For<INpcService>(), _regionService, _builder, Substitute.For<IGroundItemBuilder>(),
-                Substitute.For<IMapper>(), Store);
+                Store);
             if (replaceExisting)
             {
                 _regions[(region.Id, dimension)] = region;

@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Services.GameWorld.Services.Model;
 using Hagalaz.Services.GameWorld.Store;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -14,13 +13,11 @@ namespace Hagalaz.Services.GameWorld.Services
     public class WorldInfoService : IWorldInfoService
     {
         private readonly WorldInfoStore _worldInfoStore;
-        private readonly IMapper _mapper;
         private readonly HybridCache _cache;
 
-        public WorldInfoService(WorldInfoStore worldInfoStore, IMapper mapper, HybridCache cache)
+        public WorldInfoService(WorldInfoStore worldInfoStore, HybridCache cache)
         {
             _worldInfoStore = worldInfoStore;
-            _mapper = mapper;
             _cache = cache;
         }
 
@@ -97,14 +94,14 @@ namespace Hagalaz.Services.GameWorld.Services
                 .ToList();
 
         public ValueTask<IList<WorldInfo>> FindAllWorldInfoAsync(CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(_mapper.Map<IList<WorldInfo>>(_worldInfoStore.ToList().OrderBy(info => info.Id)));
+            ValueTask.FromResult<IList<WorldInfo>>(_worldInfoStore.ToList().OrderBy(info => info.Id).Select(WorldMappings.ToServiceWorldInfo).ToList());
 
         public ValueTask<IList<WorldCharacterInfo>> FindAllWorldCharacterInfoAsync(CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(_mapper.Map<IList<WorldCharacterInfo>>(_worldInfoStore.ToList().OrderBy(info => info.Id)));
+            ValueTask.FromResult<IList<WorldCharacterInfo>>(_worldInfoStore.ToList().OrderBy(info => info.Id).Select(WorldMappings.ToServiceCharacterInfo).ToList());
 
         public Task AddOrUpdateWorldInfoAsync(WorldInfo worldInfo)
         {
-            var info = _mapper.Map<Store.Model.WorldInfo>(worldInfo);
+            var info = WorldMappings.ToStoreWorldInfo(worldInfo);
             var storeInfo = _worldInfoStore[worldInfo.Id];
             var updatedInfo = storeInfo == null
                 ? info

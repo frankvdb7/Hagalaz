@@ -1,6 +1,7 @@
 ﻿using System.Linq;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
-using AutoMapper;
+using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.GameWorld.Data;
@@ -10,17 +11,25 @@ namespace Hagalaz.Services.GameWorld.Services
 {
     public class LodestoneService : ILodestoneService
     {
-        private readonly ILodestoneRepository _lodestoneRepository;
-        private readonly IMapper _mapper;
+        private static readonly Expression<Func<GameobjectLodestone, LodestoneDto>> ProjectLodestone = src => new LodestoneDto
+        {
+            ComponentId = src.ButtonId,
+            GameObjectId = (int)src.GameobjectId,
+            StateId = src.StateId ?? string.Empty,
+            CoordX = src.CoordX,
+            CoordY = src.CoordY,
+            CoordZ = src.CoordZ
+        };
 
-        public LodestoneService(ILodestoneRepository lodestoneRepository, IMapper mapper)
+        private readonly ILodestoneRepository _lodestoneRepository;
+
+        public LodestoneService(ILodestoneRepository lodestoneRepository)
         {
             _lodestoneRepository = lodestoneRepository;
-            _mapper = mapper;
         }
 
-        public Task<LodestoneDto?> FindByGameObjectId(int id) => _mapper.ProjectTo<LodestoneDto>(_lodestoneRepository.FindAll().Where(l => l.GameobjectId == id).AsNoTracking()).FirstOrDefaultAsync();
+        public Task<LodestoneDto?> FindByGameObjectId(int id) => _lodestoneRepository.FindAll().Where(l => l.GameobjectId == id).AsNoTracking().Select(ProjectLodestone).FirstOrDefaultAsync();
 
-        public async Task<IReadOnlyList<LodestoneDto>> FindAll() => await _mapper.ProjectTo<LodestoneDto>(_lodestoneRepository.FindAll().AsNoTracking()).ToListAsync();
+        public async Task<IReadOnlyList<LodestoneDto>> FindAll() => await _lodestoneRepository.FindAll().AsNoTracking().Select(ProjectLodestone).ToListAsync();
     }
 }

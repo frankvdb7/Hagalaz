@@ -454,10 +454,8 @@ public sealed class CharacterPersistenceIntegrationTests
             await seedContext.SaveChangesAsync();
         }
 
-        await using var provider = CreateProvider();
         await using var context = CreateContext();
-        var mapper = provider.GetRequiredService<global::AutoMapper.IMapper>();
-        var service = new CharacterService(new CharacterUnitOfWork(context), mapper);
+        var service = new CharacterService(new CharacterUnitOfWork(context));
 
         await Assert.ThrowsAsync<OverflowException>(
             () => service.GetFarmingAsync(masterId));
@@ -489,8 +487,7 @@ public sealed class CharacterPersistenceIntegrationTests
                 }
 
                 return decorateUnitOfWork?.Invoke(unitOfWork) ?? unitOfWork;
-            })
-            .AddAutoMapper(_ => { }, typeof(Program));
+            });
 
         services.AddMassTransitTestHarness(x =>
         {
@@ -532,7 +529,6 @@ public sealed class CharacterPersistenceIntegrationTests
             .AddInterceptors(gate))
         .AddScoped<ICharacterUnitOfWork, CharacterUnitOfWork>()
         .AddScoped<ICharacterService, CharacterService>()
-        .AddAutoMapper(_ => { }, typeof(Program))
         .AddMassTransitTestHarness(x => x.AddConsumer<GetCharacterRequestConsumer>())
         .BuildServiceProvider(true);
 

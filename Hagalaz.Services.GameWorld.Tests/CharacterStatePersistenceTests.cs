@@ -36,7 +36,6 @@ using Hagalaz.Game.Extensions;
 using Hagalaz.Services.GameWorld.Logic.Characters.Model;
 using Hagalaz.Services.GameWorld.Logic.Dehydrators;
 using Hagalaz.Services.GameWorld.Model.Creatures.Characters;
-using Hagalaz.Services.GameWorld.Profiles;
 using Hagalaz.Services.GameWorld.Data;
 using Hagalaz.Services.GameWorld.Providers;
 using Hagalaz.Services.GameWorld.Logic.Hydrators;
@@ -290,13 +289,7 @@ public sealed class CharacterStatePersistenceTests
         {
             SnapshotRevision = 1
         };
-        using var provider = new ServiceCollection()
-            .AddLogging()
-            .AddAutoMapper(configuration => configuration.AddProfile<CharacterProfile>())
-            .BuildServiceProvider();
-
-        var command = CharacterPersistenceService.CreateCommand(
-            provider.GetRequiredService<AutoMapper.IMapper>(), model, 42, model.SnapshotRevision);
+        var command = CharacterPersistenceService.CreateCommand(model, 42, model.SnapshotRevision);
 
         Assert.IsNotNull(command.ItemAppearanceCollection);
         Assert.HasCount(1, command.ItemAppearanceCollection.Appearances);

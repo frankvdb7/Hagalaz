@@ -1,18 +1,10 @@
-using AutoMapper;
-using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
-using Hagalaz.Game.Abstractions.Services.Model;
-using Hagalaz.Services.GameWorld.Profiles;
-using Microsoft.Extensions.Logging;
 
 namespace Hagalaz.Services.GameWorld.Tests;
 
 [TestClass]
 public sealed class CombatSpellMappingTests
 {
-    private static IMapper CreateMapper() =>
-        new MapperConfiguration(expression => expression.AddProfile<SkillsProfile>(), LoggerFactory.Create(_ => { })).CreateMapper();
-
     [TestMethod]
     [DataRow("StandartBook", MagicBook.StandardBook)]
     [DataRow("AncientBook", MagicBook.AncientBook)]
@@ -20,7 +12,7 @@ public sealed class CombatSpellMappingTests
     [DataRow("DungeoneeringBook", MagicBook.DungeoneeringBook)]
     public void Combat_definition_maps_the_spellbook(string persisted, MagicBook expected)
     {
-        var dto = CreateMapper().Map<CombatSpellDto>(Create(persisted));
+        var dto = Create(persisted);
 
         Assert.AreEqual(expected, dto.SpellBook);
     }
@@ -28,7 +20,7 @@ public sealed class CombatSpellMappingTests
     [TestMethod]
     public void Combat_definition_maps_requirements_experience_damage_and_autocast_config()
     {
-        var dto = CreateMapper().Map<CombatSpellDto>(Create("AncientBook"));
+        var dto = Create("AncientBook");
 
         Assert.AreEqual(25, dto.ButtonId);
         Assert.AreEqual(80, dto.RequiredLevel);
@@ -39,15 +31,6 @@ public sealed class CombatSpellMappingTests
         CollectionAssert.AreEqual(new[] { 2, 4 }, dto.RequiredRunesCounts);
     }
 
-    private static SkillsMagicCombatDefinition Create(string spellBook) => new()
-    {
-        ButtonId = 25,
-        SpellBook = spellBook,
-        RequiredLevel = 80,
-        BaseExperience = 45m,
-        BaseDamage = 250,
-        AutocastConfig = 83,
-        RequiredRunes = "560,565",
-        RequiredRunesCounts = "2,4"
-    };
+    private static Hagalaz.Game.Abstractions.Services.Model.CombatSpellDto Create(string spellBook) =>
+        SkillsMappings.ToCombatSpellDto(25, spellBook, 250, 45m, 0, 0, 0, 0, 83, 80, "560,565", "2,4");
 }

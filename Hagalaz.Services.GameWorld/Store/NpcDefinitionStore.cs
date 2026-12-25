@@ -1,7 +1,6 @@
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Collections;
 using Hagalaz.Game.Abstractions.Model.Creatures;
@@ -11,6 +10,7 @@ using Hagalaz.Services.GameWorld.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using GameNpcDefinition = Hagalaz.Services.GameWorld.Data.Model.NpcDefinition;
 
 namespace Hagalaz.Services.GameWorld.Store
 {
@@ -21,41 +21,21 @@ namespace Hagalaz.Services.GameWorld.Store
         private Dictionary<int, Hagalaz.Data.Entities.NpcBonuses> _databaseNpcBonuses = new();
         private readonly IServiceProvider _serviceProvider;
         private readonly ITypeProvider<INpcType> _npcTypeProvider;
-        private readonly IMapper _mapper;
         private readonly ILogger<NpcDefinitionStore> _logger;
 
-        public NpcDefinitionStore(IServiceProvider serviceProvider, ITypeProvider<INpcType> npcTypeProvider, IMapper mapper, ILogger<NpcDefinitionStore> logger)
+        public NpcDefinitionStore(IServiceProvider serviceProvider, ITypeProvider<INpcType> npcTypeProvider, ILogger<NpcDefinitionStore> logger)
         {
             _serviceProvider = serviceProvider;
             _npcTypeProvider = npcTypeProvider;
-            _mapper = mapper;
             _logger = logger;
         }
 
         private INpcDefinition LoadNpcDefinition(int npcId)
         {
-            var type = _mapper.Map<INpcDefinition>(_npcTypeProvider.Get(npcId));
+            var type = new GameNpcDefinition(_npcTypeProvider.Get(npcId));
             if (_databaseNpcs.TryGetValue(npcId, out var npc))
             {
-                type.DisplayName = npc.Name;
-                type.Examine = npc.Examine;
-                type.RespawnTime = (int)npc.RespawnTime;
-                type.CombatLevel = npc.CombatLevel;
-                type.ReactionType = (ReactionType)npc.ReactionType;
-                type.BoundsType = (BoundsType)npc.BoundsType;
-                type.Attackable = npc.Attackable == 1;
-                type.WalksRandomly = npc.WalksRandomly == 1;
-                type.AttackSpeed = (int)npc.AttackSpeed;
-                type.AttackAnimation = npc.AttackAnimation;
-                type.AttackGraphic = npc.AttackGraphic;
-                type.DefenceAnimation = npc.DefenceAnimation;
-                type.DefenseGraphic = npc.DefenceGraphic;
-                type.DeathAnimation = npc.DeathAnimation;
-                type.DeathGraphic = npc.DeathGraphic;
-                type.DeathTicks = npc.DeathTicks;
-                type.SlayerLevelRequired = npc.SlayerLevelRequired;
-                type.LootTableId = npc.NpcLootId ?? 0;
-                type.PickPocketingLootTableId = npc.NpcPickpocketingLootId ?? 0;
+                type.ApplyDatabaseDefinition(npc);
             }
 
             if (_databaseNpcStatistics.TryGetValue(npcId, out var stat))

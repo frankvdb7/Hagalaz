@@ -1,8 +1,8 @@
-﻿using AutoMapper;
-using Hagalaz.Cache.Abstractions.Types;
+﻿using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Game.Abstractions.Model.Creatures.Npcs;
 using Hagalaz.Services.GameWorld.Data;
 using System.Linq;
+using GameNpcDefinition = Hagalaz.Services.GameWorld.Data.Model.NpcDefinition;
 
 namespace Hagalaz.Services.GameWorld.Services.Cache
 {
@@ -10,13 +10,11 @@ namespace Hagalaz.Services.GameWorld.Services.Cache
     {
         private readonly ITypeProvider<INpcType> _npcTypeProvider;
         private readonly INpcDefinitionRepository _repository;
-        private readonly IMapper _mapper;
 
-        public NpcDefinitionProvider(ITypeProvider<INpcType> npcTypeProvider, INpcDefinitionRepository repository, IMapper mapper)
+        public NpcDefinitionProvider(ITypeProvider<INpcType> npcTypeProvider, INpcDefinitionRepository repository)
         {
             _npcTypeProvider = npcTypeProvider;
             _repository = repository;
-            _mapper = mapper;
         }
 
         public int ArchiveSize => _npcTypeProvider.ArchiveSize;
@@ -25,49 +23,32 @@ namespace Hagalaz.Services.GameWorld.Services.Cache
         {
             var npcType = _npcTypeProvider.Get(typeId);
             var npcDefinitionEntity = _repository.FindAll().FirstOrDefault(d => d.NpcId == (ushort)typeId);
-
-            if (npcDefinitionEntity != null)
-            {
-                var npcDefinition = _mapper.Map<INpcDefinition>(npcDefinitionEntity);
-                _mapper.Map(npcType, npcDefinition);
-                return npcDefinition;
-            }
-
-            return _mapper.Map<INpcDefinition>(npcType);
+            return CreateDefinition(npcType, npcDefinitionEntity);
         }
 
-        public INpcDefinition[] GetRange(int startTypeId, int endTypeId)
-        {
-            var npcTypes = _npcTypeProvider.GetRange(startTypeId, endTypeId);
-            var typeIds = Enumerable.Range(startTypeId, endTypeId - startTypeId).Select(id => (ushort)id).ToHashSet();
-            var npcDefinitionEntities = _repository.FindAll()
-                .Where(d => typeIds.Contains(d.NpcId))
-                .ToDictionary(d => d.NpcId);
-
-            var definitions = new INpcDefinition[npcTypes.Length];
-            for (var i = 0; i < npcTypes.Length; i++)
-            {
-                var npcType = npcTypes[i];
-                var typeId = (ushort)npcType.Id;
-
-                if (npcDefinitionEntities.TryGetValue(typeId, out var npcDefinitionEntity))
-                {
-                    var npcDefinition = _mapper.Map<INpcDefinition>(npcDefinitionEntity);
-                    _mapper.Map(npcType, npcDefinition);
-                    definitions[i] = npcDefinition;
-                }
-                else
-                {
-                    definitions[i] = _mapper.Map<INpcDefinition>(npcType);
-                }
-            }
-            return definitions;
-        }
+        public INpcDefinition[] GetRange(int startTypeId, int endTypeId) =>
+            DefinitionProviderHelpers.GetRange<INpcType, Hagalaz.Data.Entities.NpcDefinition, INpcDefinition>(
+                _npcTypeProvider,
+                startTypeId,
+                endTypeId,
+                typeIds => _repository.FindAll().Where(d => typeIds.Contains(d.NpcId)).ToDictionary(d => d.NpcId),
+                CreateDefinition);
 
         public INpcDefinition[] GetAll()
         {
             var count = ArchiveSize;
             return GetRange(0, count);
+        }
+
+        private static GameNpcDefinition CreateDefinition(INpcType npcType, Hagalaz.Data.Entities.NpcDefinition? entity)
+        {
+            var definition = new GameNpcDefinition(npcType);
+            if (entity != null)
+            {
+                definition.ApplyDatabaseDefinition(entity);
+            }
+
+            return definition;
         }
     }
 }

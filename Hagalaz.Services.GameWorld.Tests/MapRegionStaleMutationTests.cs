@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
@@ -88,10 +87,8 @@ public sealed class MapRegionStaleMutationTests
     public void DelayedGameObjectUpdate_AfterRegionReplacement_DoesNotMutateReplacementOrQueueStaleUpdate()
     {
         var loadScheduler = Substitute.For<IMapRegionLoadScheduler>();
-        var mapper = Substitute.For<IMapper>();
-        mapper.Map<RaidoMessage>(Arg.Any<object>()).Returns(Substitute.For<RaidoMessage>());
         using var provider = CreateProvider(loadScheduler);
-        var service = CreateService(provider, mapper);
+        var service = CreateService(provider);
         var location = Location.Create(65, 65, 0, 0);
         var staleObject = CreateWallGameObject(location, 0);
 
@@ -131,7 +128,7 @@ public sealed class MapRegionStaleMutationTests
         replacementRegion.MajorClientPrepareUpdateTick();
         replacementRegion.MajorClientUpdateTick(new Dictionary<int, ICharacter>());
 
-        mapper.DidNotReceive().Map<RaidoMessage>(Arg.Any<object>());
+        character.Session.DidNotReceive().SendMessage(Arg.Any<RaidoMessage>());
     }
 
     [TestMethod]
@@ -191,9 +188,8 @@ public sealed class MapRegionStaleMutationTests
     public void DelayedGameObjectUpdate_AfterDynamicDimensionIdReuse_DoesNotMutateNewDimension()
     {
         var loadScheduler = Substitute.For<IMapRegionLoadScheduler>();
-        var mapper = Substitute.For<IMapper>();
         using var provider = CreateProvider(loadScheduler);
-        var service = CreateService(provider, mapper);
+        var service = CreateService(provider);
         Assert.IsTrue(service.TryCreateDimension(out var oldDimension));
 
         var location = Location.Create(65, 65, 0, oldDimension!.Id);
@@ -226,7 +222,6 @@ public sealed class MapRegionStaleMutationTests
 
         Assert.AreEqual(expectedCurrentCollision, replacementRegion.GetCollision(location.RegionLocalX, location.RegionLocalY, 0));
         Assert.AreEqual(expectedNeighbourCollision, replacementRegion.GetCollision(location.RegionLocalX - 1, location.RegionLocalY, 0));
-        mapper.DidNotReceive().Map<RaidoMessage>(Arg.Any<object>());
     }
 
     private static ServiceProvider CreateProvider(IMapRegionLoadScheduler loadScheduler) => new ServiceCollection()
@@ -236,13 +231,12 @@ public sealed class MapRegionStaleMutationTests
         .AddSingleton(Substitute.For<IRsTaskService>())
         .BuildServiceProvider();
 
-    private static MapRegionService CreateService(IServiceProvider provider, IMapper? mapper = null) => new(
+    private static MapRegionService CreateService(IServiceProvider provider) => new(
         provider,
         new LocationBuilder(),
         Substitute.For<IGameObjectBuilder>(),
         Substitute.For<IGroundItemBuilder>(),
         Substitute.For<ILogger<MapRegionService>>(),
-        mapper ?? Substitute.For<IMapper>(),
         provider.GetRequiredService<IMapRegionLoadScheduler>(),
         provider.GetRequiredService<IRsTaskService>(),
         provider.GetRequiredService<IEntityStore>());

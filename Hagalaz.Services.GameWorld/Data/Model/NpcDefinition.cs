@@ -1,4 +1,5 @@
-﻿using Hagalaz.Cache.Types;
+﻿using Hagalaz.Cache.Abstractions.Types;
+using Hagalaz.Cache.Types;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Npcs;
 using Hagalaz.Services.GameWorld.Model.Creatures;
@@ -184,6 +185,24 @@ namespace Hagalaz.Services.GameWorld.Data.Model
         public NpcDefinition(int id)
             : base(id)
         {
+            InitializeDefaults();
+        }
+
+        /// <summary>
+        /// Constructs a new NPC definition from a cache NPC type.
+        /// </summary>
+        /// <param name="source">The cache NPC type.</param>
+        public NpcDefinition(INpcType source)
+            : base(source)
+        {
+            DisplayName = source.Name;
+            Examine = "It's an npc.";
+            Bonuses = new Bonuses();
+            InitializeDefaults();
+        }
+
+        private void InitializeDefaults()
+        {
             Examine = "It's an npc.";
             ReactionType = ReactionType.Passive;
             BoundsType = BoundsType.Range;
@@ -205,8 +224,30 @@ namespace Hagalaz.Services.GameWorld.Data.Model
             DeathGraphic = -1;
             DeathTicks = 7;
             Poisonable = true;
-            //this.Quests = new HashSet<short>();
             SlayerLevelRequired = 0;
+        }
+
+        internal void ApplyDatabaseDefinition(Hagalaz.Data.Entities.NpcDefinition npc)
+        {
+            DisplayName = npc.Name;
+            Examine = npc.Examine;
+            RespawnTime = (int)npc.RespawnTime;
+            CombatLevel = npc.CombatLevel;
+            ReactionType = (ReactionType)npc.ReactionType;
+            BoundsType = (BoundsType)npc.BoundsType;
+            Attackable = npc.Attackable == 1;
+            WalksRandomly = npc.WalksRandomly == 1;
+            AttackSpeed = (int)npc.AttackSpeed;
+            AttackAnimation = npc.AttackAnimation;
+            AttackGraphic = npc.AttackGraphic;
+            DefenceAnimation = npc.DefenceAnimation;
+            DefenseGraphic = npc.DefenceGraphic;
+            DeathAnimation = npc.DeathAnimation;
+            DeathGraphic = npc.DeathGraphic;
+            DeathTicks = npc.DeathTicks;
+            SlayerLevelRequired = npc.SlayerLevelRequired;
+            LootTableId = npc.NpcLootId ?? 0;
+            PickPocketingLootTableId = npc.NpcPickpocketingLootId ?? 0;
         }
 
         public void AfterDecode()

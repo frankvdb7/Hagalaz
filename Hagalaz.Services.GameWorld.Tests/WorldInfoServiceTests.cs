@@ -1,5 +1,3 @@
-using AutoMapper;
-using Hagalaz.Services.GameWorld.Profiles;
 using Hagalaz.Services.GameWorld.Services;
 using Hagalaz.Services.GameWorld.Services.Model;
 using Hagalaz.Services.GameWorld.Store;
@@ -17,7 +15,6 @@ public sealed class WorldInfoServiceTests
     {
         var service = new WorldInfoService(
             new WorldInfoStore(),
-            new MapperConfiguration(config => config.AddProfile<WorldProfile>(), LoggerFactory.Create(_ => { })).CreateMapper(),
             Substitute.For<HybridCache>());
 
         await service.AddOrUpdateWorldInfoAsync(CreateWorldInfo(1, 443));
@@ -62,7 +59,6 @@ public sealed class WorldInfoServiceTests
 
     private static WorldInfoService CreateService(HybridCache cache) => new(
         new WorldInfoStore(),
-        new MapperConfiguration(config => config.AddProfile<WorldProfile>(), LoggerFactory.Create(_ => { })).CreateMapper(),
         cache);
 
     private static WorldInfo CreateWorldInfo(int id, int port) => new()

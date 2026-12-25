@@ -1,6 +1,7 @@
 ﻿using System.Linq;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
-using AutoMapper;
+using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.GameWorld.Data;
@@ -10,17 +11,24 @@ namespace Hagalaz.Services.GameWorld.Services
 {
     public class FiremakingService : IFiremakingService
     {
-        private readonly IFiremakingRepository _firemakingRepository;
-        private readonly IMapper _mapper;
+        private static readonly Expression<Func<SkillsFiremakingDefinition, FiremakingDto>> ProjectFiremaking = src => new FiremakingDto
+        {
+            ItemId = src.ItemId,
+            RequiredLevel = src.RequiredLevel,
+            Experience = (double)src.Experience,
+            FireObjectId = (int)src.FireObjectId,
+            Ticks = (int)src.Ticks
+        };
 
-        public FiremakingService(IFiremakingRepository firemakingRepository, IMapper mapper)
+        private readonly IFiremakingRepository _firemakingRepository;
+
+        public FiremakingService(IFiremakingRepository firemakingRepository)
         {
             _firemakingRepository = firemakingRepository;
-            _mapper = mapper;
         }
 
-        public Task<FiremakingDto?> FindByLogId(int logId) => _mapper.ProjectTo<FiremakingDto>(_firemakingRepository.FindAll().Where(f => f.ItemId == logId)).FirstOrDefaultAsync();
+        public Task<FiremakingDto?> FindByLogId(int logId) => _firemakingRepository.FindAll().Where(f => f.ItemId == logId).Select(ProjectFiremaking).FirstOrDefaultAsync();
 
-        public async Task<IReadOnlyList<FiremakingDto>> FindAllLogs() => await _mapper.ProjectTo<FiremakingDto>(_firemakingRepository.FindAll()).ToListAsync();
+        public async Task<IReadOnlyList<FiremakingDto>> FindAllLogs() => await _firemakingRepository.FindAll().Select(ProjectFiremaking).ToListAsync();
     }
 }

@@ -17,5 +17,27 @@
     "**/*.g.cs",
     "**/*.Designer.cs"
   ],
-  "ignorePattern": ["using [A-Za-z0-9_.= ]+;"]
+  "ignorePattern": ["using [A-Za-z0-9_.= ]+;"],
+  "skipIsolated": [
+    [
+      "Hagalaz.Characters.Messages/Model",
+      "Hagalaz.Services.Characters/Services/Model",
+      "Hagalaz.Services.GameWorld/Logic/Characters/Model"
+    ],
+    [
+      "Hagalaz.Contacts.Messages/Model",
+      "Hagalaz.Services.Contacts/Services/Model",
+      "Hagalaz.Services.GameWorld/Services/Model",
+      "Hagalaz.Services.GameWorld/Store/Model"
+    ],
+    [
+      "Hagalaz.Services.Characters/Mappings",
+      "Hagalaz.Services.Contacts/Mappings",
+      "Hagalaz.Services.GameWorld/Mappings"
+    ],
+    [
+      "Hagalaz.Services.GameWorld/Mappings",
+      "Hagalaz.Services.GameWorld/Model/Creatures/Characters"
+    ]
+  ]
 }

@@ -2,7 +2,6 @@ using System.Collections.Frozen;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.Abstractions;
@@ -32,9 +31,8 @@ namespace Hagalaz.Services.GameWorld.Services
         public async Task LoadAsync(CancellationToken cancellationToken = default)
         {
             using var scope = _serviceProvider.CreateScope();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
             var definitions = await scope.ServiceProvider.GetRequiredService<IFletchingDefinitionRepository>().FindAll().AsNoTracking().ToListAsync(cancellationToken);
-            var recipes = mapper.Map<List<FletchingDto>>(definitions);
+            var recipes = definitions.Select(SkillsMappings.ToFletchingDto).ToList();
             _recipesByResourceId = recipes.ToFrozenDictionary(recipe => recipe.ResourceId);
             _recipesByCategory = recipes.GroupBy(recipe => recipe.Category)
                 .ToFrozenDictionary(group => group.Key, group => (IReadOnlyList<FletchingDto>)group.ToArray());

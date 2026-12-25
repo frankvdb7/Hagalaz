@@ -1,6 +1,5 @@
 using System.Linq;
 using System.Threading;
-using AutoMapper;
 using Hagalaz.Collections;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
@@ -44,7 +43,6 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
         private readonly IMapRegionService _regionService;
         private readonly IGameObjectBuilder _gameObjectBuilder;
         private readonly IGroundItemBuilder _groundItemBuilder;
-        private readonly IMapper _mapper;
         private readonly IEntityStore _entityStore;
         public int Id => BaseLocation.RegionId;
         public ILocation BaseLocation { get; }
@@ -62,7 +60,6 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
             IMapRegionService regionService,
             IGameObjectBuilder gameObjectBuilder,
             IGroundItemBuilder groundItemBuilder,
-            IMapper mapper,
             IEntityStore entityStore,
             TimeProvider? timeProvider = null)
         {
@@ -75,7 +72,6 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
             _regionService = regionService;
             _gameObjectBuilder = gameObjectBuilder;
             _groundItemBuilder = groundItemBuilder;
-            _mapper = mapper;
             _entityStore = entityStore;
             _timeProvider = timeProvider ?? TimeProvider.System;
         }
@@ -444,7 +440,7 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
             var partX = partHash & 0x3ff;
             var partY = (partHash >> 10) & 0x7ff;
             var z = (partHash >> 21) & 0x3;
-            return new MapRegionPart(_mapper, _groundItemBuilder, _entityStore, partX, partY, z)
+            return new MapRegionPart(_groundItemBuilder, _entityStore, partX, partY, z)
             {
                 DrawRegionPartX = partX,
                 DrawRegionPartY = partY,

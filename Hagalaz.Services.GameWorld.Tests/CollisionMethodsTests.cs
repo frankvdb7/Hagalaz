@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Model;
@@ -362,7 +361,6 @@ public sealed class CollisionMethodsTests
             mapRegionService,
             Substitute.For<IGameObjectBuilder>(),
             Substitute.For<IGroundItemBuilder>(),
-            Substitute.For<IMapper>(),
             new EntityStore());
 
         return (region, recorder);

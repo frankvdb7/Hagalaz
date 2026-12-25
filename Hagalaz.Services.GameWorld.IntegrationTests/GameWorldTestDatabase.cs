@@ -1,6 +1,4 @@
-using AutoMapper;
 using Hagalaz.Data;
-using Hagalaz.Services.GameWorld.Profiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -44,8 +42,6 @@ internal static class GameWorldTestDatabase
         services.AddLogging();
         services.AddDbContext<HagalazDbContext>(options => options.UseMySQL(database.GetConnectionString()));
         addRepositories(services);
-        services.AddSingleton<IMapper>(provider =>
-            new MapperConfiguration(expression => expression.AddProfile<SkillsProfile>(), provider.GetRequiredService<ILoggerFactory>()).CreateMapper());
         return services.BuildServiceProvider();
     }
 }

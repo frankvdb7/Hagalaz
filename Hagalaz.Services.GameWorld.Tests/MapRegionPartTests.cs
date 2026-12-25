@@ -1,9 +1,9 @@
-using AutoMapper;
+using System.Collections.Concurrent;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
-using Hagalaz.Game.Abstractions.Model.Maps.Updates;
 using Hagalaz.Services.GameWorld.Model.Maps.Regions;
+using Hagalaz.Services.GameWorld.Model.Maps.Regions.Updates;
 using Hagalaz.Services.GameWorld.Store;
 using NSubstitute;
 using Raido.Common.Protocol;
@@ -16,7 +16,7 @@ public sealed class MapRegionPartTests
     [TestMethod]
     public void QueueUpdate_RejectsNull()
     {
-        var part = CreatePart(out _);
+        var part = CreatePart();
 
         Assert.ThrowsExactly<ArgumentNullException>(() => part.QueueUpdate(null!));
     }
@@ -24,54 +24,54 @@ public sealed class MapRegionPartTests
     [TestMethod]
     public void SendUpdates_UsesOnlyThePreparedBuffer()
     {
-        var part = CreatePart(out _);
-        var character = CreateCharacter();
-        var update = new TestRegionPartUpdate();
+        var part = CreatePart();
+        var (character, calls) = CreateCharacter();
+        var update = CreateUpdate(0);
 
         part.QueueUpdate(update);
         part.SendUpdates(character);
-        Assert.AreEqual(0, update.CanUpdateForCalls);
+        Assert.AreEqual(0, CountCalls(calls, update.Location));
 
         part.PrepareUpdatesForTick();
         part.SendUpdates(character);
-        Assert.AreEqual(1, update.CanUpdateForCalls);
+        Assert.AreEqual(1, CountCalls(calls, update.Location));
 
         part.CompleteUpdateTick();
         part.SendUpdates(character);
-        Assert.AreEqual(1, update.CanUpdateForCalls);
+        Assert.AreEqual(1, CountCalls(calls, update.Location));
     }
 
     [TestMethod]
     public void UpdatesQueuedAfterPrepare_AreDeferredUntilTheNextTick()
     {
-        var part = CreatePart(out _);
-        var character = CreateCharacter();
-        var currentTick = new TestRegionPartUpdate();
-        var nextTick = new TestRegionPartUpdate();
+        var part = CreatePart();
+        var (character, calls) = CreateCharacter();
+        var currentTick = CreateUpdate(1);
+        var nextTick = CreateUpdate(2);
 
         part.QueueUpdate(currentTick);
         part.PrepareUpdatesForTick();
         part.QueueUpdate(nextTick);
         part.SendUpdates(character);
 
-        Assert.AreEqual(1, currentTick.CanUpdateForCalls);
-        Assert.AreEqual(0, nextTick.CanUpdateForCalls);
+        Assert.AreEqual(1, CountCalls(calls, currentTick.Location));
+        Assert.AreEqual(0, CountCalls(calls, nextTick.Location));
 
         part.CompleteUpdateTick();
         part.PrepareUpdatesForTick();
         part.SendUpdates(character);
 
-        Assert.AreEqual(1, nextTick.CanUpdateForCalls);
+        Assert.AreEqual(1, CountCalls(calls, nextTick.Location));
     }
 
     [TestMethod]
     public void APreparedBuffer_IsSentToEveryCharacterBeforeCompletion()
     {
-        var part = CreatePart(out _);
-        var firstCharacter = CreateCharacter();
-        var secondCharacter = CreateCharacter();
-        var first = new TestRegionPartUpdate();
-        var second = new TestRegionPartUpdate();
+        var part = CreatePart();
+        var (firstCharacter, firstCalls) = CreateCharacter();
+        var (secondCharacter, secondCalls) = CreateCharacter();
+        var first = CreateUpdate(1);
+        var second = CreateUpdate(2);
 
         part.QueueUpdate(first);
         part.QueueUpdate(second);
@@ -81,23 +81,28 @@ public sealed class MapRegionPartTests
         part.SendUpdates(firstCharacter);
         part.SendUpdates(secondCharacter);
 
-        Assert.AreEqual(2, first.CanUpdateForCalls);
-        Assert.AreEqual(2, second.CanUpdateForCalls);
+        Assert.AreEqual(1, CountCalls(firstCalls, first.Location));
+        Assert.AreEqual(1, CountCalls(secondCalls, first.Location));
+        Assert.AreEqual(1, CountCalls(firstCalls, second.Location));
+        Assert.AreEqual(1, CountCalls(secondCalls, second.Location));
     }
 
     [TestMethod]
     public async Task SendUpdates_DoesNotHoldTheUpdateLockDuringCallbacks()
     {
-        var part = CreatePart(out _);
-        var character = CreateCharacter();
+        var part = CreatePart();
         var callbackStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseCallback = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var prepared = new TestRegionPartUpdate(() =>
+        var prepared = CreateUpdate(1);
+        var queuedDuringCallback = CreateUpdate(2);
+        var (character, calls) = CreateCharacter(location =>
         {
-            callbackStarted.TrySetResult();
-            releaseCallback.Task.GetAwaiter().GetResult();
+            if (location.Equals(prepared.Location))
+            {
+                callbackStarted.TrySetResult();
+                releaseCallback.Task.GetAwaiter().GetResult();
+            }
         });
-        var queuedDuringCallback = new TestRegionPartUpdate();
 
         part.QueueUpdate(prepared);
         part.PrepareUpdatesForTick();
@@ -112,15 +117,15 @@ public sealed class MapRegionPartTests
         part.PrepareUpdatesForTick();
         part.SendUpdates(character);
 
-        Assert.AreEqual(1, queuedDuringCallback.CanUpdateForCalls);
+        Assert.AreEqual(1, CountCalls(calls, queuedDuringCallback.Location));
     }
 
     [TestMethod]
     public void CompleteUpdateTick_DoesNotLosePendingUpdatesWhenCompletionRunsConcurrently()
     {
-        var part = CreatePart(out _);
-        var character = CreateCharacter();
-        var pending = Enumerable.Range(0, 256).Select(_ => new TestRegionPartUpdate()).ToArray();
+        var part = CreatePart();
+        var (character, calls) = CreateCharacter();
+        var pending = Enumerable.Range(0, 256).Select(CreateUpdate).ToArray();
 
         part.PrepareUpdatesForTick();
         Parallel.Invoke(
@@ -142,16 +147,16 @@ public sealed class MapRegionPartTests
         part.PrepareUpdatesForTick();
         part.SendUpdates(character);
 
-        Assert.IsTrue(pending.All(update => update.CanUpdateForCalls == 1));
+        Assert.IsTrue(pending.All(update => CountCalls(calls, update.Location) == 1));
     }
 
     [TestMethod]
     public void FailedPreparedSend_DoesNotLoseUpdatesQueuedForTheNextTick()
     {
-        var part = CreatePart(out _);
-        var character = CreateCharacter();
-        var currentTick = new TestRegionPartUpdate();
-        var nextTick = new TestRegionPartUpdate();
+        var part = CreatePart();
+        var (character, calls) = CreateCharacter();
+        var currentTick = CreateUpdate(1);
+        var nextTick = CreateUpdate(2);
         var sendCalls = 0;
         character.Session.When(session => session.SendMessage(Arg.Any<RaidoMessage>())).Do(_ =>
         {
@@ -171,44 +176,34 @@ public sealed class MapRegionPartTests
         part.PrepareUpdatesForTick();
         part.SendUpdates(character);
 
-        Assert.AreEqual(1, currentTick.CanUpdateForCalls);
-        Assert.AreEqual(1, nextTick.CanUpdateForCalls);
+        Assert.AreEqual(1, CountCalls(calls, currentTick.Location));
+        Assert.AreEqual(1, CountCalls(calls, nextTick.Location));
     }
 
-    private static MapRegionPart CreatePart(out IMapper mapper)
+    private static MapRegionPart CreatePart() =>
+        new(Substitute.For<Hagalaz.Game.Abstractions.Builders.GroundItem.IGroundItemBuilder>(), new EntityStore(), 0, 0, 0);
+
+    private static DrawTileStringUpdate CreateUpdate(int id) =>
+        new($"test-{id}", 1, 0, 0, new Location(3200 + id, 3200, 0, 0));
+
+    private static int CountCalls(ConcurrentDictionary<ILocation, int> calls, ILocation location) =>
+        calls.GetValueOrDefault(location);
+
+    private static (ICharacter Character, ConcurrentDictionary<ILocation, int> Calls) CreateCharacter(Action<ILocation>? onInBounds = null)
     {
-        mapper = Substitute.For<IMapper>();
-        mapper.Map<RaidoMessage>(Arg.Any<object>()).Returns(Substitute.For<RaidoMessage>());
-        return new MapRegionPart(mapper, Substitute.For<Hagalaz.Game.Abstractions.Builders.GroundItem.IGroundItemBuilder>(), new EntityStore(), 0, 0, 0);
-    }
-
-    private static ICharacter CreateCharacter()
-    {
-        var character = Substitute.For<ICharacter>();
-        character.Viewport.Returns(Substitute.For<IViewport>());
-        character.Session.Returns(Substitute.For<IGameSession>());
-        return character;
-    }
-
-    private sealed class TestRegionPartUpdate : IRegionPartUpdate
-    {
-        private readonly Action? _onCanUpdateFor;
-
-        public TestRegionPartUpdate(Action? onCanUpdateFor = null) => _onCanUpdateFor = onCanUpdateFor;
-
-        public ILocation Location { get; } = new Location(3200, 3200, 0, 0);
-
-        public int CanUpdateForCalls { get; private set; }
-
-        public bool CanUpdateFor(ICharacter character)
+        var calls = new ConcurrentDictionary<ILocation, int>();
+        var viewport = Substitute.For<IViewport>();
+        viewport.InBounds(Arg.Any<ILocation>()).Returns(callInfo =>
         {
-            CanUpdateForCalls++;
-            _onCanUpdateFor?.Invoke();
+            var location = callInfo.Arg<ILocation>()!;
+            calls.AddOrUpdate(location, 1, (_, count) => count + 1);
+            onInBounds?.Invoke(location);
             return true;
-        }
+        });
 
-        public void OnUpdatedFor(ICharacter character)
-        {
-        }
+        var character = Substitute.For<ICharacter>();
+        character.Viewport.Returns(viewport);
+        character.Session.Returns(Substitute.For<IGameSession>());
+        return (character, calls);
     }
 }

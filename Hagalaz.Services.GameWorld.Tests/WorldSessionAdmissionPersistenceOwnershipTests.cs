@@ -1,5 +1,4 @@
 using System.Reflection;
-using AutoMapper;
 using Hagalaz.Characters.Messages;
 using Hagalaz.Data;
 using Hagalaz.Game.Abstractions.Model;
@@ -194,12 +193,6 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
             lifecycle.Initialize(42, 100, 1);
         }
 
-        var mapper = Substitute.For<IMapper>();
-        mapper.Map<CharacterModel>(Arg.Any<CharacterHydrated>())
-            .Returns(new CharacterModel { SnapshotRevision = 100 });
-        mapper.Map<HydratedClaims>(Arg.Any<AuthenticationProperties>())
-            .Returns(new HydratedClaims());
-
         var characterFactory = Substitute.For<ICharacterFactory>();
         characterFactory.Create(Arg.Any<IGameSession>(), Arg.Any<IGameClient>()).Returns(candidate);
         var hydration = Substitute.For<ICharacterHydrationService>();
@@ -249,7 +242,6 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
 
         var service = new WorldSessionAdmissionService(
             NullLogger<WorldSessionAdmissionService>.Instance,
-            mapper,
             characterServiceDecorator?.Invoke(characterService) ?? characterService,
             characterFactory,
             hydration,
