@@ -125,4 +125,76 @@ public sealed class MappingTests
         Assert.HasCount(1, table.Entries);
         Assert.HasCount(1, table.Modifiers);
     }
+
+    [TestMethod]
+    public void CharacterModelMappings_ToMessageStatistics_RoundsFractionalXpAndCopiesArrays()
+    {
+        var xpCounters = new[] { 10, 20 };
+        var trackedXpCounters = new[] { 1, 2 };
+        var enabledXpCounters = new[] { true, false };
+        var targetSkillLevels = new[] { 99 };
+        var targetSkillExperiences = new[] { 13034431.0 };
+        var hydrated = new Hagalaz.Services.GameWorld.Logic.Characters.Model.HydratedStatisticsDto
+        {
+            AttackExp = 13.5,
+            DungeoneeringExp = 12.5,
+            XpCounters = xpCounters,
+            TrackedXpCounters = trackedXpCounters,
+            EnabledXpCounters = enabledXpCounters,
+            TargetSkillLevels = targetSkillLevels,
+            TargetSkillExperiences = targetSkillExperiences
+        };
+
+        var dto = CharacterModelMappings.ToMessage(hydrated);
+
+        xpCounters[0] = 999;
+        trackedXpCounters[0] = 999;
+        enabledXpCounters[0] = false;
+        targetSkillLevels[0] = 1;
+        targetSkillExperiences[0] = 0.0;
+
+        Assert.AreEqual(14, dto.AttackExp);
+        Assert.AreEqual(12, dto.DungeoneeringExp);
+        CollectionAssert.AreEqual(new[] { 10, 20 }, dto.XpCounters);
+        CollectionAssert.AreEqual(new[] { 1, 2 }, dto.TrackedXpCounters);
+        CollectionAssert.AreEqual(new[] { true, false }, dto.EnabledXpCounters);
+        CollectionAssert.AreEqual(new[] { 99 }, dto.TargetSkillLevels);
+        CollectionAssert.AreEqual(new[] { 13034431.0 }, dto.TargetSkillExperiences);
+    }
+
+    [TestMethod]
+    public void CharacterModelMappings_ToMessageItemAppearances_CopiesArrays()
+    {
+        var maleModels = new[] { 1, 2, 3 };
+        var femaleModels = new[] { 4, 5, 6 };
+        var modelColors = new[] { 7, 8 };
+        var textureColors = new[] { 9, 10 };
+        var hydrated = new Hagalaz.Services.GameWorld.Logic.Characters.Model.HydratedItemAppearanceCollectionDto
+        {
+            Appearances =
+            [
+                new Hagalaz.Services.GameWorld.Logic.Characters.Model.HydratedItemAppearanceDto
+                {
+                    Id = 4151,
+                    MaleModels = maleModels,
+                    FemaleModels = femaleModels,
+                    ModelColors = modelColors,
+                    TextureColors = textureColors
+                }
+            ]
+        };
+
+        var dto = CharacterModelMappings.ToMessage(hydrated);
+
+        maleModels[0] = 999;
+        femaleModels[0] = 999;
+        modelColors[0] = 999;
+        textureColors[0] = 999;
+
+        var appearance = dto.Appearances.Single();
+        CollectionAssert.AreEqual(new[] { 1, 2, 3 }, appearance.MaleModels);
+        CollectionAssert.AreEqual(new[] { 4, 5, 6 }, appearance.FemaleModels);
+        CollectionAssert.AreEqual(new[] { 7, 8 }, appearance.ModelColors);
+        CollectionAssert.AreEqual(new[] { 9, 10 }, appearance.TextureColors);
+    }
 }

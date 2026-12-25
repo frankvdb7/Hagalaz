@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FluentResults;
 using Microsoft.EntityFrameworkCore;
+using Hagalaz.Data.Entities;
 using Hagalaz.Exceptions;
 using Hagalaz.FluentResults;
 using Hagalaz.Game.Abstractions.Collections;
@@ -81,30 +82,20 @@ namespace Hagalaz.Services.Characters.Services
         {
             var rawItems = await _characterUnitOfWork.CharacterItemLookRepository.FindById(masterId)
                 .AsNoTracking()
-                .Select(src => new
+                .Select(src => new CharactersItemsLook
                 {
-                    src.ItemId,
-                    src.MaleWornModel1,
-                    src.MaleWornModel2,
-                    src.MaleWornModel3,
-                    src.FemaleWornModel1,
-                    src.FemaleWornModel2,
-                    src.FemaleWornModel3,
-                    src.ModelColours,
-                    src.TextureColours
+                    ItemId = src.ItemId,
+                    MaleWornModel1 = src.MaleWornModel1,
+                    MaleWornModel2 = src.MaleWornModel2,
+                    MaleWornModel3 = src.MaleWornModel3,
+                    FemaleWornModel1 = src.FemaleWornModel1,
+                    FemaleWornModel2 = src.FemaleWornModel2,
+                    FemaleWornModel3 = src.FemaleWornModel3,
+                    ModelColours = src.ModelColours,
+                    TextureColours = src.TextureColours
                 })
                 .ToListAsync(cancellationToken);
-            var items = rawItems
-                .Select(src => new ItemAppearance
-                {
-                    Id = src.ItemId,
-                    MaleModels = [src.MaleWornModel1, src.MaleWornModel2, src.MaleWornModel3],
-                    FemaleModels = [src.FemaleWornModel1, src.FemaleWornModel2, src.FemaleWornModel3],
-                    TextureColors = StringUtilities.SelectIntFromString(src.TextureColours!).ToArray(),
-                    ModelColors = StringUtilities.SelectIntFromString(src.ModelColours!).ToArray()
-                })
-                .ToList();
-            return items;
+            return rawItems.Select(CharacterMappings.ToItemAppearance).ToList();
         }
 
         public async Task<Result<Details>> GetDetailsAsync(uint masterId, CancellationToken cancellationToken = default)
@@ -154,30 +145,19 @@ namespace Hagalaz.Services.Characters.Services
         {
             var rawPatches = await _characterUnitOfWork.CharacterFarmingRepository.FindById(masterId)
                 .AsNoTracking()
-                .Select(src => new
+                .Select(src => new CharactersFarmingPatch
                 {
-                    src.PatchId,
-                    src.SeedId,
-                    src.ConditionFlag,
-                    src.CurrentCycle,
-                    src.CurrentCycleTicks,
-                    src.ProductCount
+                    PatchId = src.PatchId,
+                    SeedId = src.SeedId,
+                    ConditionFlag = src.ConditionFlag,
+                    CurrentCycle = src.CurrentCycle,
+                    CurrentCycleTicks = src.CurrentCycleTicks,
+                    ProductCount = src.ProductCount
                 })
                 .ToListAsync(cancellationToken);
-            var patches = rawPatches
-                .Select(src => new Farming.Patch
-                {
-                    Id = Convert.ToInt32(src.PatchId),
-                    Condition = Convert.ToInt32(src.ConditionFlag),
-                    SeedId = src.SeedId,
-                    CurrentCycleTicks = Convert.ToInt32(src.CurrentCycleTicks),
-                    CurrentCycle = src.CurrentCycle,
-                    ProductCount = Convert.ToInt32(src.ProductCount)
-                })
-                .ToList();
             return new Farming
             {
-                Patches = patches
+                Patches = rawPatches.Select(CharacterMappings.ToFarmingPatch).ToList()
             };
         }
 

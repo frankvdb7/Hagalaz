@@ -65,25 +65,15 @@ namespace Hagalaz.Services.GameWorld.Services
             return shopInst;
         }
 
-        private static IEnumerable<ItemDto> SelectItems(string? data)
-        {
-            if (string.IsNullOrEmpty(data))
-            {
-                yield break;
-            }
-
-            string[] spl = data.Split(';');
-            foreach (var itemData in spl)
-            {
-                string[] idata = itemData.Split(',');
-                short itemId = short.Parse(idata[0]);
-                int count = int.Parse(idata[1]);
-                yield return new ItemDto
-                {
-                    Id = itemId,
-                    Count = count
-                };
-            }
-        }
+        private static IEnumerable<ItemDto> SelectItems(string? data) =>
+            string.IsNullOrEmpty(data)
+                ? []
+                : data.Split(';')
+                    .Select(itemData => itemData.Split(','))
+                    .Select(idata => new ItemDto
+                    {
+                        Id = short.Parse(idata[0]),
+                        Count = int.Parse(idata[1])
+                    });
     }
 }

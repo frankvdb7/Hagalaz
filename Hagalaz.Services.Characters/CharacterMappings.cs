@@ -201,9 +201,9 @@ namespace Hagalaz.Services.Characters
             new()
             {
                 Id = Convert.ToInt32(src.PatchId),
-                SeedId = Convert.ToInt32(src.SeedId),
+                SeedId = src.SeedId,
                 Condition = Convert.ToInt32(src.ConditionFlag),
-                CurrentCycle = Convert.ToInt32(src.CurrentCycle),
+                CurrentCycle = src.CurrentCycle,
                 CurrentCycleTicks = Convert.ToInt32(src.CurrentCycleTicks),
                 ProductCount = Convert.ToInt32(src.ProductCount)
             };

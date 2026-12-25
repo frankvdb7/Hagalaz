@@ -20,7 +20,7 @@ namespace Hagalaz.Services.GameWorld.Services
             .Select(src => new WaveDto
             {
                 WaveId = (int)src.WaveId,
-                Npcs = new List<WaveDto.NpcWaveDto> { new(src.NpcId, (int)src.Count) }
+                Npcs = new List<WaveDto.NpcWaveDto> { new(src.NpcId, src.Count) }
             })
             .ToListAsync();
     }

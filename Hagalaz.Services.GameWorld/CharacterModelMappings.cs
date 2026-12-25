@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using System.Linq;
 using Hagalaz.Authorization.Constants;
@@ -96,17 +97,17 @@ internal static class CharacterModelMappings
     public static StatisticsDto ToMessage(HydratedStatisticsDto? src) => src == null
         ? null!
         : new StatisticsDto(
-        src.AttackLevel, (int)src.AttackExp, src.DefenceLevel, (int)src.DefenceExp, src.StrengthLevel, (int)src.StrengthExp,
-        src.ConstitutionLevel, (int)src.ConstitutionExp, src.RangeLevel, (int)src.RangeExp, src.PrayerLevel, (int)src.PrayerExp,
-        src.MagicLevel, (int)src.MagicExp, src.CookingLevel, (int)src.CookingExp, src.WoodcuttingLevel, (int)src.WoodcuttingExp,
-        src.FletchingLevel, (int)src.FletchingExp, src.FishingLevel, (int)src.FishingExp, src.FiremakingLevel, (int)src.FiremakingExp,
-        src.CraftingLevel, (int)src.CraftingExp, src.SmithingLevel, (int)src.SmithingExp, src.MiningLevel, (int)src.MiningExp,
-        src.HerbloreLevel, (int)src.HerbloreExp, src.AgilityLevel, (int)src.AgilityExp, src.ThievingLevel, (int)src.ThievingExp,
-        src.SlayerLevel, (int)src.SlayerExp, src.FarmingLevel, (int)src.FarmingExp, src.RunecraftingLevel, (int)src.RunecraftingExp,
-        src.ConstructionLevel, (int)src.ConstructionExp, src.HunterLevel, (int)src.HunterExp, src.SummoningLevel, (int)src.SummoningExp,
-        src.DungeoneeringLevel, (int)src.DungeoneeringExp, src.LifePoints, src.PrayerPoints, src.RunEnergy,
-        src.SpecialEnergy, src.PoisonAmount, src.PlayTime, src.XpCounters, src.TrackedXpCounters,
-        src.EnabledXpCounters, src.TargetSkillLevels, src.TargetSkillExperiences);
+        src.AttackLevel, Convert.ToInt32(src.AttackExp), src.DefenceLevel, Convert.ToInt32(src.DefenceExp), src.StrengthLevel, Convert.ToInt32(src.StrengthExp),
+        src.ConstitutionLevel, Convert.ToInt32(src.ConstitutionExp), src.RangeLevel, Convert.ToInt32(src.RangeExp), src.PrayerLevel, Convert.ToInt32(src.PrayerExp),
+        src.MagicLevel, Convert.ToInt32(src.MagicExp), src.CookingLevel, Convert.ToInt32(src.CookingExp), src.WoodcuttingLevel, Convert.ToInt32(src.WoodcuttingExp),
+        src.FletchingLevel, Convert.ToInt32(src.FletchingExp), src.FishingLevel, Convert.ToInt32(src.FishingExp), src.FiremakingLevel, Convert.ToInt32(src.FiremakingExp),
+        src.CraftingLevel, Convert.ToInt32(src.CraftingExp), src.SmithingLevel, Convert.ToInt32(src.SmithingExp), src.MiningLevel, Convert.ToInt32(src.MiningExp),
+        src.HerbloreLevel, Convert.ToInt32(src.HerbloreExp), src.AgilityLevel, Convert.ToInt32(src.AgilityExp), src.ThievingLevel, Convert.ToInt32(src.ThievingExp),
+        src.SlayerLevel, Convert.ToInt32(src.SlayerExp), src.FarmingLevel, Convert.ToInt32(src.FarmingExp), src.RunecraftingLevel, Convert.ToInt32(src.RunecraftingExp),
+        src.ConstructionLevel, Convert.ToInt32(src.ConstructionExp), src.HunterLevel, Convert.ToInt32(src.HunterExp), src.SummoningLevel, Convert.ToInt32(src.SummoningExp),
+        src.DungeoneeringLevel, Convert.ToInt32(src.DungeoneeringExp), src.LifePoints, src.PrayerPoints, src.RunEnergy,
+        src.SpecialEnergy, src.PoisonAmount, src.PlayTime, src.XpCounters?.ToArray()!, src.TrackedXpCounters?.ToArray()!,
+        src.EnabledXpCounters?.ToArray()!, src.TargetSkillLevels?.ToArray()!, src.TargetSkillExperiences?.ToArray()!);
 
     public static HydratedItemCollectionDto ToHydrated(ItemCollectionDto? src) => src == null
         ? null!
@@ -248,8 +249,8 @@ internal static class CharacterModelMappings
 
     private static ItemAppearanceDto ToMessageAppearance(HydratedItemAppearanceDto a) => new()
     {
-        Id = a.Id, MaleModels = a.MaleModels, FemaleModels = a.FemaleModels,
-        ModelColors = a.ModelColors, TextureColors = a.TextureColors
+        Id = a.Id, MaleModels = a.MaleModels?.ToArray()!, FemaleModels = a.FemaleModels?.ToArray()!,
+        ModelColors = a.ModelColors?.ToArray()!, TextureColors = a.TextureColors?.ToArray()!
     };
 
     public static HydratedStateDto ToHydrated(StateDto? src) => src == null
