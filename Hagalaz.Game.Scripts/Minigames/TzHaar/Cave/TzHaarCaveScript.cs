@@ -4,21 +4,24 @@ using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Events;
 using Hagalaz.Game.Abstractions.Providers;
+using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Common.Events;
 using Hagalaz.Game.Common.Events.Character;
 using Hagalaz.Game.Common.Tasks;
-using Hagalaz.Game.Scripts.Logic;
 using Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.Dialogues;
 using Hagalaz.Game.Scripts.Model.Creatures.Characters;
 
 namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave
 {
-    /// <summary>
-    /// </summary>
     public class TzHaarCaveScript : CharacterScriptBase
     {
-        private NpcWaveController _waveController;
+        private TzHaarWaveController? _waveController;
         private EventHappened? _caveKillHandler;
+        private EventHappened? _walkBlockHandler;
+        private IRsTaskHandle? _pendingWaveTask;
+        private int _dimensionId;
+        private bool _runEnded;
+
         private readonly IMapRegionService _regionManager;
         private readonly ITzHaarCaveService _tzHaarRepository;
         private readonly IGameMessageService _gameMessaging;
@@ -32,149 +35,223 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave
             _tzHaarRepository = tzHaarRepository;
             _gameMessaging = gameMessaging;
             _npcBuilder = npcBuilder;
+            InitializeCave();
         }
 
-        /// <summary>
-        ///     Initializes this script.
-        /// </summary>
+        // CharacterScriptBase invokes Initialize() before derived fields are assigned.
         protected override void Initialize()
         {
-            if (!_regionManager.TryCreateDimension(out var dimension))
+        }
+
+        private void InitializeCave()
+        {
+            var waves = _tzHaarRepository.FindAllWaves().GetAwaiter().GetResult();
+            if (waves.Count == 0 || !_regionManager.TryCreateDimension(out var dimension))
             {
+                Character.SendChatMessage("The Fight Cave is currently unavailable. Please try again shortly.");
+                Character.Movement.Teleport(Teleport.Create(TzHaarConstants.CaveEntrance));
                 return;
             }
 
-            Character.Movement.Teleport(Teleport.Create(Location.Create(Character.Location.X, Character.Location.Y, Character.Location.Z, dimension.Id)));
-            _waveController = new TzHaarWaveController(Character,
+            _dimensionId = dimension.Id;
+            Character.Movement.Teleport(Teleport.Create(Location.Create(Character.Location.X, Character.Location.Y, Character.Location.Z, _dimensionId)));
+
+            _waveController = new TzHaarWaveController(
+                Character,
                 _gameMessaging,
                 _npcBuilder,
-                _tzHaarRepository.FindAllWaves().Result,
-                [
-                    Location.Create(4467, 5147, 0, dimension.Id),
-                    Location.Create(4453, 5163, 0, dimension.Id),
-                    Location.Create(4462, 5175, 0, dimension.Id),
-                    Location.Create(4455, 5134, 0, dimension.Id),
-                    Location.Create(4427, 5132, 0, dimension.Id),
-                    Location.Create(4427, 5140, 0, dimension.Id),
-                    Location.Create(4438, 5162, 0, dimension.Id),
-                    Location.Create(4430, 5170, 0, dimension.Id)
-                ]);
+                waves,
+                TzHaarConstants.CreateSpawnLocations(_dimensionId));
 
             var dto = Character.Profile.GetObject(TzHaarConstants.ProfileMinigamesTzhaarCaves, new TzHaarCaveDto());
-            _waveController.CurrentWaveId = dto.CurrentWaveId;
-
-            if (_waveController.CurrentWaveId == 0)
+            var savedWaveId = dto.CurrentWaveId;
+            if (savedWaveId < 0 || savedWaveId > _waveController.FinalWaveId)
             {
-                StartNewGame(); // no save data, so we start the game from the beginning.
+                savedWaveId = 0;
+                ResetTzhaarCaveProfile();
             }
 
-            _caveKillHandler = Character.RegisterEventHandler(new EventHappened<CreatureKillEvent>(e =>
+            _caveKillHandler = Character.RegisterEventHandler(new EventHappened<CreatureKillEvent>(OnCreatureKill));
+
+            if (savedWaveId == 0)
             {
-                if (e.Victim is not INpc npc)
-                {
-                    return false; // The event is not handled.
-                }
+                StartNewGame();
+                return;
+            }
 
-                if (npc.Appearance.CompositeID == 2736 || npc.Appearance.CompositeID == 2737)
-                {
-                    var npcHealer1 = _npcBuilder
-                        .Create()
-                        .WithId(2738)
-                        .WithLocation(npc.Location)
-                        .Spawn();
-                    var npcHealer2 = _npcBuilder
-                        .Create()
-                        .WithId(2738)
-                        .WithLocation(npc.Location)
-                        .Spawn();
-
-                    _waveController.AddSpawn(npcHealer1);
-                    _waveController.AddSpawn(npcHealer2);
-                }
-
-                _waveController.RemoveSpawn(npc);
-                UpdateTzhaarCaveProfile();
-
-                return false; // The event is not handled.
-            }));
+            _waveController.CurrentWaveId = savedWaveId;
+            Character.SendChatMessage($"Resuming Fight Cave at wave {savedWaveId}.");
+            _pendingWaveTask = Character.QueueTask(new RsTask(ResumeSavedWave, 1));
         }
 
-        /// <summary>
-        ///     Starts a new game.
-        /// </summary>
         public void StartNewGame()
         {
             var dialog = Character.ServiceProvider.GetRequiredService<StartDialogue>();
             Character.Widgets.OpenDialogue(dialog, false);
-            var allowWalkingEvent = Character.RegisterEventHandler(new EventHappened<WalkAllowEvent>(_ =>
-            {
-                return true; // Dissallow walking
-            }));
-            var task = new LocationReachTask(Character,
-                TzHaarConstants.CaveCenter.Copy(Character.Location.Dimension),
-                success =>
-                {
-                    if (success)
-                    {
-                        _waveController.SpawnNextWave();
-                    }
-
-                    Character.UnregisterEventHandler<WalkAllowEvent>(allowWalkingEvent);
-                },
-                typeof(ICharacter)); // Prevent any interruption that would have prevented the task from executing.
-            Character.QueueTask(task);
+            _walkBlockHandler = Character.RegisterEventHandler(new EventHappened<WalkAllowEvent>(_ => true));
+            _pendingWaveTask = Character.QueueTask(new RsTask(BeginCenterWalk, 1));
         }
 
-        /// <summary>
-        ///     Determines whether this instance [can be looted] the specified killer.
-        /// </summary>
-        /// <param name="killer">The killer.</param>
-        /// <returns>
-        ///     <c>true</c> if this instance [can be looted] the specified killer; otherwise, <c>false</c>.
-        /// </returns>
         public override bool CanBeLootedBy(ICreature killer) => false;
 
-        /// <summary>
-        ///     Called when this script is removed from the character.
-        ///     By default this method does nothing.
-        /// </summary>
+        public override void OnDeath()
+        {
+            _runEnded = true;
+            CleanupRuntimeHandles();
+            _waveController?.AbortSpawns();
+            ResetTzhaarCaveProfile();
+        }
+
+        public override void OnDetach()
+        {
+            CancelPendingWaveAndWalk();
+            if (_runEnded || _waveController == null || _waveController.IsCompleted || _waveController.IsStopped)
+            {
+                ResetTzhaarCaveProfile();
+                return;
+            }
+
+            UpdateTzhaarCaveProfile();
+        }
+
         public override void OnRemove()
         {
-            if (_caveKillHandler != null)
-            {
-                Character.UnregisterEventHandler<CreatureKillEvent>(_caveKillHandler);
-            }
-
-            _waveController.StopWaves();
-
-            Character.Profile.SetObject(TzHaarConstants.ProfileMinigamesTzhaarCaves, new TzHaarCaveDto());
+            _runEnded = true;
+            CleanupRuntimeHandles();
+            _waveController?.StopWaves();
+            ResetTzhaarCaveProfile();
         }
 
-        /// <summary>
-        ///     Happens when character enters world.
-        ///     By default, this method does nothing.
-        /// </summary>
-        public override void OnRegistered() => _waveController.SpawnNextWave();
-
-        /// <summary>
-        ///     Gets called when character is destroyed permanently.
-        ///     By default, this method does nothing.
-        /// </summary>
         public override void OnDestroy()
         {
+            CleanupRuntimeHandles();
+            _waveController?.AbortSpawns();
+        }
+
+        private void BeginCenterWalk()
+        {
+            if (_runEnded || Character.Combat.IsDead || _waveController == null)
+            {
+                UnregisterWalkBlock();
+                return;
+            }
+
+            var task = new LocationReachTask(
+                Character,
+                TzHaarConstants.CaveCenter.Copy(_dimensionId),
+                OnCenterWalkFinished,
+                typeof(ICharacter));
+            _pendingWaveTask = Character.QueueTask(task);
+        }
+
+        private void OnCenterWalkFinished(bool _)
+        {
+            UnregisterWalkBlock();
+            _pendingWaveTask = null;
+            if (_runEnded || Character.Combat.IsDead || _waveController == null)
+            {
+                return;
+            }
+
+            _waveController.SpawnNextWave();
+            UpdateTzhaarCaveProfile();
+        }
+
+        private void ResumeSavedWave()
+        {
+            _pendingWaveTask = null;
+            if (_runEnded || Character.Combat.IsDead || _waveController == null)
+            {
+                return;
+            }
+
+            _waveController.RestartCurrentWave();
+            UpdateTzhaarCaveProfile();
+        }
+
+        private bool OnCreatureKill(CreatureKillEvent e)
+        {
+            if (_runEnded || Character.Combat.IsDead || _waveController == null || e.Victim is not INpc npc || !_waveController.ContainsSpawn(npc))
+            {
+                return false;
+            }
+
+            if (npc.Appearance.CompositeID is TzHaarConstants.TzKekId or TzHaarConstants.TzKekVariantId)
+            {
+                var split1 = _npcBuilder
+                    .Create()
+                    .WithId(TzHaarConstants.TzKekSplitId)
+                    .WithLocation(npc.Location)
+                    .Spawn();
+                var split2 = _npcBuilder
+                    .Create()
+                    .WithId(TzHaarConstants.TzKekSplitId)
+                    .WithLocation(npc.Location)
+                    .Spawn();
+
+                _waveController.AddSpawn(split1);
+                _waveController.AddSpawn(split2);
+            }
+
+            _waveController.RemoveSpawn(npc);
+            if (_waveController.IsCompleted || _waveController.IsStopped)
+            {
+                ResetTzhaarCaveProfile();
+            }
+            else
+            {
+                UpdateTzhaarCaveProfile();
+            }
+
+            return false;
+        }
+
+        private void CleanupRuntimeHandles()
+        {
+            CancelPendingWaveAndWalk();
             if (_caveKillHandler != null)
             {
                 Character.UnregisterEventHandler<CreatureKillEvent>(_caveKillHandler);
+                _caveKillHandler = null;
             }
-
-            _waveController.StopWaves();
         }
 
-        private void UpdateTzhaarCaveProfile() =>
-            Character.Profile.SetObject(TzHaarConstants.ProfileMinigamesTzhaarCaves,
+        private void CancelPendingWaveAndWalk()
+        {
+            if (_pendingWaveTask != null)
+            {
+                _pendingWaveTask.Cancel();
+                _pendingWaveTask = null;
+            }
+
+            UnregisterWalkBlock();
+        }
+
+        private void UnregisterWalkBlock()
+        {
+            if (_walkBlockHandler != null)
+            {
+                Character.UnregisterEventHandler<WalkAllowEvent>(_walkBlockHandler);
+                _walkBlockHandler = null;
+            }
+        }
+
+        private void ResetTzhaarCaveProfile() =>
+            Character.Profile.SetObject(TzHaarConstants.ProfileMinigamesTzhaarCaves, new TzHaarCaveDto());
+
+        private void UpdateTzhaarCaveProfile()
+        {
+            if (_waveController == null)
+            {
+                return;
+            }
+
+            Character.Profile.SetObject(
+                TzHaarConstants.ProfileMinigamesTzhaarCaves,
                 new TzHaarCaveDto
                 {
                     CurrentWaveId = _waveController.CurrentWaveId
                 });
+        }
     }
 }

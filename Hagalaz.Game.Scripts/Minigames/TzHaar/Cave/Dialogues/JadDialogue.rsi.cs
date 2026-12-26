@@ -34,7 +34,7 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.Dialogues
         {
             AttachDialogueContinueClickHandler(0, (_, _) =>
             {
-                StandardNpcDialogue(_definition, DialogueAnimations.CalmTalk, "Look out, here comes TsTok-Jad!");
+                StandardNpcDialogue(_definition, DialogueAnimations.CalmTalk, "Look out, here comes TzTok-Jad!");
                 return true;
             });
 

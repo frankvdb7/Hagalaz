@@ -1,5 +1,7 @@
-﻿using Hagalaz.Game.Abstractions.Model.Creatures;
+﻿using Hagalaz.Game.Abstractions.Model;
+using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Game.Abstractions.Model.Maps;
 using Hagalaz.Game.Configuration;
 using Hagalaz.Game.Scripts.Model.Maps;
@@ -7,17 +9,25 @@ using Microsoft.Extensions.Options;
 
 namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave
 {
-    /// <summary>
-    /// </summary>
     [AreaScriptMetaData([18])]
     public class TzHaarFightCaves : AreaScript
     {
         public TzHaarFightCaves(IOptions<WorldOptions> worldOptions) : base(worldOptions) { }
 
-        /// <summary>
-        ///     Called when [creature enter area].
-        /// </summary>
-        /// <param name="creature">The creature.</param>
+        public override ILocation GetRespawnLocation(ICharacter character) => TzHaarConstants.CaveEntrance;
+
+        public override bool CanDoStandardTeleport(ICharacter character)
+        {
+            character.SendChatMessage("You cannot teleport out of the Fight Cave.");
+            return false;
+        }
+
+        public override bool CanDoItemTeleport(ICharacter character, IItem item)
+        {
+            character.SendChatMessage("You cannot teleport out of the Fight Cave.");
+            return false;
+        }
+
         public override void OnCreatureEnterArea(ICreature creature)
         {
             base.OnCreatureEnterArea(creature);
@@ -32,12 +42,6 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave
             }
         }
 
-        /// <summary>
-        ///     Happens when character exits this area.
-        ///     The old area, is this scripts area.
-        ///     By default this method does nothing.
-        /// </summary>
-        /// <param name="creature">The creature.</param>
         public override void OnCreatureExitArea(ICreature creature)
         {
             base.OnCreatureExitArea(creature);
@@ -52,12 +56,6 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave
             }
         }
 
-        /// <summary>
-        ///     This method get's called when given character exits
-        ///     this area.
-        ///     By default this method does nothing.
-        /// </summary>
-        /// <param name="creature">The creature.</param>
         public override void RenderExitArea(ICreature creature)
         {
             base.RenderExitArea(creature);
@@ -68,7 +66,7 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave
 
             if (!Equals(creature.Area.Script))
             {
-                var toClose = character.Widgets.GetOpenWidget(316);
+                var toClose = character.Widgets.GetOpenWidget(TzHaarConstants.WaveWidgetId);
                 if (toClose != null)
                 {
                     character.Widgets.CloseWidget(toClose);
@@ -76,9 +74,6 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave
             }
         }
 
-        /// <summary>
-        ///     Initializes area script.
-        /// </summary>
         protected override void Initialize()
         {
         }

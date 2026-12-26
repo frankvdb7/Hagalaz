@@ -366,7 +366,8 @@ namespace Hagalaz.Services.GameWorld
             services.AddScoped<IMusicLocationRepository, MusicLocationRepository>();
             services.AddScoped<IMusicDefinitionRepository, MusicDefinitionRepository>();
             services.AddScoped<ITzhaarWaveDefinitionRepository, TzhaarWaveDefinitionRepository>();
-            services.AddScoped<ITzHaarCaveService, TzHaarCaveService>();
+            services.AddSingleton<TzHaarCaveService>();
+            services.AddSingleton<ITzHaarCaveService>(provider => provider.GetRequiredService<TzHaarCaveService>());
             services.AddScoped<ISmartPathFinder, SmartPathFinder>();
             services.AddScoped<ISimplePathFinder, DumbPathFinder>();
             services.AddScoped<IProjectilePathFinder, ProjectilePathFinder>();
@@ -797,6 +798,7 @@ namespace Hagalaz.Services.GameWorld
             services.AddStartupTaskLoader();
 
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<AgilityService>());
+            services.AddTransient<IStartupService>(provider => provider.GetRequiredService<TzHaarCaveService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<CombatSpellCatalog>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<MagicMiscSpellCatalog>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<MagicTeleportCatalog>());
