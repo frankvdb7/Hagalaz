@@ -114,10 +114,9 @@ public sealed class ModelAppearanceTests
         using var response = await client.GetAsync($"/api/v1/cache/types/objects/{objectId}/image?width=192&height=128&shape=10");
         Assert.AreEqual(System.Net.HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
         Assert.AreEqual("image/png", response.Content.Headers.ContentType?.MediaType);
-        using var image = SixLabors.ImageSharp.Image.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(await response.Content.ReadAsByteArrayAsync());
-        Assert.AreEqual((192, 128), (image.Width, image.Height));
-        var drawn = 0;
-        image.ProcessPixelRows(rows => { for (var y = 0; y < rows.Height; y++) foreach (var pixel in rows.GetRowSpan(y)) if (pixel.A > 0) drawn++; });
+        var (width, height, pixels) = Hagalaz.Services.Cache.Features.Rendering.CacheImageCodec.DecodeArgb(await response.Content.ReadAsByteArrayAsync());
+        Assert.AreEqual((192, 128), (width, height));
+        var drawn = pixels.Count(pixel => (pixel >>> 24) > 0);
         Assert.IsGreaterThan(1000, drawn);
 
         using var missing = await client.GetAsync($"/api/v1/cache/types/objects/{objectId}/image?shape=22");

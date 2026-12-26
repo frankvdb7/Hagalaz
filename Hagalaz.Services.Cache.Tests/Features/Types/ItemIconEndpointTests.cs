@@ -5,11 +5,10 @@ using Hagalaz.Cache.Abstractions.Model;
 using Hagalaz.Cache.Logic.Codecs;
 using Hagalaz.Cache.Models;
 using Hagalaz.Services.Cache.Features.Mutations;
+using Hagalaz.Services.Cache.Features.Rendering;
 using Hagalaz.Services.Cache.Features.Types;
 using Hagalaz.Services.Cache.Features.Types.Dtos;
 using Hagalaz.TestSupport;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 
 namespace Hagalaz.Services.Cache.Tests.Features.Types;
 
@@ -281,18 +280,9 @@ public sealed class ItemIconEndpointTests
 
     private static Pixel[] Pixels(byte[] png, out int width, out int height)
     {
-        using var image = Image.Load<Rgba32>(png);
-        (width, height) = (image.Width, image.Height);
-        var pixels = new Pixel[image.Width * image.Height];
-        for (var y = 0; y < image.Height; y++)
-        {
-            for (var x = 0; x < image.Width; x++)
-            {
-                var value = image[x, y];
-                pixels[y * image.Width + x] = new Pixel(value.A << 24 | value.R << 16 | value.G << 8 | value.B);
-            }
-        }
-        return pixels;
+        int[] argb;
+        (width, height, argb) = CacheImageCodec.DecodeArgb(png);
+        return Array.ConvertAll(argb, value => new Pixel(value));
     }
 
     private static async Task<(byte[] Bytes, string Tag)> GetAsync(HttpClient client, string query)

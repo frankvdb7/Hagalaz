@@ -393,7 +393,7 @@ public sealed class TypeProviderSnapshotTests
     }
 
     [Fact]
-    public void SpriteGetRange_DisposesEarlierSpritesWhenLaterDecodeFails()
+    public void SpriteGetRange_DisposesStreamsWhenLaterDecodeFails()
     {
         const int firstSpriteId = 5;
         const int secondSpriteId = 6;
@@ -419,7 +419,6 @@ public sealed class TypeProviderSnapshotTests
 
         Assert.Same(decodingFailure, actualFailure);
         codec.Received(2).Decode(Arg.Any<int>(), Arg.Any<MemoryStream>());
-        firstSprite.Received(1).Dispose();
         Assert.True(firstStream.IsDisposed);
         Assert.True(secondStream.IsDisposed);
     }

@@ -1,13 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
-
 using Hagalaz.Cache.Logic.Codecs;
 using Hagalaz.Cache.Models;
+using Hagalaz.Services.Cache.Features.Rendering;
 using Hagalaz.Services.Cache.Features.Types;
 using Hagalaz.Services.Cache.Features.Types.Dtos;
+using Hagalaz.Services.Cache.Tests.Features.Rendering;
 using Hagalaz.TestSupport;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 
 namespace Hagalaz.Services.Cache.Tests.Features;
 
@@ -17,38 +16,69 @@ public sealed class SpriteImageMutationTests
     [TestMethod]
     public async Task ReplaceSpriteImage_PngPersistsAndCanBeRead()
     {
-        var color = new Rgba32(240, 20, 40, 255);
-        await AssertReplacementRoundTripsAsync(CreatePng(color), [color]);
+        var color = TestImageFactory.Argb(240, 20, 40, 255);
+        await AssertReplacementRoundTripsAsync(TestImageFactory.SolidPng(2, 1, color), [color]);
     }
 
     [TestMethod]
     public async Task ReplaceSpriteImage_AnimatedGifPreservesEveryFrame()
     {
-        var firstFrameColor = new Rgba32(255, 0, 0, 255);
-        var secondFrameColor = new Rgba32(0, 0, 255, 255);
-        await AssertReplacementRoundTripsAsync(CreateAnimatedGif(firstFrameColor, secondFrameColor), [firstFrameColor, secondFrameColor]);
+        var first = TestImageFactory.Argb(255, 0, 0, 255);
+        var second = TestImageFactory.Argb(0, 0, 255, 255);
+        var gif = TestImageFactory.AnimatedGif(
+            2,
+            1,
+            [(0, 0, 0), (255, 0, 0), (0, 0, 255)],
+            (0, 0, 2, 1, 2, null, [1, 1]),
+            (0, 0, 2, 1, 2, null, [2, 2]));
+
+        await AssertReplacementRoundTripsAsync(gif, [first, second]);
+    }
+
+    [TestMethod]
+    public async Task ReplaceSpriteImage_AnimatedWebpPreservesEveryFrame()
+    {
+        var first = TestImageFactory.Argb(255, 0, 0, 128);
+        var second = TestImageFactory.Argb(0, 0, 255, 255);
+        var webp = TestImageFactory.MinimalAnimatedWebp(
+            2,
+            1,
+            [255, 0, 0, 128, 255, 0, 0, 128],
+            [0, 0, 255, 255, 0, 0, 255, 255]);
+
+        await AssertReplacementRoundTripsAsync(webp, [first, second]);
     }
 
     [TestMethod]
     public async Task ReplaceSpriteImage_WithTooManyColorsReturnsBadRequest()
     {
-        var store = CreateStore();
-        var initialArchive = store.GetBytes(8, 0);
-
-        await using var app = await CacheServiceTestHost.StartAsync(store, cacheGroup => cacheGroup.MapTypeEndpoints());
-        using var client = CacheServiceTestHost.CreateClient(app);
-        using var content = new ByteArrayContent(CreateHighColorPng());
-
-        using var response = await client.PostAsync("/api/v1/cache/types/sprites/0/image", content);
-
-        var responseBody = await response.Content.ReadAsStringAsync();
-        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode, responseBody);
-        Assert.IsTrue(responseBody.Contains("256 palette entries", StringComparison.Ordinal), responseBody);
-        CollectionAssert.AreEqual(initialArchive, store.GetBytes(8, 0), "A rejected upload must not alter the existing archive.");
+        await AssertRejectedWithoutMutationAsync(CreateHighColorPng(), HttpStatusCode.BadRequest, "256 palette entries");
     }
 
     [TestMethod]
     public async Task ReplaceSpriteImage_WidthAboveFormatLimitReturnsBadRequestWithoutWriting()
+    {
+        await AssertRejectedWithoutMutationAsync(
+            TestImageFactory.Rgb24Png(ushort.MaxValue + 1, 1, new (byte, byte, byte)[ushort.MaxValue + 1]),
+            HttpStatusCode.BadRequest,
+            "65535");
+    }
+
+    [TestMethod]
+    public async Task ReplaceSpriteImage_ExceedingPixelBudgetReturnsBadRequestWithoutWriting()
+    {
+        await AssertRejectedWithoutMutationAsync(TestImageFactory.BmpHeaderWithDimensions(5000, 5000), HttpStatusCode.BadRequest, "pixel budget");
+    }
+
+    [TestMethod]
+    public async Task ReplaceSpriteImage_InvalidOrTruncatedPayloadReturnsUnprocessableWithoutWriting()
+    {
+        await AssertRejectedWithoutMutationAsync("not an image"u8.ToArray(), HttpStatusCode.UnprocessableEntity, "Unsupported");
+        var validPng = TestImageFactory.SolidPng(8, 8, TestImageFactory.Argb(20, 40, 60));
+        await AssertRejectedWithoutMutationAsync(validPng[..(validPng.Length / 2)], HttpStatusCode.UnprocessableEntity, "Unsupported cache data");
+    }
+
+    private static async Task AssertRejectedWithoutMutationAsync(byte[] payload, HttpStatusCode expectedStatus, string expectedText)
     {
         var store = CreateStore();
         var initialArchive = store.GetBytes(8, 0);
@@ -56,18 +86,18 @@ public sealed class SpriteImageMutationTests
 
         await using var app = await CacheServiceTestHost.StartAsync(store, cacheGroup => cacheGroup.MapTypeEndpoints());
         using var client = CacheServiceTestHost.CreateClient(app);
-        using var content = new ByteArrayContent(CreatePng(ushort.MaxValue + 1, 1));
+        using var content = new ByteArrayContent(payload);
 
         using var response = await client.PostAsync("/api/v1/cache/types/sprites/0/image", content);
 
         var responseBody = await response.Content.ReadAsStringAsync();
-        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode, responseBody);
-        Assert.IsTrue(responseBody.Contains("65535", StringComparison.Ordinal), responseBody);
-        CollectionAssert.AreEqual(initialArchive, store.GetBytes(8, 0), "A rejected upload must not alter the archive.");
+        Assert.AreEqual(expectedStatus, response.StatusCode, responseBody);
+        StringAssert.Contains(responseBody, expectedText);
+        CollectionAssert.AreEqual(initialArchive, store.GetBytes(8, 0), "A rejected upload must not alter the existing archive.");
         CollectionAssert.AreEqual(initialReferenceTable, store.GetBytes(255, 8), "A rejected upload must not alter the reference table.");
     }
 
-    private static async Task AssertReplacementRoundTripsAsync(byte[] sourceBytes, Rgba32[] expectedFrameColors)
+    private static async Task AssertReplacementRoundTripsAsync(byte[] sourceBytes, int[] expectedFrameColors)
     {
         const int spriteId = 0;
         var store = CreateStore();
@@ -97,11 +127,11 @@ public sealed class SpriteImageMutationTests
             Assert.AreEqual(HttpStatusCode.OK, imageResponse.StatusCode, await imageResponse.Content.ReadAsStringAsync());
 
             var imageBytes = await imageResponse.Content.ReadAsByteArrayAsync();
-            using var image = Image.Load<Rgba32>(imageBytes);
-            Assert.AreEqual(2, image.Width);
-            Assert.AreEqual(1, image.Height);
-            Assert.AreEqual(expectedFrameColors[frameIndex], image[0, 0]);
-            Assert.AreEqual(expectedFrameColors[frameIndex], image[1, 0]);
+            var (width, height, pixels) = CacheImageCodec.DecodeArgb(imageBytes);
+            Assert.AreEqual(2, width);
+            Assert.AreEqual(1, height);
+            Assert.AreEqual(expectedFrameColors[frameIndex], pixels[0]);
+            Assert.AreEqual(expectedFrameColors[frameIndex], pixels[1]);
         }
     }
 
@@ -124,56 +154,15 @@ public sealed class SpriteImageMutationTests
         return store;
     }
 
-    private static byte[] CreatePng(Rgba32 color)
-    {
-        using var image = new Image<Rgba32>(2, 1);
-        Fill(image.Frames.RootFrame, color);
-        using var output = new MemoryStream();
-        image.SaveAsPng(output);
-        return output.ToArray();
-    }
-
-    private static byte[] CreatePng(int width, int height)
-    {
-        using var image = new Image<Rgba32>(width, height);
-        using var output = new MemoryStream();
-        image.SaveAsPng(output);
-        return output.ToArray();
-    }
-
-    private static byte[] CreateAnimatedGif(Rgba32 firstFrameColor, Rgba32 secondFrameColor)
-    {
-        using var image = new Image<Rgba32>(2, 1);
-        Fill(image.Frames.RootFrame, firstFrameColor);
-
-        using var secondFrame = new Image<Rgba32>(2, 1);
-        Fill(secondFrame.Frames.RootFrame, secondFrameColor);
-        image.Frames.AddFrame(secondFrame.Frames.RootFrame);
-
-        using var output = new MemoryStream();
-        image.SaveAsGif(output);
-        return output.ToArray();
-    }
-
     private static byte[] CreateHighColorPng()
     {
-        using var image = new Image<Rgba32>(257, 1);
-        for (var x = 0; x < image.Width; x++)
+        var pixels = new int[257];
+        for (var x = 0; x < pixels.Length; x++)
         {
-            image[x, 0] = new Rgba32((byte)x, (byte)(x >> 8), 0, 255);
+            pixels[x] = TestImageFactory.Argb((byte)x, (byte)(x >> 8), 0, 255);
         }
 
-        using var output = new MemoryStream();
-        image.SaveAsPng(output);
-        return output.ToArray();
-    }
-
-    private static void Fill(ImageFrame<Rgba32> frame, Rgba32 color)
-    {
-        for (var x = 0; x < frame.Width; x++)
-        {
-            frame[x, 0] = color;
-        }
+        return TestImageFactory.Png(257, 1, pixels);
     }
 
     private static byte[] EncodeContainer(byte[] data)

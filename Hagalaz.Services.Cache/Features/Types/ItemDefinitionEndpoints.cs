@@ -6,6 +6,7 @@ using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Cache.Logic.Rendering;
 using Hagalaz.Cache.Types;
 using Hagalaz.Cache.Types.Data;
+using Hagalaz.Services.Cache.Features.Rendering;
 using Hagalaz.Services.Cache.Features.Shared;
 using Hagalaz.Services.Cache.Features.Types.Dtos;
 using Microsoft.AspNetCore.Builder;

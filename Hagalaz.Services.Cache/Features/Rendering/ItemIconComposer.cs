@@ -5,10 +5,11 @@ using FluentResults;
 using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Abstractions.Logic.Codecs;
 using Hagalaz.Cache.Abstractions.Types;
+using Hagalaz.Cache.Logic.Rendering;
 using Hagalaz.Cache.Types;
 using Hagalaz.Cache.Types.Data;
 
-namespace Hagalaz.Cache.Logic.Rendering;
+namespace Hagalaz.Services.Cache.Features.Rendering;
 
 /// <summary>How an item icon is drawn: size, outline passes (0-2), shadow colour, quantity and quantity label mode.</summary>
 public readonly record struct IconOptions(int Width, int Height, int Outline, int? Shadow, int Quantity, int? QuantityMode);

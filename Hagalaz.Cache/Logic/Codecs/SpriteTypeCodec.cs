@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using Hagalaz.Cache.Abstractions.Logic.Codecs;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Cache.Extensions;
 using Hagalaz.Cache.Types;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 
 namespace Hagalaz.Cache.Logic.Codecs
 {
@@ -14,157 +13,142 @@ namespace Hagalaz.Cache.Logic.Codecs
     {
         public ISpriteType Decode(int id, MemoryStream stream)
         {
+            ArgumentNullException.ThrowIfNull(stream);
+            if (stream.Length < 7)
+            {
+                throw new InvalidDataException($"Sprite {id} stream is truncated ({stream.Length} bytes).");
+            }
+
             /* find the size of this sprite set */
             stream.Position = stream.Length - 2;
+            var size = stream.ReadUnsignedShort() & 0xFFFF;
 
-            int size = stream.ReadUnsignedShort() & 0xFFFF;
-
-            /* allocate arrays to store info */
-            int[] offsetsX = new int[size];
-            int[] offsetsY = new int[size];
-            int[] subWidths = new int[size];
-            int[] subHeights = new int[size];
+            var metadataPosition = stream.Length - (long)size * 8 - 7;
+            if (metadataPosition < 0)
+            {
+                throw new InvalidDataException($"Sprite {id} metadata offset is out of range.");
+            }
 
             /* read the width, height and palette size */
-            stream.Position = stream.Length - size * 8 - 7;
-            var Width = stream.ReadUnsignedShort() & 0xFFFF;
-            var Height = stream.ReadUnsignedShort() & 0xFFFF;
-            int[] palette = new int[stream.ReadUnsignedByte() + 1];
+            stream.Position = metadataPosition;
+            var width = stream.ReadUnsignedShort() & 0xFFFF;
+            var height = stream.ReadUnsignedShort() & 0xFFFF;
+            var paletteLength = stream.ReadUnsignedByte() + 1;
+
+            if (width < 1 || height < 1)
+            {
+                throw new InvalidDataException($"Sprite {id} has invalid canvas dimensions {width}x{height}.");
+            }
 
             /* read the offsets and dimensions of the individual sprites */
-            for (var i = 0; i < size; i++)
-            {
-                offsetsX[i] = stream.ReadUnsignedShort() & 0xFFFF;
-            }
-            for (var i = 0; i < size; i++)
-            {
-                offsetsY[i] = stream.ReadUnsignedShort() & 0xFFFF;
-            }
-            for (var i = 0; i < size; i++)
-            {
-                subWidths[i] = stream.ReadUnsignedShort() & 0xFFFF;
-            }
-            for (var i = 0; i < size; i++)
-            {
-                subHeights[i] = stream.ReadUnsignedShort() & 0xFFFF;
-            }
+            var offsetsX = ReadShorts(stream, size);
+            var offsetsY = ReadShorts(stream, size);
+            var subWidths = ReadShorts(stream, size);
+            var subHeights = ReadShorts(stream, size);
 
             /* read the palette */
-            stream.Position = stream.Length - size * 8 - 7 - (palette.Length - 1) * 3;
+            var palettePosition = metadataPosition - (long)(paletteLength - 1) * 3;
+            if (palettePosition < 0)
+            {
+                throw new InvalidDataException($"Sprite {id} palette offset is out of range.");
+            }
+
+            stream.Position = palettePosition;
+            var palette = new int[paletteLength];
             palette[0] = 0; /* transparent colour (black) */
             for (var index = 1; index < palette.Length; index++)
             {
                 palette[index] = stream.ReadMedInt();
             }
 
-            var spriteType = new SpriteType(id, Width, Height);
-
-            try
+            if (size == 0)
             {
-                /* read the pixels themselves */
-                stream.Position = 0;
-                for (var i = 0; i < size; i++)
+                return new SpriteType(id, width, height);
+            }
+
+            /* read the pixels themselves directly into row-major straight-alpha 0xAARRGGBB buffers */
+            stream.Position = 0;
+            var frames = new SpriteFrame[size];
+            var canvasPixels = checked(width * height);
+            for (var i = 0; i < size; i++)
+            {
+                var subWidth = subWidths[i];
+                var subHeight = subHeights[i];
+                var offsetX = offsetsX[i];
+                var offsetY = offsetsY[i];
+                if (subWidth > 0 && subHeight > 0 && ((long)offsetX + subWidth > width || (long)offsetY + subHeight > height))
                 {
-                    /* grab some frequently used values */
-                    int subWidth = subWidths[i], subHeight = subHeights[i];
-                    int offsetX = offsetsX[i], offsetY = offsetsY[i];
-
-                    using var frameImage = new Image<Rgba32>(Width, Height);
-
-                    /* allocate an array for the palette indices */
-                    int[,] indices = new int[subWidth, subHeight];
-
-                    /* read the flags so we know whether to read horizontally or vertically */
-                    SpriteType.Flags flags = (SpriteType.Flags)stream.ReadUnsignedByte();
-                    var isVertical = flags.HasFlag(SpriteType.Flags.Vertical);
-
-                    /* now read the image */
-                    /* read the palette indices */
-                    if (isVertical)
-                    {
-                        for (var x = 0; x < subWidth; x++)
-                        {
-                            for (var y = 0; y < subHeight; y++)
-                            {
-                                indices[x, y] = stream.ReadUnsignedByte();
-                            }
-                        }
-                    }
-                    else
-                    {
-                        for (var y = 0; y < subHeight; y++)
-                        {
-                            for (var x = 0; x < subWidth; x++)
-                            {
-                                indices[x, y] = stream.ReadUnsignedByte();
-                            }
-                        }
-                    }
-
-                    /* read the alpha (if there is alpha) and convert values to BGRA */
-                    if (flags.HasFlag(SpriteType.Flags.Alpha))
-                    {
-                        var outerLength = isVertical ? subWidth : subHeight;
-                        var innerLength = isVertical ? subHeight : subWidth;
-                        for (var outer = 0; outer < outerLength; outer++)
-                        {
-                            for (var inner = 0; inner < innerLength; inner++)
-                            {
-                                var x = isVertical ? outer : inner;
-                                var y = isVertical ? inner : outer;
-                                int alpha = stream.ReadUnsignedByte();
-                                int c = palette[indices[x, y]];
-                                var r = (byte)(c >> 16);
-                                var g = (byte)(c >> 8);
-                                var b = (byte)c;
-                                frameImage[x + offsetX, y + offsetY] = new Rgba32(r, g, b, (byte)alpha);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        for (var x = 0; x < subWidth; x++)
-                        {
-                            for (var y = 0; y < subHeight; y++)
-                            {
-                                int index = indices[x, y];
-                                int c = palette[indices[x, y]];
-                                var r = (byte)(c >> 16);
-                                var g = (byte)(c >> 8);
-                                var b = (byte)c;
-                                frameImage[x + offsetX, y + offsetY] = new Rgba32(r, g, b, (byte)(index == 0 ? 0 : 255));
-                            }
-                        }
-                    }
-                    spriteType.Image.Frames.AddFrame(frameImage.Frames.RootFrame);
+                    throw new InvalidDataException(
+                        $"Sprite {id} frame {i} sub-rectangle ({offsetX}, {offsetY}, {subWidth}x{subHeight}) exceeds canvas {width}x{height}.");
                 }
 
-                if (size > 0)
+                var flags = (SpriteType.Flags)stream.ReadUnsignedByte();
+                var isVertical = flags.HasFlag(SpriteType.Flags.Vertical);
+                var hasAlpha = flags.HasFlag(SpriteType.Flags.Alpha);
+                var pixels = new int[canvasPixels];
+
+                var outerLength = isVertical ? subWidth : subHeight;
+                var innerLength = isVertical ? subHeight : subWidth;
+
+                if (hasAlpha)
                 {
-                    spriteType.Image.Frames.RemoveFrame(0);
+                    for (var outer = 0; outer < outerLength; outer++)
+                    {
+                        for (var inner = 0; inner < innerLength; inner++)
+                        {
+                            var x = isVertical ? outer : inner;
+                            var y = isVertical ? inner : outer;
+                            var color = palette[stream.ReadUnsignedByte()];
+                            pixels[(y + offsetY) * width + (x + offsetX)] = color;
+                        }
+                    }
+
+                    for (var outer = 0; outer < outerLength; outer++)
+                    {
+                        for (var inner = 0; inner < innerLength; inner++)
+                        {
+                            var x = isVertical ? outer : inner;
+                            var y = isVertical ? inner : outer;
+                            var alpha = stream.ReadUnsignedByte();
+                            pixels[(y + offsetY) * width + (x + offsetX)] |= alpha << 24;
+                        }
+                    }
+                }
+                else
+                {
+                    for (var outer = 0; outer < outerLength; outer++)
+                    {
+                        for (var inner = 0; inner < innerLength; inner++)
+                        {
+                            var x = isVertical ? outer : inner;
+                            var y = isVertical ? inner : outer;
+                            var paletteIndex = stream.ReadUnsignedByte();
+                            var color = palette[paletteIndex];
+                            pixels[(y + offsetY) * width + (x + offsetX)] = paletteIndex == 0
+                                ? 0
+                                : unchecked((int)0xFF000000) | color;
+                        }
+                    }
                 }
 
-                return spriteType;
+                frames[i] = SpriteFrame.FromOwnedBuffer(width, height, pixels);
             }
-            catch
-            {
-                spriteType.Dispose();
-                throw;
-            }
+
+            return new SpriteType(id, width, height, frames);
         }
 
         public MemoryStream Encode(ISpriteType instance)
         {
             ArgumentNullException.ThrowIfNull(instance);
-            ValidateFormatLimits(instance.Image.Width, instance.Image.Height, instance.Image.Frames.Count);
-            foreach (var frame in instance.Image.Frames)
+            ValidateFormatLimits(instance.Width, instance.Height, instance.Frames.Count);
+            foreach (var frame in instance.Frames)
             {
                 if (frame.Width is < 1 or > ushort.MaxValue || frame.Height is < 1 or > ushort.MaxValue)
                 {
                     throw new ArgumentOutOfRangeException(nameof(instance), "Sprite frame dimensions must be between 1 and 65535 pixels.");
                 }
 
-                if (frame.Width != instance.Image.Width || frame.Height != instance.Image.Height)
+                if (frame.Width != instance.Width || frame.Height != instance.Height)
                 {
                     throw new IOException("All frames must have the same dimensions!");
                 }
@@ -177,81 +161,85 @@ namespace Hagalaz.Cache.Logic.Codecs
             const int maxPaletteEntries = byte.MaxValue + 1;
             var palette = new List<int> { 0 };
             var paletteMap = new Dictionary<int, byte>();
-            bool hasAlpha = false;
+            var hasAlpha = false;
 
-            foreach (var frame in instance.Image.Frames)
+            foreach (var frame in instance.Frames)
             {
-                for (int y = 0; y < frame.Height; y++)
+                var pixels = frame.Pixels.Span;
+                for (var i = 0; i < pixels.Length; i++)
                 {
-                    for (int x = 0; x < frame.Width; x++)
+                    var argb = pixels[i];
+                    var alpha = (byte)(argb >>> 24);
+                    if (alpha != 0 && alpha != 255)
                     {
-                        var rgba = frame[x, y];
-                        if (rgba.A != 0 && rgba.A != 255)
+                        hasAlpha = true;
+                    }
+
+                    if (alpha == 0)
+                    {
+                        continue;
+                    }
+
+                    var color = argb & 0x00FFFFFF;
+                    if (!paletteMap.ContainsKey(color))
+                    {
+                        if (palette.Count == maxPaletteEntries)
                         {
-                            hasAlpha = true;
+                            throw new ArgumentException(
+                                $"Sprite images support at most {maxPaletteEntries - 1} visible RGB colors plus the reserved transparent entry ({maxPaletteEntries} palette entries total).",
+                                nameof(instance));
                         }
 
-                        if (rgba.A == 0)
-                        {
-                            continue;
-                        }
-
-                        var color = rgba.R << 16 | rgba.G << 8 | rgba.B;
-                        if (!paletteMap.ContainsKey(color))
-                        {
-                            if (palette.Count == maxPaletteEntries)
-                            {
-                                throw new ArgumentException(
-                                    $"Sprite images support at most {maxPaletteEntries - 1} visible RGB colors plus the reserved transparent entry ({maxPaletteEntries} palette entries total).",
-                                    nameof(instance));
-                            }
-
-                            var paletteIndex = (byte)palette.Count;
-                            palette.Add(color);
-                            paletteMap.Add(color, paletteIndex);
-                        }
+                        var paletteIndex = (byte)palette.Count;
+                        palette.Add(color);
+                        paletteMap.Add(color, paletteIndex);
                     }
                 }
             }
 
-            var offsetsX = new int[instance.Image.Frames.Count];
-            var offsetsY = new int[instance.Image.Frames.Count];
-            var subWidths = new int[instance.Image.Frames.Count];
-            var subHeights = new int[instance.Image.Frames.Count];
+            var frameCount = instance.Frames.Count;
+            var offsetsX = new int[frameCount];
+            var offsetsY = new int[frameCount];
+            var subWidths = new int[frameCount];
+            var subHeights = new int[frameCount];
+            var canvasWidth = instance.Width;
+            var canvasHeight = instance.Height;
 
-            for (int i = 0; i < instance.Image.Frames.Count; i++)
+            for (var i = 0; i < frameCount; i++)
             {
-                var frame = instance.Image.Frames[i];
-
-                var (minX, minY, width, height) = GetBoundingBox(frame);
+                var pixels = instance.Frames[i].Pixels.Span;
+                var (minX, minY, subWidth, subHeight) = GetBoundingBox(pixels, canvasWidth, canvasHeight);
                 offsetsX[i] = minX;
                 offsetsY[i] = minY;
-                subWidths[i] = width;
-                subHeights[i] = height;
+                subWidths[i] = subWidth;
+                subHeights[i] = subHeight;
 
-                SpriteType.Flags flags = SpriteType.Flags.Vertical;
+                var flags = SpriteType.Flags.Vertical;
                 if (hasAlpha)
+                {
                     flags |= SpriteType.Flags.Alpha;
+                }
 
                 pixelDataStream.WriteByte((byte)flags);
 
-                for (var x = 0; x < width; x++)
+                for (var x = 0; x < subWidth; x++)
                 {
-                    for (var y = 0; y < height; y++)
+                    for (var y = 0; y < subHeight; y++)
                     {
-                        var rgba = frame[x + minX, y + minY];
-                        var color = rgba.R << 16 | rgba.G << 8 | rgba.B;
-                        pixelDataStream.WriteByte(rgba.A == 0 ? (byte)0 : paletteMap[color]);
+                        var argb = pixels[(y + minY) * canvasWidth + (x + minX)];
+                        var alpha = (byte)(argb >>> 24);
+                        pixelDataStream.WriteByte(alpha == 0 ? (byte)0 : paletteMap[argb & 0x00FFFFFF]);
                     }
                 }
 
                 if (hasAlpha)
                 {
-                    for (var x = 0; x < width; x++)
+                    for (var x = 0; x < subWidth; x++)
                     {
-                        for (var y = 0; y < height; y++)
+                        for (var y = 0; y < subHeight; y++)
                         {
-                            pixelDataStream.WriteByte(frame[x + minX, y + minY].A);
+                            var argb = pixels[(y + minY) * canvasWidth + (x + minX)];
+                            pixelDataStream.WriteByte((byte)(argb >>> 24));
                         }
                     }
                 }
@@ -262,17 +250,16 @@ namespace Hagalaz.Cache.Logic.Codecs
                 paletteDataStream.WriteMedInt(palette[i]);
             }
 
-            metaDataStream.WriteShort(instance.Image.Width);
-            metaDataStream.WriteShort(instance.Image.Height);
+            metaDataStream.WriteShort(canvasWidth);
+            metaDataStream.WriteShort(canvasHeight);
             metaDataStream.WriteByte(palette.Count - 1);
 
-            foreach(var val in offsetsX) metaDataStream.WriteShort(val);
-            foreach(var val in offsetsY) metaDataStream.WriteShort(val);
-            foreach(var val in subWidths) metaDataStream.WriteShort(val);
-            foreach(var val in subHeights) metaDataStream.WriteShort(val);
+            foreach (var val in offsetsX) metaDataStream.WriteShort(val);
+            foreach (var val in offsetsY) metaDataStream.WriteShort(val);
+            foreach (var val in subWidths) metaDataStream.WriteShort(val);
+            foreach (var val in subHeights) metaDataStream.WriteShort(val);
 
             var finalStream = new MemoryStream();
-
             pixelDataStream.Position = 0;
             paletteDataStream.Position = 0;
             metaDataStream.Position = 0;
@@ -281,42 +268,54 @@ namespace Hagalaz.Cache.Logic.Codecs
             paletteDataStream.CopyTo(finalStream);
             metaDataStream.CopyTo(finalStream);
 
-            finalStream.WriteShort(instance.Image.Frames.Count);
-
+            finalStream.WriteShort(frameCount);
             finalStream.Position = 0;
             return finalStream;
         }
 
-        internal static void ValidateFormatLimits(int width, int height, int frameCount)
+        public static void ValidateFormatLimits(int width, int height, int frameCount)
         {
-            if (width is < 1 or > ushort.MaxValue)
-            {
-                throw new ArgumentOutOfRangeException(nameof(width), width, $"Sprite width must be between 1 and {ushort.MaxValue} pixels.");
-            }
+            ValidateFormatLimit(width, "Sprite width", " pixels");
+            ValidateFormatLimit(height, "Sprite height", " pixels");
+            ValidateFormatLimit(frameCount, "Sprite frame count", null);
+        }
 
-            if (height is < 1 or > ushort.MaxValue)
+        private static void ValidateFormatLimit(
+            int value,
+            string label,
+            string? unit,
+            [CallerArgumentExpression(nameof(value))] string? paramName = null)
+        {
+            if (value is < 1 or > ushort.MaxValue)
             {
-                throw new ArgumentOutOfRangeException(nameof(height), height, $"Sprite height must be between 1 and {ushort.MaxValue} pixels.");
-            }
-
-            if (frameCount is < 1 or > ushort.MaxValue)
-            {
-                throw new ArgumentOutOfRangeException(nameof(frameCount), frameCount, $"Sprite frame count must be between 1 and {ushort.MaxValue}.");
+                throw new ArgumentOutOfRangeException(paramName, value, $"{label} must be between 1 and {ushort.MaxValue}{unit}.");
             }
         }
 
-        private (int, int, int, int) GetBoundingBox(ImageFrame<Rgba32> frame)
+        private static int[] ReadShorts(MemoryStream stream, int count)
         {
-            int minX = frame.Width;
-            int minY = frame.Height;
-            int maxX = 0;
-            int maxY = 0;
-
-            for (int y = 0; y < frame.Height; y++)
+            var values = new int[count];
+            for (var i = 0; i < count; i++)
             {
-                for (int x = 0; x < frame.Width; x++)
+                values[i] = stream.ReadUnsignedShort() & 0xFFFF;
+            }
+
+            return values;
+        }
+
+        private static (int MinX, int MinY, int Width, int Height) GetBoundingBox(ReadOnlySpan<int> pixels, int width, int height)
+        {
+            var minX = width;
+            var minY = height;
+            var maxX = 0;
+            var maxY = 0;
+
+            for (var y = 0; y < height; y++)
+            {
+                var rowOffset = y * width;
+                for (var x = 0; x < width; x++)
                 {
-                    if (frame[x, y].A != 0)
+                    if ((pixels[rowOffset + x] >>> 24) != 0)
                     {
                         if (x < minX) minX = x;
                         if (y < minY) minY = y;

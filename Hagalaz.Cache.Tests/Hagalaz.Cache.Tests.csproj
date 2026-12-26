@@ -29,6 +29,7 @@
     <ProjectReference Include="..\Hagalaz.Cache.Extensions\Hagalaz.Cache.Extensions.csproj" />
     <ProjectReference Include="..\Hagalaz.Cache.Abstractions\Hagalaz.Cache.Abstractions.csproj" />
     <Compile Include="..\TestSupport\MemoryFileStore.cs" Link="TestSupport\MemoryFileStore.cs" />
+    <Compile Include="..\TestSupport\RenderingTestCache.cs" Link="TestSupport\RenderingTestCache.cs" />
     <None Include="..\TestSupport\Fixtures\black-demon-animation.json" Link="Fixtures\black-demon-animation.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\TestSupport\Fixtures\maps\*" Link="Fixtures\maps\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\TestSupport\Fixtures\models\*" Link="Fixtures\models\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

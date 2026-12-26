@@ -1,18 +1,17 @@
-using Hagalaz.Services.Cache.Features.Containers;
-using Hagalaz.Services.Cache.Features.Containers.Dtos;
-using Hagalaz.Services.Cache.Features.Mutations;
-using Hagalaz.Services.Cache.Features.Mutations.Dtos;
-using Hagalaz.Services.Cache.Features.Models.Dtos;
-using System.Net.Http.Json;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
-
 using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Logic.Codecs;
 using Hagalaz.Cache.Models;
+using Hagalaz.Services.Cache.Features.Containers;
+using Hagalaz.Services.Cache.Features.Containers.Dtos;
 using Hagalaz.Services.Cache.Features.Models;
+using Hagalaz.Services.Cache.Features.Models.Dtos;
+using Hagalaz.Services.Cache.Features.Mutations;
+using Hagalaz.Services.Cache.Features.Mutations.Dtos;
+using Hagalaz.Services.Cache.Features.Rendering;
+using Hagalaz.Services.Cache.Tests.Features.Rendering;
 using Hagalaz.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,6 +20,8 @@ namespace Hagalaz.Services.Cache.Tests.Features;
 [TestClass]
 public sealed class TextureMaterialEndpointsTests
 {
+    private static int Argb(byte r, byte g, byte b, byte a = 255) => TestImageFactory.Argb(r, g, b, a);
+
     [TestMethod]
     public async Task MaterialRequest_ReturnsAppearanceAndUnverifiedEffectMetadata()
     {
@@ -73,18 +74,18 @@ public sealed class TextureMaterialEndpointsTests
     public async Task ImageRequest_SourceAlphaKeepsMasksForEffectsOneAndSeven(byte effectId, byte expectedAlpha)
     {
         var store = CreateStore(effectId, alphaMode: 0);
-        AddImage(store, 9, 1, new Rgba32(10, 20, 30, 40));
+        AddImage(store, 9, 1, Argb(10, 20, 30, 40));
         await using var app = await CacheServiceTestHost.StartAsync(store, group => group.MapTextureEndpoints());
         using var client = CacheServiceTestHost.CreateClient(app);
 
         using var plain = await client.GetAsync("/api/v1/cache/textures/0/image");
         using var scene = await client.GetAsync("/api/v1/cache/textures/0/image?sourceAlpha=true");
 
-        using var plainImage = Image.Load<Rgba32>(await plain.Content.ReadAsByteArrayAsync());
-        using var sceneImage = Image.Load<Rgba32>(await scene.Content.ReadAsByteArrayAsync());
-        Assert.AreEqual((byte)255, plainImage[0, 0].A);
-        Assert.AreEqual(expectedAlpha, sceneImage[0, 0].A);
-        Assert.AreEqual(new Rgba32(10, 20, 30, expectedAlpha), sceneImage[0, 0]);
+        var plainPixels = CacheImageCodec.DecodeArgb(await plain.Content.ReadAsByteArrayAsync()).Argb;
+        var scenePixels = CacheImageCodec.DecodeArgb(await scene.Content.ReadAsByteArrayAsync()).Argb;
+        Assert.AreEqual(255, plainPixels[0] >>> 24);
+        Assert.AreEqual(expectedAlpha, scenePixels[0] >>> 24);
+        Assert.AreEqual(Argb(10, 20, 30, expectedAlpha), scenePixels[0]);
         Assert.AreEqual(effectId is 1 or 7, plain.Headers.ETag!.Tag != scene.Headers.ETag!.Tag);
     }
 
@@ -92,7 +93,7 @@ public sealed class TextureMaterialEndpointsTests
     public async Task ImageRequest_IncludesCompleteMaterialWithoutChangingPngOrLegacyHeaders()
     {
         var store = CreateStore();
-        AddImage(store, 9, 2, new Rgba32(0, 0, 0, 255));
+        AddImage(store, 9, 2, Argb(0, 0, 0, 255));
         await using var app = await CacheServiceTestHost.StartAsync(store, group => group.MapTextureEndpoints());
         using var client = CacheServiceTestHost.CreateClient(app);
 
@@ -110,11 +111,10 @@ public sealed class TextureMaterialEndpointsTests
         Assert.AreEqual("1", response.Headers.GetValues("X-Texture-Alpha-Mode").Single());
         Assert.AreEqual("170", response.Headers.GetValues("X-Texture-Color-Blend").Single());
         Assert.AreEqual("25", response.Headers.GetValues("X-Texture-Brightness").Single());
-        using var image = Image.Load<Rgba32>(await response.Content.ReadAsByteArrayAsync());
-        Assert.AreEqual(2, image.Width);
-        Assert.AreEqual(1, image.Height);
-        Assert.AreEqual(new Rgba32(0, 0, 0, 0), image[0, 0]);
-        Assert.AreEqual(new Rgba32(0, 0, 0, 0), image[1, 0]);
+        var (width, height, pixels) = CacheImageCodec.DecodeArgb(await response.Content.ReadAsByteArrayAsync());
+        Assert.AreEqual((2, 1), (width, height));
+        Assert.AreEqual(0, pixels[0]);
+        Assert.AreEqual(0, pixels[1]);
     }
 
     [TestMethod]
@@ -125,7 +125,7 @@ public sealed class TextureMaterialEndpointsTests
     public async Task ImageRequest_MatchingValidatorReturnsEmptyNotModifiedWithMaterial(string condition)
     {
         var store = CreateStore();
-        AddImage(store, 9, 1, new Rgba32(100, 110, 120));
+        AddImage(store, 9, 1, Argb(100, 110, 120));
         await using var app = await CacheServiceTestHost.StartAsync(store, group => group.MapTextureEndpoints());
         using var client = CacheServiceTestHost.CreateClient(app);
         using var initial = await client.GetAsync("/api/v1/cache/textures/0/image");
@@ -135,6 +135,7 @@ public sealed class TextureMaterialEndpointsTests
         Assert.IsTrue(initial.Headers.CacheControl.NoCache);
         Assert.IsNotNull(initial.Headers.ETag);
         Assert.IsTrue(initial.Headers.ETag.IsWeak);
+        StringAssert.StartsWith(initial.Headers.ETag.Tag, "\"texture-png-v2");
         var etag = initial.Headers.ETag.ToString();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/cache/textures/0/image");
         request.Headers.TryAddWithoutValidation("If-None-Match", condition switch
@@ -161,7 +162,7 @@ public sealed class TextureMaterialEndpointsTests
     public async Task ImageRequest_ReusesSuccessfulOutputForUnconditionalGet()
     {
         var store = CreateStore();
-        AddImage(store, 9, 1, new Rgba32(100, 110, 120));
+        AddImage(store, 9, 1, Argb(100, 110, 120));
         await using var app = await CacheServiceTestHost.StartAsync(store, group => group.MapTextureEndpoints());
         using var client = CacheServiceTestHost.CreateClient(app);
 
@@ -181,7 +182,7 @@ public sealed class TextureMaterialEndpointsTests
     public async Task ImageRequest_RawTextureWriteEvictsCachedOutput()
     {
         var store = CreateStore();
-        AddImage(store, 9, 1, new Rgba32(100, 110, 120));
+        AddImage(store, 9, 1, Argb(100, 110, 120));
         await using var app = await CacheServiceTestHost.StartAsync(store, group =>
         {
             group.MapTextureEndpoints();
@@ -191,9 +192,8 @@ public sealed class TextureMaterialEndpointsTests
         using var initial = await client.GetAsync("/api/v1/cache/textures/0/image");
         Assert.AreEqual(HttpStatusCode.OK, initial.StatusCode);
 
-        using var image = new Image<Rgba32>(1, 1, new Rgba32(1, 2, 3));
-        using var bytes = new MemoryStream(); image.SaveAsPng(bytes);
-        using var container = new Container(new MemoryStream(bytes.ToArray()));
+        var bytes = TestImageFactory.SolidPng(1, 1, Argb(1, 2, 3));
+        using var container = new Container(new MemoryStream(bytes));
         using var write = await client.PostAsJsonAsync("/api/v1/cache/store/indexes/9/files/0/actions/write-raw",
             new WriteRawFileDto(Convert.ToBase64String(container.Encode())));
         Assert.AreEqual(HttpStatusCode.OK, write.StatusCode, await write.Content.ReadAsStringAsync());
@@ -209,7 +209,7 @@ public sealed class TextureMaterialEndpointsTests
     public async Task ImageRequest_ContainerWriteToTextureSourceEvictsCachedOutput(int indexId)
     {
         var store = CreateStore();
-        AddImage(store, 9, 1, new Rgba32(100, 110, 120));
+        AddImage(store, 9, 1, Argb(100, 110, 120));
         var table = new ReferenceTable(7, 1, 0, 1);
         var archive = new ReferenceTableEntry(0);
         archive.InitializeEntries(1); archive.AddEntry(0, new ReferenceTableChildEntry(0)); table.AddEntry(0, archive);
@@ -225,13 +225,10 @@ public sealed class TextureMaterialEndpointsTests
         using var initial = await client.GetAsync("/api/v1/cache/textures/0/image");
         Assert.AreEqual(HttpStatusCode.OK, initial.StatusCode);
 
-        // Rewrite the current texture image or material table with new bytes, keeping both decodable.
         byte[] payload;
         if (indexId == 9)
         {
-            using var image = new Image<Rgba32>(1, 1, new Rgba32(1, 2, 3));
-            using var bytes = new MemoryStream(); image.SaveAsPng(bytes);
-            payload = bytes.ToArray();
+            payload = TestImageFactory.SolidPng(1, 1, Argb(1, 2, 3));
         }
         else
         {
@@ -254,7 +251,7 @@ public sealed class TextureMaterialEndpointsTests
     public async Task ImageRequest_NonmatchingValidatorReturnsPng()
     {
         var store = CreateStore();
-        AddImage(store, 9, 1, new Rgba32(100, 110, 120));
+        AddImage(store, 9, 1, Argb(100, 110, 120));
         await using var app = await CacheServiceTestHost.StartAsync(store, group => group.MapTextureEndpoints());
         using var client = CacheServiceTestHost.CreateClient(app);
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/cache/textures/0/image");
@@ -264,8 +261,8 @@ public sealed class TextureMaterialEndpointsTests
 
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
         Assert.IsNotNull(response.Headers.ETag);
-        using var image = Image.Load<Rgba32>(await response.Content.ReadAsByteArrayAsync());
-        Assert.AreEqual(new Rgba32(100, 110, 120, 255), image[0, 0]);
+        var pixels = CacheImageCodec.DecodeArgb(await response.Content.ReadAsByteArrayAsync()).Argb;
+        Assert.AreEqual(Argb(100, 110, 120, 255), pixels[0]);
     }
 
     [TestMethod]
@@ -274,7 +271,7 @@ public sealed class TextureMaterialEndpointsTests
     public async Task ImageRequest_CacheMutationInvalidatesValidator(bool changeMaterial)
     {
         var store = CreateStore();
-        AddImage(store, 9, 1, new Rgba32(100, 110, 120));
+        AddImage(store, 9, 1, Argb(100, 110, 120));
         await using var app = await CacheServiceTestHost.StartAsync(store, group => group.MapTextureEndpoints());
         using var client = CacheServiceTestHost.CreateClient(app);
         using var initial = await client.GetAsync("/api/v1/cache/textures/0/image");
@@ -287,15 +284,13 @@ public sealed class TextureMaterialEndpointsTests
         {
             using var source = cache.Read(26, 0, 0);
             var data = source.ToArray();
-            data[3 + 3] = 90; // Brightness changes material semantics without changing image pixels.
+            data[3 + 3] = 90;
             cache.ReplaceArchiveMember(26, 0, 0, data);
         }
         else
         {
-            using var image = new Image<Rgba32>(1, 1, new Rgba32(200, 210, 220));
-            using var bytes = new MemoryStream();
-            image.SaveAsPng(bytes);
-            using var container = new Container(new MemoryStream(bytes.ToArray()));
+            var bytes = TestImageFactory.SolidPng(1, 1, Argb(200, 210, 220));
+            using var container = new Container(new MemoryStream(bytes));
             using var encoded = new MemoryStream(container.Encode());
             cache.WriteRawFile(9, 0, encoded);
         }
@@ -308,7 +303,7 @@ public sealed class TextureMaterialEndpointsTests
         Assert.IsNotNull(response.Headers.ETag);
         Assert.AreNotEqual(initial.Headers.ETag, response.Headers.ETag);
         var pixels = await response.Content.ReadAsByteArrayAsync();
-        using var decoded = Image.Load<Rgba32>(pixels);
+        var decoded = CacheImageCodec.DecodeArgb(pixels).Argb;
         if (changeMaterial)
         {
             Assert.AreNotEqual(oldMaterial, response.Headers.GetValues("X-Texture-Material").Single());
@@ -320,7 +315,7 @@ public sealed class TextureMaterialEndpointsTests
         else
         {
             Assert.AreEqual(oldMaterial, response.Headers.GetValues("X-Texture-Material").Single());
-            Assert.AreEqual(new Rgba32(200, 210, 220, 255), decoded[0, 0]);
+            Assert.AreEqual(Argb(200, 210, 220, 255), decoded[0]);
             CollectionAssert.AreNotEqual(oldPixels, pixels);
         }
     }
@@ -329,22 +324,23 @@ public sealed class TextureMaterialEndpointsTests
     public async Task HdrRequest_ReturnsFloatIntensitiesAndKeepsPngCompatible()
     {
         var store = CreateStore();
-        AddImage(store, 9, 1, new Rgba32(255, 128, 0, 255));
-        AddImage(store, 37, 1, new Rgba32(0, 8, 0, 255));
+        AddImage(store, 9, 1, Argb(255, 128, 0, 255));
+        AddImage(store, 37, 1, Argb(0, 8, 0, 255));
         await using var app = await CacheServiceTestHost.StartAsync(store, group => group.MapTextureEndpoints());
         using var client = CacheServiceTestHost.CreateClient(app);
         var result = await client.GetFromJsonAsync<GetTextureHdrDto>("/api/v1/cache/textures/0/hdr");
         Assert.IsNotNull(result);
-        Assert.AreEqual(1, result.Width); Assert.AreEqual(1, result.Height);
-        CollectionAssert.AreEqual(new[] {16.5f, 128/255f*16.5f, 0, 1}, result.Rgba);
+        Assert.AreEqual(1, result.Width);
+        Assert.AreEqual(1, result.Height);
+        CollectionAssert.AreEqual(new[] { 16.5f, 128 / 255f * 16.5f, 0, 1 }, result.Rgba);
         using var png = await client.GetAsync("/api/v1/cache/textures/0/image");
         Assert.AreEqual(HttpStatusCode.OK, png.StatusCode);
         Assert.AreEqual("image/png", png.Content.Headers.ContentType!.MediaType);
         Assert.AreEqual("1", png.Headers.GetValues("X-Texture-Alpha-Mode").Single());
         Assert.AreEqual("170", png.Headers.GetValues("X-Texture-Color-Blend").Single());
         Assert.AreEqual("25", png.Headers.GetValues("X-Texture-Brightness").Single());
-        using var decoded = Image.Load<Rgba32>(await png.Content.ReadAsByteArrayAsync());
-        Assert.AreEqual(new Rgba32(255, 128, 0, 255), decoded[0,0]);
+        var decoded = CacheImageCodec.DecodeArgb(await png.Content.ReadAsByteArrayAsync()).Argb;
+        Assert.AreEqual(Argb(255, 128, 0, 255), decoded[0]);
     }
 
     [TestMethod]
@@ -353,19 +349,18 @@ public sealed class TextureMaterialEndpointsTests
     public async Task HdrRequest_ReportsMissingOrMismatchedCompanion(bool mismatch, HttpStatusCode expected)
     {
         var store = CreateStore();
-        AddImage(store, 9, 1, new Rgba32(255, 255, 255));
-        if (mismatch) AddImage(store, 37, 2, new Rgba32(0, 8, 0));
+        AddImage(store, 9, 1, Argb(255, 255, 255));
+        if (mismatch) AddImage(store, 37, 2, Argb(0, 8, 0));
         await using var app = await CacheServiceTestHost.StartAsync(store, group => group.MapTextureEndpoints());
         using var client = CacheServiceTestHost.CreateClient(app);
         using var response = await client.GetAsync("/api/v1/cache/textures/0/hdr");
         Assert.AreEqual(expected, response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
-    private static void AddImage(MemoryFileStore store, int index, int width, Rgba32 pixel)
+    private static void AddImage(MemoryFileStore store, int index, int width, int pixel)
     {
-        using var image = new Image<Rgba32>(width, 1, pixel);
-        using var bytes = new MemoryStream(); image.SaveAsPng(bytes);
-        using var container = new Container(new MemoryStream(bytes.ToArray()));
+        var bytes = TestImageFactory.SolidPng(width, 1, pixel);
+        using var container = new Container(new MemoryStream(bytes));
         store.Set(index, 0, container.Encode());
     }
 

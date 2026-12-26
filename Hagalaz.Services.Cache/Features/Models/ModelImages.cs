@@ -1,4 +1,5 @@
 using Hagalaz.Cache.Logic.Rendering;
+using Hagalaz.Services.Cache.Features.Rendering;
 using Hagalaz.Services.Cache.Features.Types;
 
 namespace Hagalaz.Services.Cache.Features.Models;

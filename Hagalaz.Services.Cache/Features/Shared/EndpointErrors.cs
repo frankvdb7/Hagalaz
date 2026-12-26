@@ -7,7 +7,6 @@ using Hagalaz.Cache.Maps;
 using Hagalaz.Cache.Types;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using SixLabors.ImageSharp;
 
 namespace Hagalaz.Services.Cache.Features.Shared;
 
@@ -64,7 +63,7 @@ internal static class EndpointErrors
         return exception switch
         {
             // Cache content the decoders cannot read: an unsupported format or malformed data, not a client or server fault.
-            NotSupportedException or InvalidDataException or UnknownImageFormatException => TypedResults.Problem(
+            NotSupportedException or InvalidDataException => TypedResults.Problem(
                 title: "Unsupported cache data.",
                 detail: exception.Message,
                 statusCode: StatusCodes.Status422UnprocessableEntity),

@@ -1,6 +1,7 @@
 using System.Net;
 using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Extensions;
+using Hagalaz.Services.Cache.Features.Rendering;
 using Hagalaz.Services.Cache.Features.Shared;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -22,6 +23,7 @@ internal static class CacheServiceTestHost
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
         builder.Services.AddSingleton(store);
         builder.Services.AddGameCache();
+        builder.Services.AddCacheRendering();
         builder.Services.AddOutputCache();
         configureServices?.Invoke(builder.Services);
         builder.Services.AddProblemDetails();

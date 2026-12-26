@@ -1,7 +1,7 @@
 using Hagalaz.Cache.Abstractions;
 using Hagalaz.Cache.Abstractions.Logic.Codecs;
 using Hagalaz.Cache.Abstractions.Types;
-using Hagalaz.Cache.Logic.Rendering;
+using Hagalaz.Services.Cache.Features.Rendering;
 
 namespace Hagalaz.Services.Cache.Features.Models;
 

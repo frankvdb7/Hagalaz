@@ -1,110 +1,98 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using Hagalaz.Cache.Abstractions.Types;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
 
 namespace Hagalaz.Cache.Types
 {
     /// <summary>
-    /// 
+    /// Immutable cache sprite holding shared canvas dimensions and one or more straight-alpha ARGB frames.
     /// </summary>
-    /// <seealso cref="IType" />
-    public class SpriteType :  ISpriteType
+    public class SpriteType : ISpriteType
     {
-        private bool _disposed;
-
         /// <summary>
-        /// 
+        /// Per-frame storage flags in the revision-742 sprite format.
         /// </summary>
         [Flags]
         public enum Flags : byte
         {
-            /// <summary>
-            /// The vertical
-            /// </summary>
+            /// <summary>Pixels are stored column-major (x outer, y inner) rather than row-major.</summary>
             Vertical = 0x01,
-            /// <summary>
-            /// The alpha
-            /// </summary>
+
+            /// <summary>A separate alpha byte plane follows the palette indices.</summary>
             Alpha = 0x02
         }
 
-        /// <summary>
-        /// Gets the identifier.
-        /// </summary>
-        /// <value>
-        /// The identifier.
-        /// </value>
+        /// <inheritdoc />
         public int Id { get; }
-        /// <summary>
-        /// Gets the actual image.
-        /// </summary>
-        public Image<Rgba32> Image { get; private set; }
+
+        /// <inheritdoc />
+        public int Width { get; }
+
+        /// <inheritdoc />
+        public int Height { get; }
+
+        /// <inheritdoc />
+        public IReadOnlyList<SpriteFrame> Frames { get; }
 
         /// <summary>
-        /// Initializes a new instance of the <see cref="SpriteType"/> class.
+        /// Initializes a 1×1 transparent <see cref="SpriteType"/>.
         /// </summary>
-        /// <param name="id">The identifier.</param>
+        /// <param name="id">The sprite identifier.</param>
         public SpriteType(int id)
             : this(id, 1, 1)
         {
         }
 
         /// <summary>
-        /// Initializes a new instance of the <see cref="SpriteType"/> class with an image of the specified size.
+        /// Initializes a single-frame transparent <see cref="SpriteType"/> of the specified canvas size.
         /// </summary>
-        /// <param name="id">The identifier.</param>
-        /// <param name="width">The image width.</param>
-        /// <param name="height">The image height.</param>
+        /// <param name="id">The sprite identifier.</param>
+        /// <param name="width">The canvas width in pixels.</param>
+        /// <param name="height">The canvas height in pixels.</param>
         public SpriteType(int id, int width, int height)
         {
+            ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+            ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+
             Id = id;
-            Image = new Image<Rgba32>(width, height);
+            Width = width;
+            Height = height;
+            Frames = Array.AsReadOnly([SpriteFrame.FromOwnedBuffer(width, height, new int[checked(width * height)])]);
         }
 
         /// <summary>
-        /// Replaces the owned image with a copy of the supplied image, including every animation frame.
-        /// The caller retains ownership of <paramref name="sourceImage"/>.
+        /// Initializes a <see cref="SpriteType"/> from one or more uniformly sized frames.
         /// </summary>
-        /// <param name="sourceImage">The image to copy.</param>
-        public void ReplaceImage(Image<Rgba32> sourceImage)
+        /// <param name="id">The sprite identifier.</param>
+        /// <param name="width">The shared canvas width in pixels.</param>
+        /// <param name="height">The shared canvas height in pixels.</param>
+        /// <param name="frames">The ordered non-empty frame list.</param>
+        public SpriteType(int id, int width, int height, IReadOnlyList<SpriteFrame> frames)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            ArgumentNullException.ThrowIfNull(sourceImage);
+            ArgumentNullException.ThrowIfNull(frames);
+            ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+            ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
 
-            var replacement = sourceImage.Clone();
-            var previous = Image;
-            Image = replacement;
-            previous.Dispose();
-        }
-
-        /// <summary>
-        /// Sets the frame.
-        /// </summary>
-        /// <param name="index">The index.</param>
-        /// <param name="frame">The frame.</param>
-        public void InsertFrame(int index, ImageFrame<Rgba32> frame)
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            Image.Frames.InsertFrame(index, frame);
-            if (index == 0)
+            if (frames.Count == 0)
             {
-                Image.Mutate(x => x.Resize(frame.Width, frame.Height));
-            }
-        }
-
-        /// <inheritdoc />
-        public void Dispose()
-        {
-            if (_disposed)
-            {
-                return;
+                throw new ArgumentException("Sprite must contain at least one frame.", nameof(frames));
             }
 
-            Image.Dispose();
-            _disposed = true;
-        }
+            var copy = frames.ToArray();
+            for (var i = 0; i < copy.Length; i++)
+            {
+                var frame = copy[i] ?? throw new ArgumentException($"Sprite frame at index {i} is null.", nameof(frames));
+                if (frame.Width != width || frame.Height != height)
+                {
+                    throw new ArgumentException($"Sprite frame at index {i} dimensions {frame.Width}x{frame.Height} do not match canvas {width}x{height}.", nameof(frames));
+                }
+            }
 
+            Id = id;
+            Width = width;
+            Height = height;
+            Frames = Array.AsReadOnly(copy);
+        }
     }
 }

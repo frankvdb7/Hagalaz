@@ -1,4 +1,5 @@
 using Hagalaz.Cache.Logic.Rendering;
+using Hagalaz.TestSupport;
 using Xunit;
 
 namespace Hagalaz.Cache.Tests.Rendering;
@@ -35,12 +36,11 @@ public class ModelAssemblerTests
         new RenderingTestCache().Container(ModelAssembler.ModelIndex, 0, TexturedTriangleModel).Archive(index, 0, definitions);
 
     [Fact]
-    public void AddGameCache_RegistersTheRenderingModules()
+    public void AddGameCache_RegistersModelAssembler()
     {
         using var cache = new RenderingTestCache();
 
         Assert.NotNull(cache.Get<ModelAssembler>());
-        Assert.NotNull(cache.Get<ItemIconComposer>());
     }
 
     [Fact]
