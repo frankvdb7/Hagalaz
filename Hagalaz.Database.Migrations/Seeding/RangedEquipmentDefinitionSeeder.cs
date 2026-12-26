@@ -128,7 +128,6 @@ public sealed class RangedEquipmentDefinitionSeeder : IGameWorldSeeder
                 RangedAmmoFamily.BrutalBronzeArrow,
                 RangedAmmoFamily.BrutalIronArrow,
                 RangedAmmoFamily.BrutalSteelArrow,
-                RangedAmmoFamily.BrutalBlackArrow,
                 RangedAmmoFamily.BrutalMithrilArrow,
                 RangedAmmoFamily.BrutalAdamantineArrow,
                 RangedAmmoFamily.BrutalRuneArrow

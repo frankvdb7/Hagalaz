@@ -93,9 +93,8 @@ public sealed class RangedEquipmentCatalog : IRangedEquipmentCatalog, IStartupSe
         var arrowsBuilder = ImmutableArray.CreateBuilder<RangedAmmoDefinitionDto>();
         var boltsBuilder = ImmutableArray.CreateBuilder<RangedAmmoDefinitionDto>();
 
-        foreach (var entity in ammoList)
+        foreach (var ammo in ammoList.Select(entity => MapAndValidateAmmo(entity, ammoById, familyMetadata)))
         {
-            var ammo = MapAndValidateAmmo(entity, ammoById, familyMetadata);
             ammoById.Add(ammo.ItemId, ammo);
             if (ammo.Kind == RangedAmmoKind.Arrow)
             {

@@ -41,7 +41,7 @@ public sealed class RangedEquipmentDefinitionSeederTests
         await using var context = CreateContext();
         Assert.HasCount(24, await context.CombatRangedCompatibilityProfiles.AsNoTracking().ToListAsync());
         Assert.HasCount(104, await context.CombatRangedCompatibilityProfileWeapons.AsNoTracking().ToListAsync());
-        Assert.HasCount(23, await context.CombatRangedCompatibilityProfileExceptions.AsNoTracking().ToListAsync());
+        Assert.HasCount(22, await context.CombatRangedCompatibilityProfileExceptions.AsNoTracking().ToListAsync());
         Assert.HasCount(135, await context.CombatRangedAmmoDefinitions.AsNoTracking().ToListAsync());
     }
 

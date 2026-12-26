@@ -28,48 +28,12 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Crossbows
         }
 
         /// <summary>
-        ///     Check's if character has suitable crossbow ammo.
-        ///     In some cases of false it sends messages such as "There's no ammo left in your quiver."
-        /// </summary>
-        /// <returns></returns>
-        private static bool HasSuitableCrossbowAmmo(ICharacter character, int amount = 1)
-        {
-            var ammo = character.Equipment[EquipmentSlot.Arrow];
-            if (ammo == null || ammo.Count <= 0)
-            {
-                character.SendChatMessage("There's no ammo left in your quiver.");
-                return false;
-            }
-
-            if (ammo.Count < amount)
-            {
-                character.SendChatMessage("There's not enough ammo left in your quiver.");
-                return false;
-            }
-
-            var compatibility = character.Equipment[EquipmentSlot.Weapon]?.EquipmentDefinition.RangedWeaponCompatibility;
-            if (compatibility is null || compatibility.WeaponKind != RangedWeaponKind.Crossbow)
-            {
-                return false;
-            }
-
-            var ammoDefinition = ammo.EquipmentDefinition.RangedAmmoDefinition;
-            if (ammoDefinition is null || !compatibility.IsCompatibleWith(ammoDefinition))
-            {
-                character.SendChatMessage("This ammo is not suitable with your weapon.");
-                return false;
-            }
-
-            return true;
-        }
-
-        /// <summary>
         ///     Perform's crossbow attack.
         /// </summary>
         public void PerformCrossbowAttack(IItem item, ICharacter attacker, ICreature victim)
         {
             var ammo = attacker.Equipment[EquipmentSlot.Arrow];
-            if (!HasSuitableCrossbowAmmo(attacker) || ammo == null)
+            if (!Ammo.HasSuitableAmmo(attacker, RangedWeaponKind.Crossbow) || ammo == null)
             {
                 attacker.Combat.CancelTarget();
                 return;

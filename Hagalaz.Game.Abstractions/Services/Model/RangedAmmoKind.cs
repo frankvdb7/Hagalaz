@@ -18,20 +18,13 @@ public readonly record struct RangedAmmoKind
 
     public static bool TryParse(string? value, out RangedAmmoKind kind)
     {
-        if (string.Equals(value, Arrow.Value, StringComparison.Ordinal))
+        kind = value switch
         {
-            kind = Arrow;
-            return true;
-        }
-
-        if (string.Equals(value, Bolt.Value, StringComparison.Ordinal))
-        {
-            kind = Bolt;
-            return true;
-        }
-
-        kind = default;
-        return false;
+            "Arrow" => Arrow,
+            "Bolt" => Bolt,
+            _ => default
+        };
+        return !string.IsNullOrEmpty(kind._value);
     }
 
     public bool Equals(RangedAmmoKind other) => string.Equals(Value, other.Value, StringComparison.Ordinal);

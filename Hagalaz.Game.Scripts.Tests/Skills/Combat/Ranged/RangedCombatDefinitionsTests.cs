@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using Hagalaz.Game.Abstractions.Builders.Projectile;
 using Hagalaz.Game.Abstractions.Collections;
+using Hagalaz.Game.Abstractions.Factories;
 using Hagalaz.Game.Abstractions.Features.States;
 using Hagalaz.Game.Abstractions.Features.States.Effects;
 using Hagalaz.Game.Abstractions.Logic.Random;
@@ -90,12 +91,13 @@ public sealed class RangedCombatDefinitionsTests
         var factoryResults = new Dictionary<int, List<Type>>();
         using (var scope = provider.CreateScope())
         {
-            foreach (var factory in new[]
-                     {
-                         (Hagalaz.Game.Abstractions.Factories.IEquipmentScriptFactory)scope.ServiceProvider.GetRequiredService<EquipmentScriptMetaDataFactory>(),
-                         new ArrowEquipmentScriptFactory(catalog),
-                         new BoltEquipmentScriptFactory(catalog)
-                     })
+            IEquipmentScriptFactory[] factories =
+            [
+                scope.ServiceProvider.GetRequiredService<EquipmentScriptMetaDataFactory>(),
+                new ArrowEquipmentScriptFactory(catalog),
+                new BoltEquipmentScriptFactory(catalog)
+            ];
+            foreach (var factory in factories)
             {
                 await foreach (var (itemId, scriptType) in factory.GetScripts(CancellationToken.None))
                 {
@@ -175,11 +177,17 @@ public sealed class RangedCombatDefinitionsTests
             Item(9706, count: 5, ammoDef: ArrowDef(9706, RangedAmmoFamily.TrainingArrow)));
         Assert.IsTrue(Ammo.HasSuitableBowAmmo(training.Attacker));
 
-        // Ogre bow accepts brutal arrow
+        // Ogre bow accepts brutal rune arrow and preserves legacy rejection of black brutal (4788)
         var ogre = new RangedWorld(
-            Item(4827, weaponCompat: BowProfile(6, null, RangedAmmoFamily.BrutalBlackArrow)),
-            Item(4788, count: 5, ammoDef: ArrowDef(4788, RangedAmmoFamily.BrutalBlackArrow)));
+            Item(4827, weaponCompat: BowProfile(6, null, RangedAmmoFamily.BrutalRuneArrow)),
+            Item(4803, count: 5, ammoDef: ArrowDef(4803, RangedAmmoFamily.BrutalRuneArrow)));
         Assert.IsTrue(Ammo.HasSuitableBowAmmo(ogre.Attacker));
+
+        var ogreBlackBrutal = new RangedWorld(
+            Item(4827, weaponCompat: BowProfile(6, null, RangedAmmoFamily.BrutalRuneArrow)),
+            Item(4788, count: 5, ammoDef: ArrowDef(4788, RangedAmmoFamily.BrutalBlackArrow)));
+        Assert.IsFalse(Ammo.HasSuitableBowAmmo(ogreBlackBrutal.Attacker));
+        ogreBlackBrutal.Attacker.Received(1).SendChatMessage("This ammo is not suitable with your weapon.");
     }
 
     [TestMethod]

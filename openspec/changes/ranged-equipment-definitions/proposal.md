@@ -22,7 +22,7 @@ Implement GitHub issue #719 by migrating only server-owned missing Ranged conten
      - Enchanted bolt and bolt-rack base activation (proc) probabilities, including disabled (`0.0000`) effects.
 2. **Persistence & Seeding:**
    - Add `combat_ranged_ammo_definitions`, `combat_ranged_compatibility_profiles`, `combat_ranged_compatibility_profile_weapons`, and `combat_ranged_compatibility_profile_exceptions` tables via an additive schema-only EF Core migration.
-   - Seed all 135 ammo items (56 arrows, 79 bolts) and 24 compatibility profiles (104 weapon mappings, 23 exception rows) deterministically via `RangedEquipmentDefinitionSeeder` using insert-only semantics.
+   - Seed all 135 ammo items (56 arrows, 79 bolts) and 24 compatibility profiles (104 weapon mappings, 22 exception rows) deterministically via `RangedEquipmentDefinitionSeeder` using insert-only semantics.
 3. **Domain abstractions & hot-path preload:**
    - Add strongly typed `readonly record struct` value objects (`RangedWeaponKind`, `RangedAmmoKind`, `RangedAmmoFamily`), immutable read-only DTOs, and `IRangedEquipmentCatalog` to `Hagalaz.Game.Abstractions`.
    - Persist canonical value-object string keys (`varchar(32)` / `varchar(64)`) instead of numeric enum codes, matching Hagalaz's `ConstructionRoomKey` / `ConstructionFurnitureGroup` convention.

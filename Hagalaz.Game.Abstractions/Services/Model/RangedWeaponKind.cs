@@ -23,20 +23,13 @@ public readonly record struct RangedWeaponKind
 
     public static bool TryParse(string? value, out RangedWeaponKind kind)
     {
-        if (string.Equals(value, Bow.Value, StringComparison.Ordinal))
+        kind = value switch
         {
-            kind = Bow;
-            return true;
-        }
-
-        if (string.Equals(value, Crossbow.Value, StringComparison.Ordinal))
-        {
-            kind = Crossbow;
-            return true;
-        }
-
-        kind = default;
-        return false;
+            "Bow" => Bow,
+            "Crossbow" => Crossbow,
+            _ => default
+        };
+        return !string.IsNullOrEmpty(kind._value);
     }
 
     public bool Equals(RangedWeaponKind other) => string.Equals(Value, other.Value, StringComparison.Ordinal);

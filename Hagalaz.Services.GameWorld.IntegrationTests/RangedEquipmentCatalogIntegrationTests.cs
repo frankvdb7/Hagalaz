@@ -1,4 +1,3 @@
-using Hagalaz.Data;
 using Hagalaz.Database.Migrations.Seeding;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.GameWorld.Data;
@@ -19,27 +18,13 @@ public sealed class RangedEquipmentCatalogIntegrationTests
     [ClassInitialize]
     public static async Task InitializeAsync(TestContext _)
     {
-        _database = new MySqlBuilder("mysql:8.4")
-            .WithDatabase("hagalaz-gameworld-ranged-test")
-            .WithUsername("root")
-            .WithPassword("hagalaz-gameworld-ranged-test")
-            .WithCommand("--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci")
-            .Build();
-        await _database.StartAsync();
-
-        await using var context = CreateContext();
-        await context.Database.MigrateAsync();
+        _database = await GameWorldTestDatabase.StartAsync("hagalaz-gameworld-ranged-test");
+        await using var context = GameWorldTestDatabase.CreateContext(_database);
         await new RangedEquipmentDefinitionSeeder(context, NullLogger<RangedEquipmentDefinitionSeeder>.Instance).SeedAsync();
     }
 
     [ClassCleanup]
-    public static async Task CleanupAsync()
-    {
-        if (_database != null)
-        {
-            await _database.DisposeAsync();
-        }
-    }
+    public static Task CleanupAsync() => GameWorldTestDatabase.StopAsync(_database);
 
     [TestMethod]
     [Timeout(120000)]
@@ -73,7 +58,7 @@ public sealed class RangedEquipmentCatalogIntegrationTests
     [Timeout(120000)]
     public async Task LoadAsync_RejectsInvalidPersistedData()
     {
-        await using (var context = CreateContext())
+        await using (var context = GameWorldTestDatabase.CreateContext(_database!))
         {
             await context.CombatRangedAmmoDefinitions
                 .Where(a => a.ItemId == 9242)
@@ -88,21 +73,15 @@ public sealed class RangedEquipmentCatalogIntegrationTests
         }
         finally
         {
-            await using var context = CreateContext();
+            await using var context = GameWorldTestDatabase.CreateContext(_database!);
             await context.CombatRangedAmmoDefinitions
                 .Where(a => a.ItemId == 9242)
                 .ExecuteUpdateAsync(update => update.SetProperty(a => a.ActivationChance, 0.1500m));
         }
     }
 
-    private static ServiceProvider CreateServiceProvider()
-    {
-        var services = new ServiceCollection();
-        services.AddDbContext<HagalazDbContext>(options => options.UseMySQL(_database!.GetConnectionString()));
-        services.AddScoped<IRangedEquipmentDefinitionRepository, RangedEquipmentDefinitionRepository>();
-        return services.BuildServiceProvider();
-    }
-
-    private static HagalazDbContext CreateContext() =>
-        new(new DbContextOptionsBuilder<HagalazDbContext>().UseMySQL(_database!.GetConnectionString()).Options);
+    private static ServiceProvider CreateServiceProvider() =>
+        GameWorldTestDatabase.CreateServiceProvider(
+            _database!,
+            services => services.AddScoped<IRangedEquipmentDefinitionRepository, RangedEquipmentDefinitionRepository>());
 }

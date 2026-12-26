@@ -37,7 +37,7 @@ public sealed class RangedEquipmentCatalogTests
 
         Assert.HasCount(24, profiles);
         Assert.HasCount(104, model.WeaponsByItemId);
-        Assert.AreEqual(23, profiles.Sum(profile => profile.Exceptions.Count));
+        Assert.AreEqual(22, profiles.Sum(profile => profile.Exceptions.Count));
         Assert.HasCount(135, model.AmmoByItemId);
         Assert.HasCount(56, model.Arrows);
         Assert.HasCount(79, model.Bolts);
@@ -134,7 +134,7 @@ public sealed class RangedEquipmentCatalogTests
             Assert.IsTrue(CanFire(model, bow, 2866));
             Assert.IsTrue(CanFire(model, bow, 892)); // rune
             Assert.IsTrue(CanFire(model, bow, 4773)); // brutal bronze
-            Assert.IsTrue(CanFire(model, bow, 4788)); // brutal black
+            Assert.IsFalse(CanFire(model, bow, 4788)); // legacy GetArrowType lacked BlackBrutal branch (separate #626 fix)
             Assert.IsTrue(CanFire(model, bow, 4803)); // brutal rune
             Assert.IsFalse(CanFire(model, bow, 11212)); // dragon
         }

@@ -88,14 +88,26 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged
         }
 
         /// <summary>
-        ///     Determines whether [has suitable bow ammo] [the specified character].
+        ///     Determines whether the character has suitable bow ammunition equipped.
         /// </summary>
         /// <param name="character">The character.</param>
         /// <param name="amount">The amount.</param>
         /// <returns>
-        ///     <c>true</c> if [has suitable bow ammo] [the specified character]; otherwise, <c>false</c>.
+        ///     <c>true</c> if the character has suitable bow ammunition; otherwise, <c>false</c>.
         /// </returns>
-        public static bool HasSuitableBowAmmo(ICharacter character, int amount = 1)
+        public static bool HasSuitableBowAmmo(ICharacter character, int amount = 1) =>
+            HasSuitableAmmo(character, RangedWeaponKind.Bow, amount);
+
+        /// <summary>
+        ///     Determines whether the character has suitable ammunition equipped for the specified ranged weapon kind.
+        /// </summary>
+        /// <param name="character">The character.</param>
+        /// <param name="weaponKind">The expected ranged weapon kind.</param>
+        /// <param name="amount">The minimum ammunition count required.</param>
+        /// <returns>
+        ///     <c>true</c> if the character has compatible ammunition in sufficient quantity; otherwise, <c>false</c>.
+        /// </returns>
+        public static bool HasSuitableAmmo(ICharacter character, RangedWeaponKind weaponKind, int amount = 1)
         {
             var ammo = character.Equipment[EquipmentSlot.Arrow];
             if (ammo == null || ammo.Count <= 0)
@@ -111,7 +123,7 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged
             }
 
             var compatibility = character.Equipment[EquipmentSlot.Weapon]?.EquipmentDefinition.RangedWeaponCompatibility;
-            if (compatibility is null || compatibility.WeaponKind != RangedWeaponKind.Bow)
+            if (compatibility is null || compatibility.WeaponKind != weaponKind)
             {
                 return false;
             }
