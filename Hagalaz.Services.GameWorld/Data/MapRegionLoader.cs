@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Builders.Location;
@@ -34,7 +33,6 @@ namespace Hagalaz.Services.GameWorld.Data
         private readonly IGroundItemBuilder _groundItemBuilder;
         private readonly IGameObjectBuilder _gameObjectBuilder;
         private readonly INpcBuilder _npcBuilder;
-        private readonly IMapper _mapper;
         private readonly ILogger<MapRegionLoader> _logger;
         private readonly IEntityStore _entityStore;
 
@@ -48,7 +46,6 @@ namespace Hagalaz.Services.GameWorld.Data
             IGroundItemBuilder groundItemBuilder,
             IGameObjectBuilder gameObjectBuilder,
             INpcBuilder npcBuilder,
-            IMapper mapper,
             ILogger<MapRegionLoader> logger,
             IEntityStore entityStore)
         {
@@ -61,7 +58,6 @@ namespace Hagalaz.Services.GameWorld.Data
             _groundItemBuilder = groundItemBuilder;
             _gameObjectBuilder = gameObjectBuilder;
             _npcBuilder = npcBuilder;
-            _mapper = mapper;
             _logger = logger;
             _entityStore = entityStore;
         }
@@ -160,8 +156,25 @@ namespace Hagalaz.Services.GameWorld.Data
             Activity? activity,
             CancellationToken cancellationToken)
         {
-            var npcSpawns = await _mapper.ProjectTo<NpcSpawnDto>(_npcSpawnRepository.FindByBounds(min.X, min.Y, max.X, max.Y)).ToArrayAsync(cancellationToken);
-            var itemSpawns = await _mapper.ProjectTo<GroundItemSpawnDto>(_itemSpawnRepository.FindByBounds(min.X, min.Y, max.X, max.Y)).ToArrayAsync(cancellationToken);
+            var npcSpawns = await _npcSpawnRepository.FindByBounds(min.X, min.Y, max.X, max.Y)
+                .Select(src => new NpcSpawnDto
+                {
+                    NpcId = src.NpcId,
+                    Location = new Location(src.CoordX, src.CoordY, src.CoordZ, 0),
+                    MinimumBounds = new Location(src.MinCoordX, src.MinCoordY, src.MinCoordZ, 0),
+                    MaximumBounds = new Location(src.MaxCoordX, src.MaxCoordY, src.MaxCoordZ, 0),
+                    SpawnDirection = src.SpawnDirection
+                })
+                .ToArrayAsync(cancellationToken);
+            var itemSpawns = await _itemSpawnRepository.FindByBounds(min.X, min.Y, max.X, max.Y)
+                .Select(src => new GroundItemSpawnDto
+                {
+                    ItemID = src.ItemId,
+                    ItemCount = src.Count,
+                    RespawnTicks = (int)src.RespawnTicks,
+                    Location = new Location(src.CoordX, src.CoordY, src.CoordZ, 0)
+                })
+                .ToArrayAsync(cancellationToken);
             var template = await _templateLoader.LoadAsync(region.Id, region.XteaKeys, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 

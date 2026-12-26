@@ -3,7 +3,7 @@ using Hagalaz.Characters.Messages.Model;
 using Hagalaz.Services.GameWorld.Logic.Characters.Messages;
 using Hagalaz.Services.GameWorld.Logic.Characters.StateMachines;
 using Hagalaz.Services.GameWorld.Logic.Characters.States;
-using Hagalaz.Services.GameWorld.Profiles;
+using Hagalaz.Services.GameWorld.Features;
 using Hagalaz.Services.GameWorld.Services.Model;
 using MassTransit;
 using MassTransit.Testing;
@@ -18,7 +18,6 @@ namespace Hagalaz.Services.GameWorld.Tests
         public async Task Should_hydrate_character()
         {
             await using var provider = new ServiceCollection()
-            .AddAutoMapper(x => x.AddProfile<CharacterProfile>())
             .AddMassTransitTestHarness(x =>
             {
                 x.AddConsumer<CharacterRequestConsumer>();
@@ -41,8 +40,6 @@ namespace Hagalaz.Services.GameWorld.Tests
             Assert.IsNotNull(response.Message.Appearance);
             Assert.IsNotNull(response.Message.Appearance);
             Assert.AreEqual(41L, response.Message.SnapshotRevision);
-            var model = provider.GetRequiredService<AutoMapper.IMapper>().Map<CharacterModel>(response.Message);
-            Assert.AreEqual(41L, model.SnapshotRevision);
 
             var consumerHarness = harness.GetConsumerHarness<CharacterRequestConsumer>();
 
@@ -55,7 +52,6 @@ namespace Hagalaz.Services.GameWorld.Tests
         public async Task Should_not_hydrate_notfound_character()
         {
             await using var provider = new ServiceCollection()
-            .AddAutoMapper(x => x.AddProfile<CharacterProfile>())
             .AddMassTransitTestHarness(x =>
             {
                 x.AddConsumer<CharacterNotFoundRequestConsumer>();
@@ -84,7 +80,6 @@ namespace Hagalaz.Services.GameWorld.Tests
         public async Task Should_handle_multiple_hydrate_requests()
         {
             await using var provider = new ServiceCollection()
-                .AddAutoMapper(x => x.AddProfile<CharacterProfile>())
                 .AddMassTransitTestHarness(x =>
                 {
                     x.AddConsumer<CharacterRequestConsumer>();

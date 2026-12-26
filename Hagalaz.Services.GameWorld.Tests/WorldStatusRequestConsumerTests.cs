@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Configuration;
@@ -64,21 +63,6 @@ public sealed class WorldStatusRequestConsumerTests
 #pragma warning disable CA2012
         characterService.CountAsync().Returns(new ValueTask<int>(3));
 #pragma warning restore CA2012
-        var mapper = Substitute.For<IMapper>();
-        mapper.Map<WorldOnlineMessage.WorldSettings>(Arg.Any<World>()).Returns(new WorldOnlineMessage.WorldSettings
-        {
-            IsMembersOnly = true,
-            IsQuickChatEnabled = true,
-            IsPvP = false,
-            IsLootShareEnabled = true,
-            IsHighLighted = false
-        });
-        mapper.Map<WorldOnlineMessage.WorldLocation>(Arg.Any<World>()).Returns(new WorldOnlineMessage.WorldLocation
-        {
-            Name = "Local",
-            Flag = 0
-        });
-
         return new WorldStatusRequestConsumer(
             Options.Create(new WorldOptions
             {
@@ -89,7 +73,6 @@ public sealed class WorldStatusRequestConsumerTests
             }),
             characterService,
             worldRepository,
-            mapper,
             new WorldInstanceIdentity(),
             publishEndpoint);
     }

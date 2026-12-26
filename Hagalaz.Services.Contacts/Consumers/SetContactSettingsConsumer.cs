@@ -1,12 +1,9 @@
-﻿using AutoMapper;
-using Hagalaz.Contacts.Messages;
+﻿using Hagalaz.Contacts.Messages;
 using Hagalaz.Contacts.Messages.Model;
 using MassTransit;
 using Hagalaz.Exceptions;
 using Hagalaz.Services.Contacts.Services;
 using Hagalaz.Services.Contacts.Store;
-
-using Model_ContactSettingsDto = Hagalaz.Services.Contacts.Services.Model.ContactSettingsDto;
 
 namespace Hagalaz.Services.Contacts.Consumers
 {
@@ -16,25 +13,22 @@ namespace Hagalaz.Services.Contacts.Consumers
         private readonly ICharacterService _characterService;
         private readonly ContactSessionStore _contactSessionStore;
         private readonly WorldSessionStore _worldSessionStore;
-        private readonly IMapper _mapper;
 
-        public SetContactSettingsConsumer(IContactService contactService, 
-            ICharacterService characterService, 
-            ContactSessionStore contactSessionStore, 
-            WorldSessionStore worldSessionStore, 
-            IMapper mapper)
+        public SetContactSettingsConsumer(IContactService contactService,
+            ICharacterService characterService,
+            ContactSessionStore contactSessionStore,
+            WorldSessionStore worldSessionStore)
         {
             _contactService = contactService;
             _characterService = characterService;
             _contactSessionStore = contactSessionStore;
             _worldSessionStore = worldSessionStore;
-            _mapper = mapper;
         }
 
         public async Task Consume(ConsumeContext<SetContactSettingsRequest> context)
         {
             var message = context.Message;
-            var settings = _mapper.Map<Model_ContactSettingsDto>(message.Settings);
+            var settings = ContactMappings.ToModelSettings(message.Settings);
             var result = await _contactService.SetContactSettingsAsync(message.MasterId, settings);
             if (result.IsNotFound)
             {

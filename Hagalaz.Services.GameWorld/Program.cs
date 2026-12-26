@@ -10,7 +10,6 @@ using Hagalaz.Data.Extensions;
 using Microsoft.AspNetCore.Builder;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Scripts;
 using Hagalaz.Services.GameWorld.Providers;
 using Raido.Server.Extensions;
@@ -82,7 +81,7 @@ namespace Hagalaz.Services.GameWorld
 
             app.MapDefaultEndpoints();
 
-            startup.Configure(app, app.Environment, app.Services.GetRequiredService<IMapper>());
+            startup.Configure(app, app.Environment);
 
             await app.RunAsync();
         }

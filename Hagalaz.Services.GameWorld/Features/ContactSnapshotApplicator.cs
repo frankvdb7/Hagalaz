@@ -1,10 +1,10 @@
+using System.Linq;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Extensions;
 using Hagalaz.Game.Messages.Protocol;
 using Hagalaz.Game.Messages.Protocol.Model;
-using AutoMapper;
 
 namespace Hagalaz.Services.GameWorld.Features;
 
@@ -13,8 +13,7 @@ internal static class ContactSnapshotApplicator
     public static bool TryApply(
         GetContactsResponse response,
         IGameSession session,
-        IContactsFeature contacts,
-        IMapper mapper)
+        IContactsFeature contacts)
     {
         if (response.MasterId != session.MasterId ||
             response.SessionGeneration != session.SessionGeneration ||
@@ -23,8 +22,8 @@ internal static class ContactSnapshotApplicator
             return false;
         }
 
-        var friends = new List<Friend>(mapper.Map<IEnumerable<Friend>>(response.Friends) ?? []);
-        var ignores = new List<Ignore>(mapper.Map<IEnumerable<Ignore>>(response.Ignores) ?? []);
+        var friends = response.Friends.Select(ContactMappings.ToFriend).ToList();
+        var ignores = response.Ignores.Select(ContactMappings.ToIgnore).ToList();
         var onlineOwners = new List<ContactPresenceOwner>();
         foreach (var contact in response.Friends)
         {
@@ -43,7 +42,7 @@ internal static class ContactSnapshotApplicator
         contacts.ReplaceFriends(friends, onlineOwners, response.ObservationBoundary);
         contacts.Ignores.Set(ignores);
 
-        var friendContacts = new List<ContactDto>(mapper.Map<List<ContactDto>>(response.Friends) ?? []);
+        var friendContacts = response.Friends.Select(ContactMappings.ToProtocolContact).ToList();
         for (var i = 0; i < friendContacts.Count; i++)
         {
             var friendContact = friendContacts[i];
@@ -54,7 +53,7 @@ internal static class ContactSnapshotApplicator
         }
 
         session.SendMessage(new FriendsListMessage { Friends = friendContacts });
-        session.SendMessage(new IgnoreListMessage { Ignores = mapper.Map<List<ContactDto>>(response.Ignores) ?? [] });
+        session.SendMessage(new IgnoreListMessage { Ignores = response.Ignores.Select(ContactMappings.ToProtocolContact).ToList() });
         return true;
     }
 

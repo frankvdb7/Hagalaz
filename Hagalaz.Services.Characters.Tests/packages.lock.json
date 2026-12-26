@@ -84,16 +84,6 @@
           "Asp.Versioning.Http": "10.0.0"
         }
       },
-      "AutoMapper": {
-        "type": "Transitive",
-        "resolved": "16.2.0",
-        "contentHash": "PE8HgPc5BZJnAFwjvDTE72gWL6YrYib+V7+vxtLXDYz0CH/fFgbVcwLUC9UHk5ALwspZ6Vbmoo6PHvseIk/0ZA==",
-        "dependencies": {
-          "Microsoft.Extensions.Logging.Abstractions": "10.0.0",
-          "Microsoft.Extensions.Options": "10.0.0",
-          "Microsoft.IdentityModel.JsonWebTokens": "8.14.0"
-        }
-      },
       "BouncyCastle.Cryptography": {
         "type": "Transitive",
         "resolved": "2.6.2",
@@ -1351,12 +1341,6 @@
         "resolved": "0.8.8",
         "contentHash": "UIDFkA5DC3en3tOJ3Mof11yBx9kUQLsaeo/oFdvN6Bbkr9E9+VCqfIadHci8cu+I51K2Sl7XYWVl2R/mA75NBQ=="
       },
-      "hagalaz.automapper": {
-        "type": "Project",
-        "dependencies": {
-          "AutoMapper": "[16.2.0, )"
-        }
-      },
       "hagalaz.cache.abstractions": {
         "type": "Project"
       },
@@ -1435,9 +1419,7 @@
       "hagalaz.services.characters": {
         "type": "Project",
         "dependencies": {
-          "AutoMapper": "[16.2.0, )",
           "FluentResults": "[4.0.0, )",
-          "Hagalaz.AutoMapper": "[1.0.0, )",
           "Hagalaz.Characters.Messages": "[1.0.0, )",
           "Hagalaz.Data.Extensions": "[1.0.0, )",
           "Hagalaz.Exceptions": "[1.0.0, )",

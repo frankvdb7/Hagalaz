@@ -1,6 +1,5 @@
 ﻿using System.Buffers;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using MassTransit;
 using Microsoft.AspNetCore.Authorization;
@@ -22,17 +21,15 @@ namespace Hagalaz.Services.GameWorld.Hubs
         private readonly IRequestClient<AddContactRequest> _addContactRequestClient;
         private readonly IRequestClient<RemoveContactRequest> _removeContactRequestClient;
         private readonly IRequestClient<AddContactMessageRequest> _addContactMessageRequestClient;
-        private readonly IMapper _mapper;
         private readonly ILogger<ContactHub> _logger;
 
         public ContactHub(
             IRequestClient<AddContactRequest> addContactRequestClient, IRequestClient<RemoveContactRequest> removeContactRequestClient,
-            IRequestClient<AddContactMessageRequest> addContactMessageRequestClient, IMapper mapper, ILogger<ContactHub> logger)
+            IRequestClient<AddContactMessageRequest> addContactMessageRequestClient, ILogger<ContactHub> logger)
         {
             _addContactRequestClient = addContactRequestClient;
             _removeContactRequestClient = removeContactRequestClient;
             _addContactMessageRequestClient = addContactMessageRequestClient;
-            _mapper = mapper;
             _logger = logger;
         }
 
@@ -96,7 +93,7 @@ namespace Hagalaz.Services.GameWorld.Hubs
                     return;
                 }
                 var message = success.Message;
-                var friend = _mapper.Map<Friend>(message.Contact);
+                var friend = ContactMappings.ToFriend(message.Contact);
                 var onlineOwner = message.Contact.SessionGeneration is { } sessionGeneration
                     && message.Contact.SessionConnectionId is { } connectionId
                     ? new ContactPresenceOwner(
@@ -108,7 +105,7 @@ namespace Hagalaz.Services.GameWorld.Hubs
                     : null;
                 contacts.AddFriend(friend, onlineOwner, observationBoundary);
 
-                var friendContact = _mapper.Map<ContactDto>(message.Contact);
+                var friendContact = ContactMappings.ToProtocolContact(message.Contact);
                 var friendMessage = new FriendsListMessage
                 {
                     Friends = new List<ContactDto>
@@ -168,10 +165,10 @@ namespace Hagalaz.Services.GameWorld.Hubs
                     return;
                 }
                 var message = success.Message;
-                var ignore = _mapper.Map<Ignore>(message.Contact);
+                var ignore = ContactMappings.ToIgnore(message.Contact);
                 contacts.Ignores.Add(ignore);
 
-                var ignoreContact = _mapper.Map<ContactDto>(message.Contact);
+                var ignoreContact = ContactMappings.ToProtocolContact(message.Contact);
                 var ignoreMessage = new IgnoreListMessage
                 {
                     Ignores = new List<ContactDto>

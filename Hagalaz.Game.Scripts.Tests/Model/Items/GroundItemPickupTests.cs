@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -68,7 +67,6 @@ public sealed class GroundItemPickupTests
 
     private static MapRegion CreateRegion(IMapRegionService regionService)
     {
-        var mapper = new MapperConfiguration(cfg => { }, LoggerFactory.Create(_ => { })).CreateMapper();
         return new MapRegion(
             Location.Create(0, 0),
             new int[4],
@@ -76,7 +74,6 @@ public sealed class GroundItemPickupTests
             regionService,
             Substitute.For<IGameObjectBuilder>(),
             Substitute.For<IGroundItemBuilder>(),
-            mapper,
             new EntityStore());
     }
 }

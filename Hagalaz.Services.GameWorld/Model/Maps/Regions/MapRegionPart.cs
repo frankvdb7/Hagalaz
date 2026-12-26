@@ -1,5 +1,4 @@
 using System.Linq;
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -22,7 +21,6 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
     /// </summary>
     public class MapRegionPart : IMapRegionPart
     {
-        private readonly IMapper _mapper;
         private readonly IGroundItemBuilder _groundItemBuilder;
         private readonly IEntityStore _entityStore;
         private readonly Dictionary<int, List<IGroundItem>> _groundItems = new();
@@ -35,9 +33,8 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
         private readonly int _partY;
         private readonly int _z;
 
-        public MapRegionPart(IMapper mapper, IGroundItemBuilder groundItemBuilder, IEntityStore entityStore, int partX, int partY, int z)
+        public MapRegionPart(IGroundItemBuilder groundItemBuilder, IEntityStore entityStore, int partX, int partY, int z)
         {
-            _mapper = mapper;
             _groundItemBuilder = groundItemBuilder;
             _entityStore = entityStore;
             _partX = partX;
@@ -381,7 +378,7 @@ namespace Hagalaz.Services.GameWorld.Model.Maps.Regions
             });
             foreach (var update in updateables)
             {
-                var message = _mapper.Map<RaidoMessage>(update);
+                var message = RegionUpdateMappings.ToMessage(update);
                 character.Session.SendMessage(message);
                 update.OnUpdatedFor(character);
             }

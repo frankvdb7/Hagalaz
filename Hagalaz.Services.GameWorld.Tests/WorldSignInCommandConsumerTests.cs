@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Contacts.Messages.Model;
 using Hagalaz.Game.Abstractions.Model;
@@ -14,7 +13,6 @@ using Hagalaz.Services.GameWorld.Data;
 using Hagalaz.Services.GameWorld.Features;
 using Hagalaz.Services.GameWorld.Mediator.Consumers;
 using Hagalaz.Services.GameWorld.Network.Model;
-using Hagalaz.Services.GameWorld.Profiles;
 using Hagalaz.Services.GameWorld.Services;
 using Microsoft.AspNetCore.Http.Features;
 using MassTransit;
@@ -265,9 +263,6 @@ public sealed class WorldSignInCommandConsumerTests
                 return releaseResponse.Task;
             });
         var publishEndpoint = Substitute.For<IBus>();
-        var mapper = new MapperConfiguration(
-            configuration => configuration.AddProfile<ContactsProfile>(),
-            LoggerFactory.Create(_ => { })).CreateMapper();
         using var schedulerProvider = new ServiceCollection().BuildServiceProvider();
         using var scheduler = CreateScheduler(schedulerProvider);
         var consumer = CreateConsumer(
@@ -275,8 +270,7 @@ public sealed class WorldSignInCommandConsumerTests
             scheduler,
             Substitute.For<IGameSessionConnectionTerminator>(),
             contactsClient: contactsClient,
-            connectionService: connectionService,
-            mapper: mapper);
+            connectionService: connectionService);
 
         var consumeTask = consumer.Consume(CreateContext(new WorldSignInCommand(character)));
         await requestStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
@@ -350,8 +344,7 @@ public sealed class WorldSignInCommandConsumerTests
         IGameSessionConnectionTerminator connectionTerminator,
         WorldInstanceIdentity? identity = null,
         IRequestClient<GetContactsRequest>? contactsClient = null,
-        IGameConnectionService? connectionService = null,
-        IMapper? mapper = null) =>
+        IGameConnectionService? connectionService = null) =>
         new(
             publishEndpoint,
             contactsClient ?? CreateContactsClient(),
@@ -359,7 +352,6 @@ public sealed class WorldSignInCommandConsumerTests
             scheduler,
             connectionTerminator,
             connectionService ?? Substitute.For<IGameConnectionService>(),
-            mapper ?? Substitute.For<IMapper>(),
             identity ?? new WorldInstanceIdentity(),
             NullLogger<WorldSignInCommandConsumer>.Instance);
 

@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Game.Abstractions.Features.Chat;
 using Hagalaz.Game.Abstractions.Features.FriendsChat;
@@ -40,7 +39,7 @@ public sealed class ContactAddedConsumerTests
         };
         var (connectionService, connection) = CreateConnection(friend);
 
-        var consumer = new ContactAddedConsumer(connectionService, CreateMapper());
+        var consumer = new ContactAddedConsumer(connectionService);
         await consumer.Consume(CreateContext(CreateMessage(publisherMutual)));
 
         await connection.Received(1).SendMessage(Arg.Is<FriendsListMessage>(m =>
@@ -62,7 +61,7 @@ public sealed class ContactAddedConsumerTests
         FriendsListMessage? sent = null;
         await connection.SendMessage(Arg.Do<RaidoMessage>(m => sent = m as FriendsListMessage));
 
-        await new ContactAddedConsumer(connectionService, CreateMapper())
+        await new ContactAddedConsumer(connectionService)
             .Consume(CreateContext(CreateMessage(publisherMutual)));
 
         Assert.IsNotNull(sent);
@@ -100,7 +99,7 @@ public sealed class ContactAddedConsumerTests
         };
         var (connectionService, _) = CreateConnection(friend);
 
-        var consumer = new ContactAddedConsumer(connectionService, CreateMapper());
+        var consumer = new ContactAddedConsumer(connectionService);
         await consumer.Consume(CreateContext(CreateMessage(publisherMutual: true)));
 
         Assert.IsTrue(friend.AreMutualFriends);
@@ -118,7 +117,7 @@ public sealed class ContactAddedConsumerTests
         };
         var (connectionService, connection) = CreateConnection(friend, signedIn: false);
 
-        var consumer = new ContactAddedConsumer(connectionService, CreateMapper());
+        var consumer = new ContactAddedConsumer(connectionService);
         var offline = CreateMessage(publisherMutual: true);
         offline = offline with
         {
@@ -139,7 +138,7 @@ public sealed class ContactAddedConsumerTests
         Assert.IsFalse(feature.GetPresence(AdderId).IsOnline);
         var (connectionService, connection) = CreateConnection(feature);
 
-        await new ContactAddedConsumer(connectionService, CreateMapper())
+        await new ContactAddedConsumer(connectionService)
             .Consume(CreateContext(CreateMessage(publisherMutual: true)));
 
         await connection.Received(1).SendMessage(Arg.Is<FriendsListMessage>(m =>
@@ -155,7 +154,7 @@ public sealed class ContactAddedConsumerTests
         ApplyInitialSnapshot(feature, friend);
         var (connectionService, connection) = CreateConnection(feature);
 
-        await new ContactAddedConsumer(connectionService, CreateMapper())
+        await new ContactAddedConsumer(connectionService)
             .Consume(CreateContext(CreateMessage(publisherMutual: true)));
 
         await connection.Received(1).SendMessage(Arg.Is<FriendsListMessage>(m =>
@@ -171,7 +170,7 @@ public sealed class ContactAddedConsumerTests
         feature.TryApplySignOut(AdderId, 2, "newer");
         var (connectionService, connection) = CreateConnection(feature);
 
-        await new ContactAddedConsumer(connectionService, CreateMapper())
+        await new ContactAddedConsumer(connectionService)
             .Consume(CreateContext(CreateMessage(publisherMutual: true)));
 
         await connection.Received(1).SendMessage(Arg.Is<FriendsListMessage>(m =>
@@ -219,15 +218,7 @@ public sealed class ContactAddedConsumerTests
         session.MasterId.Returns(ReceiverId);
         session.SessionGeneration.Returns(1);
         session.ConnectionId.Returns("receiver");
-        var mapper = Substitute.For<IMapper>();
-        mapper.Map<IEnumerable<Friend>>(Arg.Any<object>()).Returns(new[] { friend });
-        mapper.Map<IEnumerable<Ignore>>(Arg.Any<object>()).Returns(Array.Empty<Ignore>());
-        mapper.Map<List<ContactDto>>(Arg.Any<object>())
-            .Returns(call => new List<ContactDto>());
-        mapper.Map<List<ContactDto>>(response.Friends)
-            .Returns(new List<ContactDto> { new() { MasterId = (int)AdderId, DisplayName = "Adder" } });
-
-        Assert.IsTrue(ContactSnapshotApplicator.TryApply(response, session, feature, mapper));
+        Assert.IsTrue(ContactSnapshotApplicator.TryApply(response, session, feature));
     }
 
     private static (IGameConnectionService Service, IGameConnection Connection) CreateConnection(Friend friend, bool signedIn = true) =>
@@ -258,23 +249,6 @@ public sealed class ContactAddedConsumerTests
             AreMutualFriends = publisherMutual
         },
         new Hagalaz.Contacts.Messages.Model.ContactDto { MasterId = ReceiverId, DisplayName = "Receiver" });
-
-    private static IMapper CreateMapper()
-    {
-        var mapper = Substitute.For<IMapper>();
-        mapper.Map<ContactDto>(Arg.Any<Hagalaz.Contacts.Messages.Model.ContactDto>()).Returns(call =>
-        {
-            var source = call.Arg<Hagalaz.Contacts.Messages.Model.ContactDto>();
-            return new ContactDto
-            {
-                MasterId = (int)source.MasterId,
-                DisplayName = source.DisplayName,
-                WorldId = source.WorldId,
-                WorldName = source.WorldName
-            };
-        });
-        return mapper;
-    }
 
     private static ConsumeContext<T> CreateContext<T>(T message) where T : class
     {

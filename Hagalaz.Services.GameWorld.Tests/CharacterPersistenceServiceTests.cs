@@ -1,6 +1,5 @@
 using Hagalaz.Characters.Messages;
 using Hagalaz.Data;
-using Hagalaz.Services.GameWorld.Profiles;
 using Hagalaz.Services.GameWorld.Services;
 using Hagalaz.Services.GameWorld.Services.Model;
 using MassTransit;
@@ -27,16 +26,10 @@ public sealed class CharacterPersistenceServiceTests
             .Do(callInfo => publishedCommands.Add(callInfo.Arg<PersistCharacterCommand>()!));
 
         await using var dbContext = CreateSharedDbContext();
-        using var mapperProvider = new ServiceCollection()
-            .AddLogging()
-            .AddAutoMapper(configuration => configuration.AddProfile<CharacterProfile>())
-            .BuildServiceProvider();
-        var mapper = mapperProvider.GetRequiredService<AutoMapper.IMapper>();
         var state = new CharacterPersistenceState();
         state.Initialize(42, 100, LifecycleGeneration);
         var service = new CharacterPersistenceService(
             NullLogger<CharacterPersistenceService>.Instance,
-            mapper,
             publishEndpoint,
             dbContext,
             state);
@@ -362,7 +355,6 @@ public sealed class CharacterPersistenceServiceTests
     private sealed class PersistenceHarness : IAsyncDisposable
     {
         private readonly HagalazDbContext _dbContext;
-        private readonly ServiceProvider _mapperProvider;
 
         public PersistenceHarness(long initialRevision = 0)
         {
@@ -391,14 +383,8 @@ public sealed class CharacterPersistenceServiceTests
                 .Returns(_ => SaveChangesException is null
                     ? Task.FromResult(1)
                     : Task.FromException<int>(SaveChangesException));
-            _mapperProvider = new ServiceCollection()
-                .AddLogging()
-                .AddAutoMapper(configuration => configuration.AddProfile<CharacterProfile>())
-                .BuildServiceProvider();
-
             Service = new CharacterPersistenceService(
                 NullLogger<CharacterPersistenceService>.Instance,
-                _mapperProvider.GetRequiredService<AutoMapper.IMapper>(),
                 PublishEndpoint,
                 _dbContext,
                 State);
@@ -413,11 +399,7 @@ public sealed class CharacterPersistenceServiceTests
         public Exception? SaveChangesException { get; set; }
         public Func<PersistCharacterCommand, CancellationToken, Task>? PublishHandler { get; set; }
 
-        public async ValueTask DisposeAsync()
-        {
-            _mapperProvider.Dispose();
-            await _dbContext.DisposeAsync();
-        }
+        public ValueTask DisposeAsync() => _dbContext.DisposeAsync();
     }
 
     private static DbContextOptions<HagalazDbContext> CreateDbContextOptions() =>

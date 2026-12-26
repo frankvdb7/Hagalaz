@@ -1,5 +1,4 @@
 #pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Exceptions;
 using Hagalaz.Services.Contacts.Consumers;
@@ -20,7 +19,6 @@ public sealed class AddContactMessageConsumerTests
 
     private IContactService _contactService = null!;
     private ICharacterService _characterService = null!;
-    private IMapper _mapper = null!;
     private ConsumeContext<AddContactMessageRequest> _context = null!;
     private AddContactMessageConsumer _consumer = null!;
 
@@ -29,7 +27,6 @@ public sealed class AddContactMessageConsumerTests
     {
         _contactService = Substitute.For<IContactService>();
         _characterService = Substitute.For<ICharacterService>();
-        _mapper = Substitute.For<IMapper>();
 
         var contactSessions = new ContactSessionStore();
         contactSessions.TrySetNewerSession(new ContactSessionContext(ReceiverId, 1, "World 1", 1, "receiver"));
@@ -40,7 +37,6 @@ public sealed class AddContactMessageConsumerTests
         var sender = new CharacterDto { MasterId = SenderId, DisplayName = "Sender" };
         _characterService.FindCharacterByDisplayName("Receiver").Returns(_ => ValueTask.FromResult<CharacterDto?>(receiver));
         _characterService.FindCharacterByIdAsync(SenderId).Returns(_ => ValueTask.FromResult<CharacterDto?>(sender));
-        _mapper.Map<ContactMessageNotification.SenderDto>(sender).Returns(new ContactMessageNotification.SenderDto { MasterId = SenderId, DisplayName = "Sender" });
 
         _context = Substitute.For<ConsumeContext<AddContactMessageRequest>>();
         _context.Message.Returns(new AddContactMessageRequest
@@ -48,7 +44,7 @@ public sealed class AddContactMessageConsumerTests
             MasterId = SenderId, ContactDisplayName = "Receiver", MessageLength = 1, MessagePayload = [1]
         });
 
-        _consumer = new AddContactMessageConsumer(_characterService, _contactService, contactSessions, worldSessions, _mapper);
+        _consumer = new AddContactMessageConsumer(_characterService, _contactService, contactSessions, worldSessions);
     }
 
     [TestMethod]

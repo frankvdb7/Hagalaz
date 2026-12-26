@@ -4,7 +4,6 @@ using Hagalaz.Characters.Messages;
 using Hagalaz.Characters.Messages.Model;
 using Hagalaz.Services.GameWorld.Extensions;
 using Hagalaz.Services.GameWorld.Logic.Characters.Messages;
-using Hagalaz.Services.GameWorld.Profiles;
 using Hagalaz.Services.GameWorld.Services;
 using MassTransit;
 using Microsoft.Extensions.DependencyInjection;
@@ -84,7 +83,6 @@ public sealed class CharacterHydrationEndpointIntegrationTests
 
     private static ServiceProvider CreateWorld(Uri address, WorldInstanceIdentity identity) => new ServiceCollection()
         .AddLogging(logging => logging.AddConsole())
-        .AddAutoMapper(configuration => configuration.AddProfile<CharacterProfile>())
         .AddMassTransit(registration =>
         {
             registration.AddWorldCharacterHydration(identity);

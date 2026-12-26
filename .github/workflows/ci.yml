@@ -177,7 +177,6 @@ jobs:
 
   semantic-clones:
     name: C# Semantic Clone Report
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:
@@ -191,6 +190,7 @@ jobs:
 
       - name: Find changed C# files
         id: changed
+        if: github.event_name == 'pull_request'
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -201,14 +201,29 @@ jobs:
           fi
 
       - name: Cache jscpd model and embeddings
-        if: steps.changed.outputs.has_changes == 'true'
+        if: github.event_name == 'push' || steps.changed.outputs.has_changes == 'true'
         uses: actions/cache@v6
         with:
           path: ~/.cache/jscpd
-          key: jscpd-5.4.3-semantic-${{ runner.os }}-${{ github.event.pull_request.number }}
+          key: jscpd-5.4.3-semantic-${{ runner.os }}-${{ github.event_name == 'pull_request' && format('pr-{0}-{1}', github.event.pull_request.number, github.sha) || format('main-{0}', github.sha) }}
+          restore-keys: |
+            jscpd-5.4.3-semantic-${{ runner.os }}-${{ github.event_name == 'pull_request' && format('pr-{0}-', github.event.pull_request.number) || 'main-' }}
+            jscpd-5.4.3-semantic-${{ runner.os }}-main-
+
+      - name: Warm C# semantic clone cache on main
+        if: github.event_name == 'push'
+        uses: kucherenko/jscpd@b82d84186389590fed0813d005391f3b8147dcfa # v5.4.3
+        with:
+          version: '5.4.3'
+          config: .jscpd.json
+          extra-args: --semantic --semantic-download --semantic-scope same --kind semantic
+          threshold: '100'
+          reporters: json
+          output: semantic-report
+          upload-sarif: false
 
       - name: Scan C# semantic clones
-        if: steps.changed.outputs.has_changes == 'true'
+        if: github.event_name == 'pull_request' && steps.changed.outputs.has_changes == 'true'
         uses: kucherenko/jscpd@b82d84186389590fed0813d005391f3b8147dcfa # v5.4.3
         with:
           version: '5.4.3'
@@ -221,7 +236,7 @@ jobs:
           upload-sarif: false
 
       - name: Keep new semantic matches that touch changed files
-        if: steps.changed.outputs.has_changes == 'true'
+        if: github.event_name == 'pull_request' && steps.changed.outputs.has_changes == 'true'
         shell: bash
         run: |
           # jscpd marks clones absent from the baseline as errors in SARIF.
@@ -237,7 +252,7 @@ jobs:
           echo "$count new semantic clone matches touch changed C# files." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload semantic clone report
-        if: steps.changed.outputs.has_changes == 'true'
+        if: github.event_name == 'pull_request' && steps.changed.outputs.has_changes == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: new-semantic-clones
@@ -245,6 +260,7 @@ jobs:
 
       - name: Upload semantic clone SARIF
         if: >-
+          github.event_name == 'pull_request' &&
           steps.changed.outputs.has_changes == 'true' &&
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.event.pull_request.user.login != 'dependabot[bot]'

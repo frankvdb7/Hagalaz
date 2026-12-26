@@ -1,6 +1,4 @@
-﻿using AutoMapper;
-using Hagalaz.Characters.Messages;
-using Hagalaz.Characters.Messages.Model;
+﻿using Hagalaz.Characters.Messages;
 using Hagalaz.Services.GameWorld.Logic.Characters.Messages;
 using Hagalaz.Services.GameWorld.Logic.Characters.States;
 using MassTransit;
@@ -9,7 +7,7 @@ namespace Hagalaz.Services.GameWorld.Logic.Characters.StateMachines
 {
     public class CharacterDehydrationStateMachine : MassTransitStateMachine<CharacterDehydrationState>
     {
-        public CharacterDehydrationStateMachine(IMapper mapper)
+        public CharacterDehydrationStateMachine()
         {
             InstanceState(x => x.CurrentState);
 
@@ -41,18 +39,18 @@ namespace Hagalaz.Services.GameWorld.Logic.Characters.StateMachines
                     })
                     .Request(RequestUpdateCharacter, context =>
                     {
-                        var appearance = mapper.Map<AppearanceDto>(context.Saga.Appearance);
-                        var details = mapper.Map<DetailsDto>(context.Saga.Details);
-                        var statistics = mapper.Map<StatisticsDto>(context.Saga.Statistics);
-                        var items = mapper.Map<ItemCollectionDto>(context.Saga.ItemCollection);
-                        var familiar = mapper.Map<FamiliarDto>(context.Saga.Familiar);
-                        var notes = mapper.Map<NotesDto>(context.Saga.Notes);
-                        var profile = mapper.Map<ProfileDto>(context.Saga.Profile);
-                        var itemAppearanceCollection = mapper.Map<ItemAppearanceCollectionDto>(context.Saga.ItemAppearanceCollection);
-                        var farming = mapper.Map<FarmingDto>(context.Saga.Farming);
-                        var slayer = mapper.Map<SlayerDto>(context.Saga.Slayer);
-                        var music = mapper.Map<MusicDto>(context.Saga.Music);
-                        var state = mapper.Map<StateDto>(context.Saga.State);
+                        var appearance = CharacterModelMappings.ToMessage(context.Saga.Appearance);
+                        var details = CharacterModelMappings.ToMessage(context.Saga.Details);
+                        var statistics = CharacterModelMappings.ToMessage(context.Saga.Statistics);
+                        var items = CharacterModelMappings.ToMessage(context.Saga.ItemCollection);
+                        var familiar = CharacterModelMappings.ToMessage(context.Saga.Familiar);
+                        var notes = CharacterModelMappings.ToMessage(context.Saga.Notes);
+                        var profile = CharacterModelMappings.ToMessage(context.Saga.Profile);
+                        var itemAppearanceCollection = CharacterModelMappings.ToMessage(context.Saga.ItemAppearanceCollection);
+                        var farming = CharacterModelMappings.ToMessage(context.Saga.Farming);
+                        var slayer = CharacterModelMappings.ToMessage(context.Saga.Slayer);
+                        var music = CharacterModelMappings.ToMessage(context.Saga.Music);
+                        var state = CharacterModelMappings.ToMessage(context.Saga.State);
                         return new UpdateCharacterRequest(context.Saga.CorrelationId, context.Saga.MasterId, appearance, details, statistics, items, familiar, music, farming, slayer, notes, profile, itemAppearanceCollection, state, context.Saga.SnapshotRevision)
                         {
                             HousePlan = context.Message.HousePlan

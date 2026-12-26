@@ -1,4 +1,3 @@
-using AutoMapper;
 using MassTransit;
 using Hagalaz.Data.Extensions;
 using Hagalaz.Services.Contacts.Consumers;
@@ -54,18 +53,10 @@ namespace Hagalaz.Services.Contacts
             builder.Services.AddScoped<ICharacterService, CharacterService>();
             builder.Services.AddScoped<IContactSessionService, ContactSessionService>();
 
-            builder.Services.AddAutoMapper(_ => { }, typeof(Program));
-
             var app = builder.Build();
 
             // aspire
             app.UseServiceDefaults();
-
-            if (app.Environment.IsDevelopment())
-            {
-                var mapper = app.Services.GetRequiredService<IMapper>();
-                mapper.ConfigurationProvider.AssertConfigurationIsValid();
-            }
 
             await app.RunAsync();
         }

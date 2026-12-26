@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Mediator;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -168,7 +167,6 @@ public sealed class WorldStatusServiceShutdownTests
         services.AddLogging();
         services.AddSingleton(bus);
         services.AddSingleton(mediator);
-        services.AddSingleton(Substitute.For<IMapper>());
         services.AddSingleton(identity);
         services.AddSingleton(lifecycle);
         services.AddSingleton<WorldRegistrationStore>();

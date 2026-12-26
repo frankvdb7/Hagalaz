@@ -1,6 +1,5 @@
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Characters.Messages;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -23,7 +22,6 @@ namespace Hagalaz.Services.GameWorld.Services;
 public sealed class WorldSessionAdmissionService : IWorldSessionAdmissionService
 {
     private readonly ILogger<WorldSessionAdmissionService> _logger;
-    private readonly IMapper _mapper;
     private readonly ICharacterService _characterService;
     private readonly ICharacterFactory _characterFactory;
     private readonly ICharacterHydrationService _characterHydrationService;
@@ -35,7 +33,6 @@ public sealed class WorldSessionAdmissionService : IWorldSessionAdmissionService
 
     public WorldSessionAdmissionService(
         ILogger<WorldSessionAdmissionService> logger,
-        IMapper mapper,
         ICharacterService characterService,
         ICharacterFactory characterFactory,
         ICharacterHydrationService characterHydrationService,
@@ -46,7 +43,6 @@ public sealed class WorldSessionAdmissionService : IWorldSessionAdmissionService
         IGameWorkerExecution gameWorkerExecution)
     {
         _logger = logger;
-        _mapper = mapper;
         _characterService = characterService;
         _characterFactory = characterFactory;
         _characterHydrationService = characterHydrationService;
@@ -94,10 +90,7 @@ public sealed class WorldSessionAdmissionService : IWorldSessionAdmissionService
 
             if (response.Is<CharacterHydrated>(out var hydrated))
             {
-                characterModel = _mapper.Map<CharacterModel>(hydrated.Message) with
-                {
-                    Claims = _mapper.Map<HydratedClaims>(authenticationProperties)
-                };
+                characterModel = CharacterModelMappings.ToCharacterModel(hydrated.Message, authenticationProperties);
             }
             else
             {

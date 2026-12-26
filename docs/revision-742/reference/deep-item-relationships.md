@@ -5,7 +5,7 @@
 ## 1. Source of truth and three distinct identities
 
 - **Type:** `Hagalaz.Cache/Types/ItemType.cs` decoded by `ItemTypeCodec`, index **19**, shard `group = id >> 8`, `file = id & 255`. Export only present reference-table subfiles, not `ArchiveSize` placeholders.
-- **Server override:** `Hagalaz.Data/Entities/ItemDefinition.cs`, joined in `ItemDefinitionProvider`. Fields: name, examine, trade price, low/high alchemy value, tradeable flag, weight. The AutoMapper `ItemProfile` keeps explicit server fields separate from cache properties.
+- **Server override:** `Hagalaz.Data/Entities/ItemDefinition.cs`, joined in `ItemDefinitionProvider`. Fields: name, examine, trade price, low/high alchemy value, tradeable flag, weight. `ItemDefinition.ApplyDatabaseDefinition` keeps explicit server fields separate from cache properties.
 - **Runtime item instance:** ID + stack count + `ExtraData`/equipment/container ownership. Charge state and lifetime are **instance** properties; don't assign charge counts to a static type row or equate instance identity with definition ID.
 - Useful numeric script references: [281 source-registered item IDs](../data/catalogs/item-script-registrations.csv). These are script attributes, not a complete cache listing.
 

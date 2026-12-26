@@ -1,5 +1,4 @@
 using System.Reflection;
-using AutoMapper;
 using Hagalaz.Characters.Messages;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -349,10 +348,6 @@ public sealed class WorldSessionAdmissionServiceTests
 
     private static Fixture CreateFixture(bool commitResult, IRsTaskService? scheduler = null)
     {
-        var mapper = Substitute.For<IMapper>();
-        mapper.Map<CharacterModel>(Arg.Any<CharacterHydrated>()).Returns(new CharacterModel { SnapshotRevision = 7 });
-        mapper.Map<HydratedClaims>(Arg.Any<AuthenticationProperties>()).Returns(new HydratedClaims());
-
         var character = Substitute.For<ICharacter>();
         var characterFactory = Substitute.For<ICharacterFactory>();
         characterFactory.Create(Arg.Any<IGameSession>(), Arg.Any<IGameClient>()).Returns(character);
@@ -392,7 +387,8 @@ public sealed class WorldSessionAdmissionServiceTests
             Notes = null!,
             Profile = null!,
             ItemAppearanceCollection = null!,
-            State = null!
+            State = null!,
+            SnapshotRevision = 7
         });
         var hydrateClient = Substitute.For<IRequestClient<HydrateCharacter>>();
         hydrateClient.GetResponse<CharacterHydrated, CharacterNotFound>(
@@ -407,7 +403,6 @@ public sealed class WorldSessionAdmissionServiceTests
         workerExecution.ExecutionCompleted.Returns(workerCompleted.Task);
         var service = new WorldSessionAdmissionService(
             NullLogger<WorldSessionAdmissionService>.Instance,
-            mapper,
             characterService,
             characterFactory,
             hydration,

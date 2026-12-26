@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Text;
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Exceptions;
 using Hagalaz.Game.Abstractions.Model;
@@ -225,7 +224,7 @@ public sealed class ContactHubTests
             var context = Substitute.For<RaidoCallerContext>();
             context.Features.Returns(features);
 
-            Hub = new ContactHub(AddContactClient, RemoveContactClient, AddContactMessageClient, Substitute.For<IMapper>(), Logger);
+            Hub = new ContactHub(AddContactClient, RemoveContactClient, AddContactMessageClient, Logger);
             typeof(RaidoHub).GetProperty(nameof(RaidoHub.Context), BindingFlags.Instance | BindingFlags.Public)!.SetValue(Hub, context);
             typeof(RaidoHub).GetProperty(nameof(RaidoHub.Clients), BindingFlags.Instance | BindingFlags.Public)!.SetValue(Hub, clients);
         }

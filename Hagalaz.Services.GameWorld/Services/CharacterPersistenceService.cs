@@ -1,6 +1,5 @@
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Characters.Messages;
 using Hagalaz.Characters.Messages.Model;
 using Hagalaz.Data;
@@ -13,20 +12,17 @@ namespace Hagalaz.Services.GameWorld.Services
     public sealed class CharacterPersistenceService : ICharacterPersistenceService
     {
         private readonly ILogger<CharacterPersistenceService> _logger;
-        private readonly IMapper _mapper;
         private readonly IPublishEndpoint _publishEndpoint;
         private readonly HagalazDbContext _dbContext;
         private readonly ICharacterPersistenceState _state;
 
         public CharacterPersistenceService(
             ILogger<CharacterPersistenceService> logger,
-            IMapper mapper,
             IPublishEndpoint publishEndpoint,
             HagalazDbContext dbContext,
             ICharacterPersistenceState state)
         {
             _logger = logger;
-            _mapper = mapper;
             _publishEndpoint = publishEndpoint;
             _dbContext = dbContext;
             _state = state;
@@ -62,7 +58,7 @@ namespace Hagalaz.Services.GameWorld.Services
                         continue;
                 }
 
-                command ??= CreateCommand(_mapper, model, masterId, model.SnapshotRevision);
+                command ??= CreateCommand(model, masterId, model.SnapshotRevision);
                 fingerprint ??= CharacterSnapshotFingerprint.Compute(command);
 
                 var receipt = new CharacterPersistenceReceipt(
@@ -118,22 +114,22 @@ namespace Hagalaz.Services.GameWorld.Services
             CharacterPersistenceReceipt receipt,
             CancellationToken cancellationToken = default) => receipt.WaitAsync(cancellationToken);
 
-        internal static PersistCharacterCommand CreateCommand(IMapper mapper, CharacterModel model, uint masterId, long snapshotRevision) =>
+        internal static PersistCharacterCommand CreateCommand(CharacterModel model, uint masterId, long snapshotRevision) =>
             new(
                 Guid.NewGuid(),
                 masterId,
-                mapper.Map<AppearanceDto>(model.Appearance),
-                mapper.Map<DetailsDto>(model.Details),
-                mapper.Map<StatisticsDto>(model.Statistics),
-                mapper.Map<ItemCollectionDto>(model.ItemCollection),
-                mapper.Map<FamiliarDto?>(model.Familiar),
-                mapper.Map<MusicDto>(model.Music),
-                mapper.Map<FarmingDto>(model.Farming),
-                mapper.Map<SlayerDto>(model.Slayer),
-                mapper.Map<NotesDto>(model.Notes),
-                mapper.Map<ProfileDto>(model.Profile),
-                mapper.Map<ItemAppearanceCollectionDto>(model.ItemAppearanceCollection),
-                mapper.Map<StateDto>(model.State),
+                CharacterModelMappings.ToMessage(model.Appearance),
+                CharacterModelMappings.ToMessage(model.Details),
+                CharacterModelMappings.ToMessage(model.Statistics),
+                CharacterModelMappings.ToMessage(model.ItemCollection),
+                CharacterModelMappings.ToMessage(model.Familiar),
+                CharacterModelMappings.ToMessage(model.Music),
+                CharacterModelMappings.ToMessage(model.Farming),
+                CharacterModelMappings.ToMessage(model.Slayer),
+                CharacterModelMappings.ToMessage(model.Notes),
+                CharacterModelMappings.ToMessage(model.Profile),
+                CharacterModelMappings.ToMessage(model.ItemAppearanceCollection),
+                CharacterModelMappings.ToMessage(model.State),
                 snapshotRevision)
             {
                 HousePlan = model.HousePlan

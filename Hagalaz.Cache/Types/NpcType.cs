@@ -409,5 +409,87 @@ namespace Hagalaz.Cache.Types
             AByteArray1446 = [];
             AnIntArrayArray1449 = [];
         }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="NpcType"/> class copied from an existing NPC type.
+        /// </summary>
+        /// <param name="source">The source NPC type to copy from.</param>
+        protected NpcType(INpcType source)
+            : this(source.Id)
+        {
+            Name = source.Name;
+            CombatLevel = source.CombatLevel;
+            Size = source.Size;
+            SpawnFaceDirection = source.SpawnFaceDirection;
+            RenderId = source.RenderId;
+
+            if (source is NpcType concrete)
+            {
+                ExtraData = concrete.ExtraData;
+                Opcode44Payload = concrete.Opcode44Payload;
+                Opcode45Payload = concrete.Opcode45Payload;
+                Opcode170To175Payloads = concrete.Opcode170To175Payloads;
+                Actions = concrete.Actions;
+                AByte1445 = concrete.AByte1445;
+                AByteArray1446 = concrete.AByteArray1446;
+                AByte1447 = concrete.AByte1447;
+                MapIcon = concrete.MapIcon;
+                AnIntArrayArray1449 = concrete.AnIntArrayArray1449;
+                HasAnIntArrayArray1449 = concrete.HasAnIntArrayArray1449;
+                TransformToIDs = concrete.TransformToIDs;
+                AnInt1453 = concrete.AnInt1453;
+                AnInt1454 = concrete.AnInt1454;
+                AnInt1456 = concrete.AnInt1456;
+                ABoolean1457 = concrete.ABoolean1457;
+                IsClickable = concrete.IsClickable;
+                DegreesToTurn = concrete.DegreesToTurn;
+                VarpBitFileID = concrete.VarpBitFileID;
+                ConfigID = concrete.ConfigID;
+                AnInt1462 = concrete.AnInt1462;
+                AnInt1463 = concrete.AnInt1463;
+                AnInt1464 = concrete.AnInt1464;
+                AnInt1465 = concrete.AnInt1465;
+                VisibleOnMinimap = concrete.VisibleOnMinimap;
+                ScaleY = concrete.ScaleY;
+                ABoolean1470 = concrete.ABoolean1470;
+                ModelGreenColor = concrete.ModelGreenColor;
+                LightModifier = concrete.LightModifier;
+                ModelBlueColor = concrete.ModelBlueColor;
+                AnInt1475 = concrete.AnInt1475;
+                ModelRedColor = concrete.ModelRedColor;
+                ShadowModifier = concrete.ShadowModifier;
+                AnInt1480 = concrete.AnInt1480;
+                HasDisplayName = concrete.HasDisplayName;
+                ABoolean1483 = concrete.ABoolean1483;
+                RunAnimationId = concrete.RunAnimationId;
+                AnInt1485 = concrete.AnInt1485;
+                IdleAnimationId = concrete.IdleAnimationId;
+                AByte1487 = concrete.AByte1487;
+                OriginalColours = concrete.OriginalColours;
+                AShort1490 = concrete.AShort1490;
+                AShortArray1491 = concrete.AShortArray1491;
+                AttackCursor = concrete.AttackCursor;
+                WalkingProperties = concrete.WalkingProperties;
+                ModelAlphaColor = concrete.ModelAlphaColor;
+                AShort1495 = concrete.AShort1495;
+                InterfaceModelIDs = concrete.InterfaceModelIDs;
+                AnInt1497 = concrete.AnInt1497;
+                ScaleX = concrete.ScaleX;
+                QuestIDs = concrete.QuestIDs;
+                MoveType2AnimationId = concrete.MoveType2AnimationId;
+                MoveType1AnimationId = concrete.MoveType1AnimationId;
+                AnInt1502 = concrete.AnInt1502;
+                IsVisible = concrete.IsVisible;
+                AnInt1504 = concrete.AnInt1504;
+                ModifiedColours = concrete.ModifiedColours;
+                HeadIcon = concrete.HeadIcon;
+                AnInt1507 = concrete.AnInt1507;
+                AShortArray1508 = concrete.AShortArray1508;
+                ModelIDs = concrete.ModelIDs;
+                AnInt1510 = concrete.AnInt1510;
+                ABoolean1511 = concrete.ABoolean1511;
+                Speed = concrete.Speed;
+            }
+        }
     }
 }

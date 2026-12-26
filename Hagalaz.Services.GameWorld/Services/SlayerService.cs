@@ -1,7 +1,6 @@
 ﻿using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Services.GameWorld.Data;
 using Hagalaz.Services.GameWorld.Logic.Skills;
 using Microsoft.EntityFrameworkCore;
@@ -12,26 +11,36 @@ namespace Hagalaz.Services.GameWorld.Services
     {
         private readonly ISlayerMasterDefinitionRepository _slayerMasterDefinitionRepository;
         private readonly ISlayerTaskDefinitionRepository _slayerTaskDefinitionRepository;
-        private readonly IMapper _mapper;
 
         public SlayerService(
             ISlayerMasterDefinitionRepository slayerMasterDefinitionRepository,
-            ISlayerTaskDefinitionRepository slayerTaskDefinitionRepository, IMapper mapper)
+            ISlayerTaskDefinitionRepository slayerTaskDefinitionRepository)
         {
             _slayerMasterDefinitionRepository = slayerMasterDefinitionRepository;
             _slayerTaskDefinitionRepository = slayerTaskDefinitionRepository;
-            _mapper = mapper;
         }
 
-        public async Task<SlayerTaskDefinition?> FindSlayerTaskDefinition(int taskID, CancellationToken cancellationToken = default) =>
-            await _mapper.ProjectTo<SlayerTaskDefinition>(_slayerTaskDefinitionRepository.FindAll().Where(t => t.Id == taskID))
-                .FirstOrDefaultAsync(cancellationToken);
+        public async Task<SlayerTaskDefinition?> FindSlayerTaskDefinition(int taskID, CancellationToken cancellationToken = default)
+        {
+            var task = await _slayerTaskDefinitionRepository.FindAll().Where(t => t.Id == taskID).FirstOrDefaultAsync(cancellationToken);
+            return task == null ? null : SkillsMappings.ToSlayerTaskDefinition(task);
+        }
 
-        public async Task<SlayerMasterTable?> FindSlayerMasterTableByNpcId(int npcId, CancellationToken cancellationToken = default) =>
-            await _mapper.ProjectTo<SlayerMasterTable>(_slayerMasterDefinitionRepository.FindAll().Where(m => m.NpcId == npcId))
+        public async Task<SlayerMasterTable?> FindSlayerMasterTableByNpcId(int npcId, CancellationToken cancellationToken = default)
+        {
+            var master = await _slayerMasterDefinitionRepository.FindAll()
+                .Include(m => m.SkillsSlayerTaskDefinitions)
+                .Where(m => m.NpcId == npcId)
                 .FirstOrDefaultAsync(cancellationToken);
+            return master == null ? null : SkillsMappings.ToSlayerMasterTable(master);
+        }
 
-        public async Task<IReadOnlyList<SlayerMasterTable>> FindAllSlayerMasterTables(CancellationToken cancellationToken = default) =>
-            await _mapper.ProjectTo<SlayerMasterTable>(_slayerMasterDefinitionRepository.FindAll()).ToListAsync(cancellationToken);
+        public async Task<IReadOnlyList<SlayerMasterTable>> FindAllSlayerMasterTables(CancellationToken cancellationToken = default)
+        {
+            var masters = await _slayerMasterDefinitionRepository.FindAll()
+                .Include(m => m.SkillsSlayerTaskDefinitions)
+                .ToListAsync(cancellationToken);
+            return masters.Select(SkillsMappings.ToSlayerMasterTable).ToList();
+        }
     }
 }

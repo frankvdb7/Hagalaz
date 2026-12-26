@@ -1,5 +1,4 @@
 #pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Contacts.Messages.Model;
 using Hagalaz.Services.Contacts.Consumers;
@@ -9,7 +8,6 @@ using Hagalaz.Services.Contacts.Store.Model;
 using MassTransit;
 using NSubstitute;
 using ContactDto = Hagalaz.Services.Contacts.Services.Model.ContactDto;
-using MsgContactDto = Hagalaz.Contacts.Messages.Model.ContactDto;
 using ContactSettingsDto = Hagalaz.Services.Contacts.Services.Model.ContactSettingsDto;
 
 namespace Hagalaz.Services.Contacts.Tests
@@ -19,7 +17,6 @@ namespace Hagalaz.Services.Contacts.Tests
     {
         private IContactService _contactService = null!;
         private ICharacterService _characterService = null!;
-        private IMapper _mapper = null!;
         private ContactSessionStore _contactSessions = null!;
         private AddRemoveContactConsumer _consumer = null!;
 
@@ -28,9 +25,8 @@ namespace Hagalaz.Services.Contacts.Tests
         {
             _contactService = Substitute.For<IContactService>();
             _characterService = Substitute.For<ICharacterService>();
-            _mapper = Substitute.For<IMapper>();
             _contactSessions = new ContactSessionStore();
-            _consumer = new AddRemoveContactConsumer(_contactSessions, _contactService, _characterService, _mapper);
+            _consumer = new AddRemoveContactConsumer(_contactSessions, _contactService, _characterService);
         }
 
         [TestMethod]
@@ -52,9 +48,6 @@ namespace Hagalaz.Services.Contacts.Tests
 
             _contactSessions.TrySetNewerSession(new ContactSessionContext(masterId, masterWorldId, "World 1", 1, "master"));
             _contactSessions.TrySetNewerSession(new ContactSessionContext(contactId, contactWorldId, "World 2", 1, "contact"));
-
-            _mapper.Map<MsgContactDto>(contactCharacter).Returns(new MsgContactDto { MasterId = contactId, DisplayName = contactName });
-            _mapper.Map<MsgContactDto>(masterCharacter).Returns(new MsgContactDto { MasterId = masterId, DisplayName = "Master" });
 
             var context = CreateAddContactRequestContext(masterId, contactName);
             AddContactResponse? response = null;
@@ -180,8 +173,6 @@ namespace Hagalaz.Services.Contacts.Tests
             var contact = new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName };
             _characterService.FindCharacterByIdAsync(masterId).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(master));
             _characterService.FindCharacterByDisplayName(contactName).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(contact));
-            _mapper.Map<MsgContactDto>(master).Returns(new MsgContactDto { MasterId = masterId, DisplayName = "Master" });
-            _mapper.Map<MsgContactDto>(contact).Returns(new MsgContactDto { MasterId = contactId, DisplayName = contactName });
         }
 
         private static ConsumeContext<AddContactRequest> CreateAddContactRequestContext(uint masterId, string contactName)

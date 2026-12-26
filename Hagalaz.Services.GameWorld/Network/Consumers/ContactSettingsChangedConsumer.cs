@@ -1,6 +1,5 @@
 using System.Linq;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Game.Abstractions.Features.Chat;
 using Hagalaz.Game.Messages.Protocol;
@@ -15,12 +14,10 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
     public class ContactSettingsChangedConsumer : IConsumer<ContactSettingsChangedMessage>
     {
         private readonly IGameConnectionService _connectionService;
-        private readonly IMapper _mapper;
 
-        public ContactSettingsChangedConsumer(IGameConnectionService connectionService, IMapper mapper)
+        public ContactSettingsChangedConsumer(IGameConnectionService connectionService)
         {
             _connectionService = connectionService;
-            _mapper = mapper;
         }
 
         public async Task Consume(ConsumeContext<ContactSettingsChangedMessage> context)
@@ -30,7 +27,7 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
             {
                 return;
             }
-            var contactDto = _mapper.Map<ContactDto>(message.MasterContact);
+            var contactDto = ContactMappings.ToProtocolContact(message.MasterContact);
             await foreach (var connection in _connectionService.FindAll().Where(c => c.Features.Get<IContactsFeature>()?.Friends?.Contains(message.MasterId) ?? false))
             {
                 var friend = connection.Features.Get<IContactsFeature>()?.Friends?.Get(message.MasterId);

@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Builders.GameObject;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Builders.Location;
@@ -712,13 +711,13 @@ public sealed class MapRegionServiceTests
     [TestMethod]
     public async Task CreateDynamicRegion_PopulationDoesNotHoldTheResidencyGateAndSignInWaitsForIt()
     {
-        using var entered = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
         var script = Substitute.For<IGameObjectScript>();
         script.When(candidate => candidate.OnSpawn()).Do(_ =>
         {
-            entered.Set();
-            release.Wait(TimeSpan.FromSeconds(5));
+            entered.TrySetResult();
+            release.Wait(TimeSpan.FromSeconds(15));
         });
         var templateLoader = CreateTemplateLoader(regionId => new MapRegionTemplate(regionId,
             [new MapRegionTemplateObject(42, 3, 4, 0, 0, ShapeType.GroundDefault, CreateSolidDefinition(), true)], []));
@@ -730,28 +729,43 @@ public sealed class MapRegionServiceTests
         var taskService = provider.GetRequiredService<IRsTaskService>();
         service.CreateDynamicRegion(Location.Create(3200, 3264, 0, 0), destination);
 
-        var population = Task.Run(() => taskService.Tick());
-        Assert.IsTrue(entered.Wait(TimeSpan.FromSeconds(5)), "Population never reached the object spawn.");
+        var population = Task.Factory.StartNew(
+            () => taskService.Tick(),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
-        // while an object script runs, other threads are not blocked, and the region is not usable yet
-        var observed = Task.Run(() => (
-            Destination: service.FindMapRegion(destination.RegionId, destination.Dimension),
-            Unrelated: service.GetOrCreateMapRegion(unrelated.RegionId, unrelated.Dimension)));
-        Assert.IsTrue(observed.Wait(TimeSpan.FromSeconds(2)), "A lookup waited on the dynamic region's population.");
-        Assert.AreEqual(MapRegionState.Initializing, observed.Result.Destination?.State);
-        Assert.IsNotNull(observed.Result.Unrelated);
+            // while an object script runs, other threads are not blocked, and the region is not usable yet
+            var observedTask = Task.Factory.StartNew(
+                () => (
+                    Destination: service.FindMapRegion(destination.RegionId, destination.Dimension),
+                    Unrelated: service.GetOrCreateMapRegion(unrelated.RegionId, unrelated.Dimension)),
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
+            var observed = await observedTask.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.AreEqual(MapRegionState.Initializing, observed.Destination?.State);
+            Assert.IsNotNull(observed.Unrelated);
 
-        // sign-in waits for the population instead of failing on the initializing dynamic region
-        var signIn = loadScheduler.EnsureLoadedAsync([observed.Result.Destination!]);
-        await Task.Delay(50);
-        Assert.IsFalse(signIn.IsCompleted, "Sign-in must wait for the dynamic population.");
+            // sign-in waits for the population instead of failing on the initializing dynamic region
+            var signIn = loadScheduler.EnsureLoadedAsync([observed.Destination!]);
+            await Task.Delay(50);
+            Assert.IsFalse(signIn.IsCompleted, "Sign-in must wait for the dynamic population.");
 
-        release.Set();
-        await population;
-        await signIn.WaitAsync(TimeSpan.FromSeconds(2));
-        var published = service.FindMapRegion(destination.RegionId, destination.Dimension);
-        Assert.AreEqual(MapRegionState.Ready, published!.State);
-        Assert.IsTrue(published.IsDynamic);
+            release.Set();
+            await population;
+            await signIn.WaitAsync(TimeSpan.FromSeconds(2));
+            var published = service.FindMapRegion(destination.RegionId, destination.Dimension);
+            Assert.AreEqual(MapRegionState.Ready, published!.State);
+            Assert.IsTrue(published.IsDynamic);
+        }
+        finally
+        {
+            release.Set();
+        }
     }
 
     [TestMethod]
@@ -1440,7 +1454,6 @@ public sealed class MapRegionServiceTests
         gameObjectBuilder ?? Substitute.For<IGameObjectBuilder>(),
         Substitute.For<IGroundItemBuilder>(),
         Substitute.For<ILogger<MapRegionService>>(),
-        Substitute.For<IMapper>(),
         provider.GetRequiredService<IMapRegionLoadScheduler>(),
         provider.GetRequiredService<IRsTaskService>(),
         provider.GetRequiredService<IEntityStore>());

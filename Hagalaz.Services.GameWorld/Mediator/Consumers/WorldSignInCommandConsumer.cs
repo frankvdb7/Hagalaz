@@ -1,5 +1,4 @@
 ﻿using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Contacts.Messages;
 using Hagalaz.Game.Configuration;
 using Hagalaz.Game.Messages;
@@ -30,12 +29,11 @@ namespace Hagalaz.Services.GameWorld.Mediator.Consumers
             IMapRegionLoadScheduler mapRegionLoadScheduler,
             IGameSessionConnectionTerminator connectionTerminator,
             IGameConnectionService connectionService,
-            IMapper mapper,
             WorldInstanceIdentity identity,
             ILogger<WorldSignInCommandConsumer> logger)
         {
             _publishEndpoint = publishEndpoint;
-            _contactSnapshotLoader = new ContactSnapshotLoader(getContactsRequestClient, mapper, connectionService);
+            _contactSnapshotLoader = new ContactSnapshotLoader(getContactsRequestClient, connectionService);
             _options = options;
             _mapRegionLoadScheduler = mapRegionLoadScheduler;
             _connectionTerminator = connectionTerminator;

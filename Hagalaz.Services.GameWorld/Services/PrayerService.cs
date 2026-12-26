@@ -1,6 +1,7 @@
 ﻿using System.Linq;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
-using AutoMapper;
+using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.GameWorld.Data;
@@ -10,17 +11,26 @@ namespace Hagalaz.Services.GameWorld.Services
 {
     public class PrayerService : IPrayerService
     {
-        private readonly IPrayerRepository _prayerRepository;
-        private readonly IMapper _mapper;
+        private static readonly Expression<Func<SkillsPrayerDefinition, PrayerDto>> ProjectPrayer = src => new PrayerDto
+        {
+            ItemId = src.ItemId,
+            Experience = (double)src.Experience,
+            Type = Enum.Parse<PrayerDtoType>(src.Type)
+        };
 
-        public PrayerService(IPrayerRepository prayerRepository, IMapper mapper)
+        private readonly IPrayerRepository _prayerRepository;
+
+        public PrayerService(IPrayerRepository prayerRepository)
         {
             _prayerRepository = prayerRepository;
-            _mapper = mapper;
         }
 
-        public Task<PrayerDto?> FindById(int itemId) => _mapper.ProjectTo<PrayerDto>(_prayerRepository.FindAll().Where(p => p.ItemId == itemId)).FirstOrDefaultAsync();
-        public async Task<IReadOnlyList<PrayerDto>> FindAllByType(PrayerDtoType definitionType) => 
-            await _mapper.ProjectTo<PrayerDto>(_prayerRepository.FindAll().Where(p => p.Type == definitionType.ToString())).ToListAsync();
+        public Task<PrayerDto?> FindById(int itemId) => _prayerRepository.FindAll().Where(p => p.ItemId == itemId).Select(ProjectPrayer).FirstOrDefaultAsync();
+
+        public async Task<IReadOnlyList<PrayerDto>> FindAllByType(PrayerDtoType definitionType)
+        {
+            var typeName = definitionType.ToString();
+            return await _prayerRepository.FindAll().Where(p => p.Type == typeName).Select(ProjectPrayer).ToListAsync();
+        }
     }
 }

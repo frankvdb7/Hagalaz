@@ -1,5 +1,4 @@
-﻿using AutoMapper;
-using Hagalaz.Contacts.Messages;
+﻿using Hagalaz.Contacts.Messages;
 using Hagalaz.Contacts.Messages.Model;
 using MassTransit;
 using Hagalaz.Exceptions;
@@ -13,14 +12,12 @@ namespace Hagalaz.Services.Contacts.Consumers
         private readonly ContactSessionStore _contactSessions;
         private readonly IContactService _contactService;
         private readonly ICharacterService _characterService;
-        private readonly IMapper _mapper;
 
-        public AddRemoveContactConsumer(ContactSessionStore contactSessions, IContactService contactService, ICharacterService characterService, IMapper mapper)
+        public AddRemoveContactConsumer(ContactSessionStore contactSessions, IContactService contactService, ICharacterService characterService)
         {
             _contactSessions = contactSessions;
             _contactService = contactService;
             _characterService = characterService;
-            _mapper = mapper;
         }
 
         public async Task Consume(ConsumeContext<AddContactRequest> context)
@@ -55,7 +52,7 @@ namespace Hagalaz.Services.Contacts.Consumers
 
             // Fetch actual contact settings if mutual friendship is not yet established.
             var contactSettings = contactFriend?.Settings ?? await _contactService.FindContactSettingsAsync(characterContact.MasterId);
-            var contactDto = _mapper.Map<ContactDto>(characterContact) with
+            var contactDto = ContactMappings.ToMessageContact(characterContact) with
             {
                 AreMutualFriends = contactFriend != null,
                 WorldId = contactSession?.WorldId,
@@ -68,7 +65,7 @@ namespace Hagalaz.Services.Contacts.Consumers
             };
 
             var characterSession = _contactSessions.GetOrDefault(message.MasterId);
-            var masterDto = _mapper.Map<ContactDto>(character) with
+            var masterDto = ContactMappings.ToMessageContact(character) with
             {
                 AreMutualFriends = contactFriend != null,
                 WorldId = characterSession?.WorldId,
@@ -114,8 +111,8 @@ namespace Hagalaz.Services.Contacts.Consumers
                 return;
             }
 
-            var masterDto = _mapper.Map<ContactDto>(character);
-            var contactDto = _mapper.Map<ContactDto>(characterContact);
+            var masterDto = ContactMappings.ToMessageContact(character);
+            var contactDto = ContactMappings.ToMessageContact(characterContact);
 
             var respondTask = context.RespondAsync(new RemoveContactResponse
             {

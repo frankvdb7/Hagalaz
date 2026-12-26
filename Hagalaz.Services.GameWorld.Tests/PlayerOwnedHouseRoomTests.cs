@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Characters.Messages;
 using Hagalaz.Characters.Messages.Model;

@@ -1,6 +1,6 @@
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.Abstractions;
@@ -24,10 +24,30 @@ namespace Hagalaz.Services.GameWorld.Services
         public async Task LoadAsync(CancellationToken cancellationToken = default)
         {
             using var scope = _serviceProvider.CreateScope();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
-            CombatSpells = await mapper
-                .ProjectTo<CombatSpellDto>(scope.ServiceProvider.GetRequiredService<IMagicCombatSpellsRepository>().FindAll().AsNoTracking())
+            var definitions = await scope.ServiceProvider.GetRequiredService<IMagicCombatSpellsRepository>().FindAll()
+                .AsNoTracking()
+                .Select(src => new
+                {
+                    src.ButtonId,
+                    src.SpellBook,
+                    src.BaseDamage,
+                    src.BaseExperience,
+                    src.ProjectileId,
+                    src.CastAnimationId,
+                    src.CastGraphicId,
+                    src.EndGraphicId,
+                    src.AutocastConfig,
+                    src.RequiredLevel,
+                    src.RequiredRunes,
+                    src.RequiredRunesCounts
+                })
                 .ToListAsync(cancellationToken);
+            CombatSpells = definitions
+                .Select(src => SkillsMappings.ToCombatSpellDto(
+                    src.ButtonId, src.SpellBook, (int)src.BaseDamage, src.BaseExperience, src.ProjectileId,
+                    src.CastAnimationId, src.CastGraphicId, src.EndGraphicId, (int)src.AutocastConfig,
+                    src.RequiredLevel, src.RequiredRunes, src.RequiredRunesCounts))
+                .ToList();
         }
     }
 }

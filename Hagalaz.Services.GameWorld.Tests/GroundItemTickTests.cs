@@ -1,4 +1,3 @@
-using AutoMapper;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Items;
@@ -22,7 +21,6 @@ namespace Hagalaz.Services.GameWorld.Tests
             var regionService = Substitute.For<IMapRegionService>();
             var gameObjectBuilder = Substitute.For<IGameObjectBuilder>();
             var groundItemBuilder = new SimpleGroundItemBuilder(publicTicks, regionService);
-            var mapper = new MapperConfiguration(cfg => { }, LoggerFactory.Create(_ => { })).CreateMapper();
             var location = Location.Create(0, 0);
             return new MapRegion(
                 location,
@@ -31,7 +29,6 @@ namespace Hagalaz.Services.GameWorld.Tests
                 regionService,
                 gameObjectBuilder,
                 groundItemBuilder,
-                mapper,
                 new EntityStore());
         }
 
