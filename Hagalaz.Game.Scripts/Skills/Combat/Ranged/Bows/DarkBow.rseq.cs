@@ -5,6 +5,7 @@ using Hagalaz.Game.Abstractions.Model.Combat;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Items;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Utilities;
 using Hagalaz.Game.Abstractions.Features.States.Effects;
 
@@ -23,29 +24,25 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Bows
         /// </summary>
         /// <param name="arrow">The arrow.</param>
         /// <returns></returns>
-        private static int GetDarkBowPullBackGraphic(ArrowType arrow)
+        private static int GetDarkBowPullBackGraphic(RangedAmmoFamily arrow) => arrow switch
         {
-            switch (arrow)
-            {
-                case ArrowType.Dragon: return 1111;
-                case ArrowType.Rune: return 1109;
-                case ArrowType.Adamantine: return 1108;
-                case ArrowType.Mithril: return 1107;
-                case ArrowType.Steel: return 1106;
-                case ArrowType.Iron: return 1105;
-                case ArrowType.Bronze: return 1104;
-                case ArrowType.FireBronze:
-                case ArrowType.FireIron:
-                case ArrowType.FireSteel:
-                case ArrowType.FireMithril:
-                case ArrowType.FireAdamantine:
-                case ArrowType.FireRune:
-                case ArrowType.FireDragon:
-                    return 1113;
-                case ArrowType.Ice: return 1110;
-                default: return -1;
-            }
-        }
+            RangedAmmoFamily.DragonArrow => 1111,
+            RangedAmmoFamily.RuneArrow => 1109,
+            RangedAmmoFamily.AdamantineArrow => 1108,
+            RangedAmmoFamily.MithrilArrow => 1107,
+            RangedAmmoFamily.SteelArrow => 1106,
+            RangedAmmoFamily.IronArrow => 1105,
+            RangedAmmoFamily.BronzeArrow => 1104,
+            RangedAmmoFamily.FireBronzeArrow
+                or RangedAmmoFamily.FireIronArrow
+                or RangedAmmoFamily.FireSteelArrow
+                or RangedAmmoFamily.FireMithrilArrow
+                or RangedAmmoFamily.FireAdamantineArrow
+                or RangedAmmoFamily.FireRuneArrow
+                or RangedAmmoFamily.FireDragonArrow => 1113,
+            RangedAmmoFamily.IceArrow => 1110,
+            _ => -1
+        };
 
         /// <summary>
         ///     Performs the standard attack.
@@ -65,7 +62,7 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Bows
             var combat = (ICharacterCombat)attacker.Combat;
 
             item.EquipmentScript.RenderAttack(item, attacker, false); // might throw NotImplementedException 
-            var arrow = Arrows.GetArrowType(attacker);
+            var arrow = Arrows.GetArrowFamily(attacker);
             attacker.QueueGraphic(Graphic.Create(GetDarkBowPullBackGraphic(arrow), 0, 100)); // draw back graphics
 
 
@@ -142,10 +139,10 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Bows
             var duration = Math.Max(10, (int)Location.GetDistance(attacker.Location.X, attacker.Location.Y, victim.Location.X, victim.Location.Y) * 5);
             const int delay = 41;
 
-            var arrow = Arrows.GetArrowType(attacker);
+            var arrow = Arrows.GetArrowFamily(attacker);
 
             ProjectileBuilder.Create()
-                .WithGraphicId(arrow == ArrowType.Dragon ? 1099 : Arrows.GetArrowGraphic(arrow))
+                .WithGraphicId(arrow == RangedAmmoFamily.DragonArrow ? 1099 : Arrows.GetArrowGraphic(arrow))
                 .FromCreature(attacker)
                 .ToCreature(victim)
                 .WithDuration(duration)
@@ -157,7 +154,7 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Bows
                 .Send();
 
             ProjectileBuilder.Create()
-                .WithGraphicId(arrow == ArrowType.Dragon ? 1099 : Arrows.GetArrowGraphic(arrow))
+                .WithGraphicId(arrow == RangedAmmoFamily.DragonArrow ? 1099 : Arrows.GetArrowGraphic(arrow))
                 .FromCreature(attacker)
                 .ToCreature(victim)
                 .WithDuration((int)(duration * 1.5))
@@ -177,7 +174,7 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Bows
                 maxDamage = 480;
             }
 
-            if (arrow == ArrowType.Dragon)
+            if (arrow == RangedAmmoFamily.DragonArrow)
             {
                 if (damage1 < 80)
                 {
@@ -231,7 +228,7 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Bows
             if (specialAttack)
             {
                 animator.QueueAnimation(Animation.Create(426));
-                animator.QueueGraphic(Graphic.Create(GetDarkBowPullBackGraphic(Arrows.GetArrowType(animator)), 0, 100));
+                animator.QueueGraphic(Graphic.Create(GetDarkBowPullBackGraphic(Arrows.GetArrowFamily(animator)), 0, 100));
             }
             else
             {

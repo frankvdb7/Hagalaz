@@ -1,6 +1,7 @@
 ﻿using Hagalaz.Game.Abstractions.Model.Combat;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Items;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.GameWorld.Model.Creatures;
 
 namespace Hagalaz.Services.GameWorld.Data.Model
@@ -74,6 +75,16 @@ namespace Hagalaz.Services.GameWorld.Data.Model
         /// Contains equipment bonuses.
         /// </summary>
         public IBonuses Bonuses { get; set; }
+
+        /// <summary>
+        /// Contains the preloaded ranged weapon ammunition compatibility profile, if any.
+        /// </summary>
+        public RangedWeaponCompatibilityDto? RangedWeaponCompatibility { get; set; }
+
+        /// <summary>
+        /// Contains the preloaded ranged ammunition definition, if any.
+        /// </summary>
+        public RangedAmmoDefinitionDto? RangedAmmoDefinition { get; set; }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="EquipmentDefinition"/> class.

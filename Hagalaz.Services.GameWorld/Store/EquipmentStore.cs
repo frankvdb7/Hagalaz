@@ -18,11 +18,13 @@ namespace Hagalaz.Services.GameWorld.Store
     public class EquipmentStore : ConcurrentStore<int, IEquipmentDefinition>, IStartupService
     {
         private readonly IServiceProvider _serviceProvider;
+        private readonly IRangedEquipmentCatalog _rangedEquipmentCatalog;
         private Dictionary<int, Hagalaz.Data.Entities.EquipmentDefinition> _databaseEquipment = new();
 
-        public EquipmentStore(IServiceProvider serviceProvider)
+        public EquipmentStore(IServiceProvider serviceProvider, IRangedEquipmentCatalog rangedEquipmentCatalog)
         {
             _serviceProvider = serviceProvider;
+            _rangedEquipmentCatalog = rangedEquipmentCatalog;
         }
 
         public IEquipmentDefinition GetOrAdd(int itemId) => GetOrAdd(itemId, LoadEquipmentDefinition);
@@ -78,6 +80,10 @@ namespace Hagalaz.Services.GameWorld.Store
 
             equipment.AttackStyleIDs = styles;
             equipment.AttackBonusesIDs = bonuses;
+
+            // Attach ranged compatibility and activation metadata even when no legacy equipment_definitions row exists.
+            equipment.RangedWeaponCompatibility = _rangedEquipmentCatalog.FindWeaponCompatibility(itemId);
+            equipment.RangedAmmoDefinition = _rangedEquipmentCatalog.FindAmmoDefinition(itemId);
 
             if (!_databaseEquipment.TryGetValue(itemId, out var value))
             {

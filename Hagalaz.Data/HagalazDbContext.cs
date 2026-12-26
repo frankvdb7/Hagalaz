@@ -46,6 +46,10 @@ namespace Hagalaz.Data
         public virtual DbSet<Clan> Clans { get; set; } = null!;
         public virtual DbSet<ClansMember> ClansMembers { get; set; } = null!;
         public virtual DbSet<ClansSetting> ClansSettings { get; set; } = null!;
+        public virtual DbSet<CombatRangedAmmoDefinition> CombatRangedAmmoDefinitions { get; set; } = null!;
+        public virtual DbSet<CombatRangedCompatibilityProfile> CombatRangedCompatibilityProfiles { get; set; } = null!;
+        public virtual DbSet<CombatRangedCompatibilityProfileWeapon> CombatRangedCompatibilityProfileWeapons { get; set; } = null!;
+        public virtual DbSet<CombatRangedCompatibilityProfileException> CombatRangedCompatibilityProfileExceptions { get; set; } = null!;
         public virtual DbSet<Configuration> Configurations { get; set; } = null!;
         public virtual DbSet<Efmigrationshistory> Efmigrationshistories { get; set; } = null!;
         public virtual DbSet<EquipmentBonuse> EquipmentBonuses { get; set; } = null!;
@@ -3466,6 +3470,84 @@ namespace Hagalaz.Data
                 entity.Property(e => e.Region).HasMaxLength(5).HasColumnName("region").HasDefaultValueSql("'PT'");
 
                 entity.Property(e => e.SkillReq).HasColumnName("skill_req");
+            });
+
+            modelBuilder.Entity<CombatRangedAmmoDefinition>(entity =>
+            {
+                entity.HasKey(e => e.ItemId).HasName("PRIMARY");
+
+                entity.ToTable("combat_ranged_ammo_definitions");
+
+                entity.ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation("utf8mb4_0900_ai_ci");
+
+                entity.Property(e => e.ItemId).HasColumnType("smallint(6) unsigned").ValueGeneratedNever().HasColumnName("item_id");
+
+                entity.Property(e => e.AmmoKind).HasColumnType("tinyint(3) unsigned").HasColumnName("ammo_kind");
+
+                entity.Property(e => e.Family).HasColumnType("smallint(6) unsigned").HasColumnName("family");
+
+                entity.Property(e => e.StandardTier).HasColumnType("tinyint(3) unsigned").HasColumnName("standard_tier");
+
+                entity.Property(e => e.ActivationChance).HasPrecision(5, 4).HasColumnName("activation_chance");
+            });
+
+            modelBuilder.Entity<CombatRangedCompatibilityProfile>(entity =>
+            {
+                entity.HasKey(e => e.ProfileId).HasName("PRIMARY");
+
+                entity.ToTable("combat_ranged_compatibility_profiles");
+
+                entity.ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation("utf8mb4_0900_ai_ci");
+
+                entity.HasIndex(e => e.Name, "UX_combat_ranged_compatibility_profiles_name").IsUnique();
+
+                entity.Property(e => e.ProfileId).HasColumnType("int(11)").ValueGeneratedNever().HasColumnName("profile_id");
+
+                entity.Property(e => e.Name).HasMaxLength(64).HasColumnName("name");
+
+                entity.Property(e => e.WeaponKind).HasColumnType("tinyint(3) unsigned").HasColumnName("weapon_kind");
+
+                entity.Property(e => e.MaxStandardTier).HasColumnType("tinyint(3) unsigned").HasColumnName("max_standard_tier");
+
+                entity.Property(e => e.SelfAmmoFamily).HasColumnType("smallint(6) unsigned").HasColumnName("self_ammo_family");
+            });
+
+            modelBuilder.Entity<CombatRangedCompatibilityProfileWeapon>(entity =>
+            {
+                entity.HasKey(e => e.WeaponItemId).HasName("PRIMARY");
+
+                entity.ToTable("combat_ranged_compatibility_profile_weapons");
+
+                entity.ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation("utf8mb4_0900_ai_ci");
+
+                entity.HasIndex(e => e.ProfileId, "IX_combat_ranged_compatibility_profile_weapons_profile_id");
+
+                entity.Property(e => e.WeaponItemId).HasColumnType("smallint(6) unsigned").ValueGeneratedNever().HasColumnName("weapon_item_id");
+
+                entity.Property(e => e.ProfileId).HasColumnType("int(11)").HasColumnName("profile_id");
+
+                entity.HasOne(e => e.Profile)
+                    .WithMany(p => p.Weapons)
+                    .HasForeignKey(e => e.ProfileId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<CombatRangedCompatibilityProfileException>(entity =>
+            {
+                entity.HasKey(e => new { e.ProfileId, e.AmmoFamily }).HasName("PRIMARY");
+
+                entity.ToTable("combat_ranged_compatibility_profile_exceptions");
+
+                entity.ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation("utf8mb4_0900_ai_ci");
+
+                entity.Property(e => e.ProfileId).HasColumnType("int(11)").HasColumnName("profile_id");
+
+                entity.Property(e => e.AmmoFamily).HasColumnType("smallint(6) unsigned").HasColumnName("ammo_family");
+
+                entity.HasOne(e => e.Profile)
+                    .WithMany(p => p.Exceptions)
+                    .HasForeignKey(e => e.ProfileId)
+                    .OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<WorldConfiguration>(entity =>

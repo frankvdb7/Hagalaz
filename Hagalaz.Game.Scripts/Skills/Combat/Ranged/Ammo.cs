@@ -3,9 +3,9 @@ using Hagalaz.Game.Abstractions.Features.States.Effects;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Items;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Common;
-using Hagalaz.Game.Scripts.Skills.Combat.Ranged.Bows;
 
 namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged
 {
@@ -110,36 +110,20 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged
                 return false;
             }
 
-            var type = Bows.Bows.GetBowType(character);
-            if (type == BowType.None)
+            var compatibility = character.Equipment[EquipmentSlot.Weapon]?.EquipmentDefinition.RangedWeaponCompatibility;
+            if (compatibility is null || compatibility.WeaponKind != RangedWeaponKind.Bow)
             {
                 return false;
             }
 
-            var arrow = Arrows.GetArrowType(character);
-            if (arrow == ArrowType.None || !Lookup(arrow, Bows.Bows.GetSuitableArrowTypes(type)))
+            var ammoDefinition = ammo.EquipmentDefinition.RangedAmmoDefinition;
+            if (ammoDefinition is null || !compatibility.IsCompatibleWith(ammoDefinition))
             {
                 character.SendChatMessage("This ammo is not suitable with your weapon.");
                 return false;
             }
 
             return true;
-        }
-
-        /// <summary>
-        ///     Checks if array contains given value.
-        /// </summary>
-        private static bool Lookup(ArrowType v, ArrowType[] array)
-        {
-            for (var i = 0; i < array.Length; i++)
-            {
-                if (array[i] == v)
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
     }
 }
