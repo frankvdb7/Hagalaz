@@ -10,7 +10,6 @@ using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Services.Abstractions;
 using Hagalaz.Services.GameWorld.Data;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Hagalaz.Services.GameWorld.Services;
@@ -58,15 +57,8 @@ public sealed class RangedEquipmentCatalog : IRangedEquipmentCatalog, IStartupSe
     {
         using var scope = _serviceProvider.CreateScope();
         var repository = scope.ServiceProvider.GetRequiredService<IRangedEquipmentDefinitionRepository>();
-        var profiles = await repository.FindAllCompatibilityProfiles()
-            .Include(profile => profile.Weapons)
-            .Include(profile => profile.Exceptions)
-            .AsSplitQuery()
-            .AsNoTracking()
-            .ToListAsync(cancellationToken);
-        var ammoDefinitions = await repository.FindAllAmmoDefinitions()
-            .AsNoTracking()
-            .ToListAsync(cancellationToken);
+        var profiles = await repository.FindAllCompatibilityProfilesAsync(cancellationToken);
+        var ammoDefinitions = await repository.FindAllAmmoDefinitionsAsync(cancellationToken);
 
         _readModel = CreateReadModel(profiles, ammoDefinitions);
     }

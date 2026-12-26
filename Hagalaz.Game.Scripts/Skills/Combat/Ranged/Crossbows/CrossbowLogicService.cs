@@ -32,34 +32,17 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Crossbows
         /// </summary>
         public void PerformCrossbowAttack(IItem item, ICharacter attacker, ICreature victim)
         {
-            var ammo = attacker.Equipment[EquipmentSlot.Arrow];
-            if (!Ammo.HasSuitableAmmo(attacker, RangedWeaponKind.Crossbow) || ammo == null)
+            if (!Ammo.TryGetSuitableAmmo(attacker, RangedWeaponKind.Crossbow, out var ammo))
             {
                 attacker.Combat.CancelTarget();
                 return;
             }
 
-            var combat = (ICharacterCombat)attacker.Combat;
-
             item.EquipmentScript.RenderAttack(item, attacker, false); // might throw NotImplementedException 
-
-
-            var delay = Math.Max(10, (int)Location.GetDistance(attacker.Location.X, attacker.Location.Y, victim.Location.X, victim.Location.Y) * 5);
-
-            _projectileBuilder.Create()
-                .WithGraphicId(27)
-                .FromCreature(attacker)
-                .ToCreature(victim)
-                .WithDuration(delay)
-                .WithDelay(41)
-                .WithFromHeight(38)
-                .WithToHeight(36)
-                .WithSlope(5)
-                .WithAngle(11)
-                .Send();
+            var delay = SendBoltProjectile(attacker, victim);
 
             var spec = ShouldPerformSpecial(ammo);
-
+            var combat = (ICharacterCombat)attacker.Combat;
             var damage = combat.GetRangedDamage(victim, spec);
             var maxDamage = combat.GetRangedMaxHit(victim, spec);
             var attackResult = attacker.Combat.PerformAttack(new AttackParams
@@ -77,6 +60,25 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Crossbows
             }
 
             Ammo.RemoveAmmo(attacker, ammo, victim.Location.Clone(), CreatureHelper.CalculateTicksForClientTicks(delay + 41));
+        }
+
+        private int SendBoltProjectile(ICharacter attacker, ICreature victim)
+        {
+            var delay = Math.Max(10, (int)Location.GetDistance(attacker.Location.X, attacker.Location.Y, victim.Location.X, victim.Location.Y) * 5);
+
+            _projectileBuilder.Create()
+                .WithGraphicId(27)
+                .FromCreature(attacker)
+                .ToCreature(victim)
+                .WithDuration(delay)
+                .WithDelay(41)
+                .WithFromHeight(38)
+                .WithToHeight(36)
+                .WithSlope(5)
+                .WithAngle(11)
+                .Send();
+
+            return delay;
         }
 
         /// <summary>

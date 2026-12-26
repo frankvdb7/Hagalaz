@@ -198,7 +198,7 @@ public sealed class RangedEquipmentDefinitionSeeder : IGameWorldSeeder
                 Name = spec.Name,
                 WeaponKind = spec.WeaponKind.Value,
                 MaxStandardTier = spec.MaxStandardTier,
-                SelfAmmoFamily = spec.SelfAmmoFamily?.Value,
+                SelfAmmoFamily = spec.SelfAmmoFamily is { } selfAmmoFamily ? selfAmmoFamily.Value : null,
                 Weapons =
                 [
                     .. spec.WeaponItemIds.Select(weaponItemId => new CombatRangedCompatibilityProfileWeapon

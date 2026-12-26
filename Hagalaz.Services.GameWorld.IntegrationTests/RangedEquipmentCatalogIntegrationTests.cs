@@ -30,14 +30,7 @@ public sealed class RangedEquipmentCatalogIntegrationTests
     [Timeout(120000)]
     public async Task LoadAsync_ServesSeededDefinitionsFromMemoryAfterProviderIsDisposed()
     {
-        RangedEquipmentCatalog catalog;
-        await using (var provider = CreateServiceProvider())
-        {
-            catalog = new RangedEquipmentCatalog(provider);
-            Assert.IsNull(catalog.FindWeaponCompatibility(861));
-            Assert.IsNull(catalog.FindAmmoDefinition(9242));
-            await catalog.LoadAsync();
-        }
+        var catalog = await LoadCatalogAsync();
 
         var magicShortbow = catalog.FindWeaponCompatibility(861);
         Assert.IsNotNull(magicShortbow);
@@ -78,6 +71,16 @@ public sealed class RangedEquipmentCatalogIntegrationTests
                 .Where(a => a.ItemId == 9242)
                 .ExecuteUpdateAsync(update => update.SetProperty(a => a.ActivationChance, 0.1500m));
         }
+    }
+
+    private static async Task<RangedEquipmentCatalog> LoadCatalogAsync()
+    {
+        await using var provider = CreateServiceProvider();
+        var catalog = new RangedEquipmentCatalog(provider);
+        Assert.IsNull(catalog.FindWeaponCompatibility(861));
+        Assert.IsNull(catalog.FindAmmoDefinition(9242));
+        await catalog.LoadAsync();
+        return catalog;
     }
 
     private static ServiceProvider CreateServiceProvider() =>
