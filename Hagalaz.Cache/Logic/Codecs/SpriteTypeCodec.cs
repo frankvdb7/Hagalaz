@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using Hagalaz.Cache.Abstractions.Logic.Codecs;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Cache.Extensions;
@@ -274,19 +275,20 @@ namespace Hagalaz.Cache.Logic.Codecs
 
         public static void ValidateFormatLimits(int width, int height, int frameCount)
         {
-            if (width is < 1 or > ushort.MaxValue)
-            {
-                throw new ArgumentOutOfRangeException(nameof(width), width, $"Sprite width must be between 1 and {ushort.MaxValue} pixels.");
-            }
+            ValidateFormatLimit(width, "Sprite width", " pixels");
+            ValidateFormatLimit(height, "Sprite height", " pixels");
+            ValidateFormatLimit(frameCount, "Sprite frame count", null);
+        }
 
-            if (height is < 1 or > ushort.MaxValue)
+        private static void ValidateFormatLimit(
+            int value,
+            string label,
+            string? unit,
+            [CallerArgumentExpression(nameof(value))] string? paramName = null)
+        {
+            if (value is < 1 or > ushort.MaxValue)
             {
-                throw new ArgumentOutOfRangeException(nameof(height), height, $"Sprite height must be between 1 and {ushort.MaxValue} pixels.");
-            }
-
-            if (frameCount is < 1 or > ushort.MaxValue)
-            {
-                throw new ArgumentOutOfRangeException(nameof(frameCount), frameCount, $"Sprite frame count must be between 1 and {ushort.MaxValue}.");
+                throw new ArgumentOutOfRangeException(paramName, value, $"{label} must be between 1 and {ushort.MaxValue}{unit}.");
             }
         }
 

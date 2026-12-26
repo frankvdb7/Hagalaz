@@ -52,15 +52,8 @@ namespace Hagalaz.Cache.Types
         /// <param name="height">The canvas height in pixels.</param>
         public SpriteType(int id, int width, int height)
         {
-            if (width < 1)
-            {
-                throw new ArgumentOutOfRangeException(nameof(width), width, "Sprite width must be at least 1 pixel.");
-            }
-
-            if (height < 1)
-            {
-                throw new ArgumentOutOfRangeException(nameof(height), height, "Sprite height must be at least 1 pixel.");
-            }
+            ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+            ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
 
             Id = id;
             Width = width;
@@ -78,15 +71,8 @@ namespace Hagalaz.Cache.Types
         public SpriteType(int id, int width, int height, IReadOnlyList<SpriteFrame> frames)
         {
             ArgumentNullException.ThrowIfNull(frames);
-            if (width < 1)
-            {
-                throw new ArgumentOutOfRangeException(nameof(width), width, "Sprite width must be at least 1 pixel.");
-            }
-
-            if (height < 1)
-            {
-                throw new ArgumentOutOfRangeException(nameof(height), height, "Sprite height must be at least 1 pixel.");
-            }
+            ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+            ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
 
             if (frames.Count == 0)
             {

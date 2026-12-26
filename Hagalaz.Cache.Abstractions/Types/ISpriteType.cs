@@ -104,15 +104,8 @@ namespace Hagalaz.Cache.Abstractions.Types
 
         private static void ValidateDimensions(int width, int height, int pixelLength)
         {
-            if (width < 1)
-            {
-                throw new ArgumentOutOfRangeException(nameof(width), width, "Sprite frame width must be at least 1 pixel.");
-            }
-
-            if (height < 1)
-            {
-                throw new ArgumentOutOfRangeException(nameof(height), height, "Sprite frame height must be at least 1 pixel.");
-            }
+            ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+            ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
 
             var expectedLength = checked(width * height);
             if (pixelLength != expectedLength)
