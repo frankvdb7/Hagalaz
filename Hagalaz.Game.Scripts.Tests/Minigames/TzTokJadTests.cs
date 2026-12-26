@@ -1,6 +1,7 @@
 using Hagalaz.Game.Abstractions.Builders.Npc;
 using Hagalaz.Game.Abstractions.Builders.Projectile;
 using Hagalaz.Game.Abstractions.Factories;
+using Hagalaz.Game.Abstractions.Logic.Random;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Combat;
 using Hagalaz.Game.Abstractions.Model.Creatures;
@@ -18,19 +19,6 @@ namespace Hagalaz.Game.Scripts.Tests.Minigames;
 [TestClass]
 public sealed class TzTokJadTests
 {
-    private sealed class FixedRollJad : TzTokJad
-    {
-        public int NextRoll { get; set; }
-
-        public FixedRollJad(INpc owner, INpcBuilder npcBuilder, IProjectileBuilder projectileBuilder,
-            INpcService npcService, ISimplePathFinder pathFinder, IWidgetScriptActivator widgetScriptActivator)
-            : base(owner, npcBuilder, projectileBuilder, npcService, pathFinder, widgetScriptActivator)
-        {
-        }
-
-        protected override int RollAttackIndex(int optionCount) => NextRoll % optionCount;
-    }
-
     private sealed class JadFixture
     {
         public INpc Owner { get; } = Substitute.For<INpc>();
@@ -40,11 +28,12 @@ public sealed class TzTokJadTests
         public INpcDefinition Definition { get; } = Substitute.For<INpcDefinition>();
         public ICreature Target { get; } = Substitute.For<ICreature>();
         public ICreatureCombat TargetCombat { get; } = Substitute.For<ICreatureCombat>();
+        public IRandomProvider RandomProvider { get; } = Substitute.For<IRandomProvider>();
         public TzHaarNpcSpawnTracker Spawns { get; } = new();
         public List<ITaskItem> Tasks { get; } = [];
         public List<IRsTaskHandle> Handles { get; } = [];
         public List<AttackParams> Attacks { get; } = [];
-        public FixedRollJad Script { get; }
+        public TzTokJad Script { get; }
 
         public JadFixture(bool withinMelee = false, int maxHp = 2500, int currentHp = 2500)
         {
@@ -88,10 +77,11 @@ public sealed class TzTokJadTests
             projOptional.WithToHeight(Arg.Any<int>()).Returns(projOptional);
             projOptional.WithDelay(Arg.Any<int>()).Returns(projOptional);
 
-            Script = new FixedRollJad(
+            Script = new TzTokJad(
                 Owner,
                 Spawns.Builder,
                 projBuilder,
+                RandomProvider,
                 Substitute.For<INpcService>(),
                 Substitute.For<ISimplePathFinder>(),
                 Substitute.For<IWidgetScriptActivator>());
@@ -115,7 +105,7 @@ public sealed class TzTokJadTests
         var fixture = new JadFixture(withinMelee: false);
 
         // Roll 0 out of range => Ranged (never Melee).
-        fixture.Script.NextRoll = 0;
+        fixture.RandomProvider.Next(0, 2).Returns(0);
         fixture.Script.PerformAttack(fixture.Target);
         Assert.IsEmpty(fixture.Attacks);
 
@@ -127,7 +117,7 @@ public sealed class TzTokJadTests
 
         // Roll 1 out of range => Magic, using GetMagicMaxHit (950) instead of GetMagicDamage (250).
         fixture.Tasks.Clear();
-        fixture.Script.NextRoll = 1;
+        fixture.RandomProvider.Next(0, 2).Returns(1);
         fixture.Script.PerformAttack(fixture.Target);
         Assert.HasCount(1, fixture.Attacks);
 
@@ -149,7 +139,7 @@ public sealed class TzTokJadTests
         Assert.HasCount(TzTokJad.HealerCount, fixture.Spawns.Spawns);
         Assert.IsTrue(fixture.Spawns.Spawns.All(s => s.Id == TzHaarConstants.YtHurKotId));
 
-        fixture.Script.NextRoll = 0;
+        fixture.RandomProvider.Next(0, 2).Returns(0);
         fixture.Script.PerformAttack(fixture.Target);
         fixture.Script.OnDeath();
 

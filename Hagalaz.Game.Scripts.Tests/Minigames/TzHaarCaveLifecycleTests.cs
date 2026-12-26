@@ -1,4 +1,6 @@
+using Hagalaz.Game.Abstractions.Mediator;
 using Hagalaz.Game.Abstractions.Model;
+using Hagalaz.Game.Abstractions.Model.Combat;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Creatures.Npcs;
@@ -17,6 +19,8 @@ using Hagalaz.Game.Configuration;
 using Hagalaz.Game.Scripts.Minigames.TzHaar;
 using Hagalaz.Game.Scripts.Minigames.TzHaar.Cave;
 using Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.Dialogues;
+using Hagalaz.Services.GameWorld.Model.Creatures;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 
@@ -115,6 +119,10 @@ public sealed class TzHaarCaveLifecycleTests
         _ = world.CreateScript();
 
         Assert.IsTrue(world.Player.ChatMessages.Any(m => m.Contains("unavailable", StringComparison.OrdinalIgnoreCase)));
+        Assert.IsEmpty(world.Player.Teleports);
+
+        world.RunPendingTasks();
+
         Assert.AreEqual(TzHaarConstants.CaveEntrance, world.Player.Teleports.Single());
     }
 
@@ -125,16 +133,108 @@ public sealed class TzHaarCaveLifecycleTests
 
         _ = world.CreateScript();
 
-        Assert.AreEqual(6, world.Player.Teleports[0].Dimension);
+        // Dimension teleport is deferred past the current tick's Movement.Reset().
+        Assert.IsEmpty(world.Player.Teleports);
         Assert.IsInstanceOfType<StartDialogue>(world.Player.OpenedDialogues.Single());
         Assert.IsEmpty(world.Spawns.Spawns);
 
         world.RunPendingTasks();
 
+        Assert.AreEqual(6, world.Player.Teleports[0].Dimension);
         Assert.HasCount(1, world.Spawns.Spawns);
         Assert.AreEqual(2734, world.Spawns.Spawns[0].Id);
         Assert.AreEqual(6, world.Spawns.Spawns[0].Location.Dimension);
         Assert.AreEqual(1, world.SavedProfile.CurrentWaveId);
+    }
+
+    [TestMethod]
+    public void EntranceTeleport_WithRealMovement_PreservesDimensionTransferAcrossReset()
+    {
+        var world = new CaveWorld(dimensionId: 6);
+        var host = EntranceCreature.Create(world.Player.Services, TzHaarConstants.CaveEntrance);
+        var movement = new Movement(host, Substitute.For<IPathFinder>(), Substitute.For<IGameMediator>());
+        var realLocation = host.Location;
+        world.Player.Character.Location.Returns(_ => realLocation);
+        world.Player.Character.Movement.Returns(movement);
+
+        var areaService = Substitute.For<IAreaService>();
+        var caveArea = Substitute.For<IArea>();
+        caveArea.When(a => a.OnCreatureEnterArea(host)).Do(_ => world.CreateScript());
+        areaService.FindAreaByLocation(Arg.Any<ILocation>()).Returns(caveArea);
+        world.Player.Services.GetService(typeof(IAreaService)).Returns(areaService);
+
+        // Tick 0: CaveEntrance teleport runs Movement.Tick(), which constructs TzHaarCaveScript mid-tick.
+        movement.Teleport(Teleport.Create(Location.Create(4461, 5181, 0, 0)));
+        movement.Tick();
+        realLocation = host.Location;
+        movement.Reset();
+
+        Assert.AreEqual(Location.Create(4461, 5181, 0, 0), host.Location);
+        Assert.HasCount(1, world.Tasks);
+
+        // Tick 1: queued task queues the dimension teleport, then Movement.Tick() moves into dimension 6.
+        var enterDimensionTask = world.Tasks[0];
+        world.Tasks.RemoveAt(0);
+        enterDimensionTask.Tick();
+        movement.Tick();
+        realLocation = host.Location;
+        movement.Reset();
+
+        Assert.AreEqual(Location.Create(4461, 5181, 0, 6), host.Location);
+
+        // Tick 2+: center walk spawns wave 1 in dimension 6.
+        world.RunPendingTasks();
+        Assert.HasCount(1, world.Spawns.Spawns);
+        Assert.AreEqual(6, world.Spawns.Spawns[0].Location.Dimension);
+        Assert.AreEqual(1, world.SavedProfile.CurrentWaveId);
+    }
+
+    private sealed class EntranceCreature : Creature
+    {
+        private EntranceCreature(IServiceScope scope, ILocation initialLocation) : base(scope) => Location = initialLocation;
+
+        public static EntranceCreature Create(IServiceProvider services, ILocation start)
+        {
+            var regionService = Substitute.For<IMapRegionService>();
+            services.GetService(typeof(IMapRegionService)).Returns(regionService);
+            services.GetService(typeof(IScopedGameMediator)).Returns(Substitute.For<IScopedGameMediator>());
+            services.GetService(typeof(ICreatureTaskService)).Returns(Substitute.For<ICreatureTaskService>());
+            var scope = Substitute.For<IServiceScope>();
+            scope.ServiceProvider.Returns(services);
+            return new EntranceCreature(scope, start);
+        }
+
+        public override int Size => 1;
+        public override IPathFinder PathFinder => Substitute.For<IPathFinder>();
+        public override bool CanDestroy() => true;
+        public override bool CanSuspend() => true;
+        public override bool Poison(short amount) => false;
+        public override bool ShouldBeRenderedFor(ICharacter viewer) => false;
+        public override bool ShouldBeRenderedFor(INpc viewer) => false;
+        protected override IMapRegion AddToRegion() => Substitute.For<IMapRegion>();
+        protected override void RemoveFromRegion(IMapRegion region) { }
+        protected override void OnDestroy() { }
+        protected override void OnLocationChange(ILocation? oldLocation) { }
+        protected override void OnRegionChange() { }
+        protected override void ContentTick() { }
+        protected override void UpdatesPrepareTick() { }
+        protected override void UpdateTick() { }
+        protected override void ResetTick() { }
+        protected override void CreatureFaced(ICreature? creature) { }
+        protected override void TurnedTo(int x, int y) { }
+        protected override void TextSpoken(string text) { }
+        protected override void HitSplatRendered(IHitSplat splat) { }
+        protected override void HitBarRendered(IHitBar bar) { }
+        protected override void NonstandardMovementRendered(IForceMovement movement) { }
+        protected override void GlowRendered(IGlow glow) { }
+        public override void OnSpawn() { }
+        public override void OnDeath() { }
+        public override void OnKilledBy(ICreature killer) { }
+        public override void OnTargetKilled(ICreature target) { }
+        public override void Respawn() { }
+        public override void Interrupt(object source) { }
+        public override void MovementTypeChanged(MovementType newtype) { }
+        public override void TemporaryMovementTypeEnabled(MovementType type) { }
     }
 
     [TestMethod]

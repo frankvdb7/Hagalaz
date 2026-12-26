@@ -1,11 +1,11 @@
 ﻿using System.Collections.Generic;
 using Hagalaz.Game.Abstractions.Builders.Npc;
 using Hagalaz.Game.Abstractions.Builders.Projectile;
+using Hagalaz.Game.Abstractions.Logic.Random;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Combat;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Tasks;
-using Hagalaz.Game.Common;
 using Hagalaz.Game.Scripts.Model.Creatures.Npcs;
 
 namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
@@ -18,6 +18,7 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
         public const int HealerCount = 4;
 
         private readonly IProjectileBuilder _projectileBuilder;
+        private readonly IRandomProvider _randomProvider;
         private readonly List<INpcHandle> _healers = [];
         private IRsTaskHandle? _pendingAttackTask;
 
@@ -32,10 +33,11 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
         private bool _healersSpawned;
 
         public TzTokJad(INpc owner, INpcBuilder npcBuilder, IProjectileBuilder projectileBuilder,
-            INpcService npcService, ISimplePathFinder pathFinder, IWidgetScriptActivator widgetScriptActivator)
+            IRandomProvider randomProvider, INpcService npcService, ISimplePathFinder pathFinder, IWidgetScriptActivator widgetScriptActivator)
             : base(owner, npcBuilder, npcService, pathFinder, widgetScriptActivator)
         {
             _projectileBuilder = projectileBuilder;
+            _randomProvider = randomProvider;
         }
 
         public override AttackBonus GetAttackBonusType() => _attack switch
@@ -128,16 +130,14 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
 
         public override void OnDestroy() => CleanupEncounter();
 
-        protected virtual int RollAttackIndex(int optionCount) => RandomStatic.Generator.Next(0, optionCount);
-
         private Attack SelectAttack(ICreature target)
         {
             if (!Owner.WithinRange(target, 1))
             {
-                return RollAttackIndex(2) == 0 ? Attack.Ranged : Attack.Magic;
+                return _randomProvider.Next(0, 2) == 0 ? Attack.Ranged : Attack.Magic;
             }
 
-            return RollAttackIndex(3) switch
+            return _randomProvider.Next(0, 3) switch
             {
                 0 => Attack.Melee,
                 1 => Attack.Ranged,

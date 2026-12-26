@@ -14,25 +14,20 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
         public StandardCaveNpc(INpc owner, INpcBuilder npcBuilder, INpcService npcService, ISimplePathFinder pathFinder, IWidgetScriptActivator widgetScriptActivator)
             : base(owner, npcService, pathFinder, widgetScriptActivator) => NpcBuilder = npcBuilder;
 
-        public override bool CanSetTarget(ICreature target)
-        {
-            if (target.Combat.IsDead || target.Location.Dimension != Owner.Location.Dimension)
-            {
-                return false;
-            }
+        internal static bool CanTargetInCave(INpc owner, ICreature target) =>
+            !target.Combat.IsDead &&
+            target.Location.Dimension == owner.Location.Dimension &&
+            target.Area.Script.CanBeAttacked(target, owner) &&
+            owner.Area.Script.CanAttack(owner, target);
 
-            if (!target.Area.Script.CanBeAttacked(target, Owner))
-            {
-                return false;
-            }
+        internal static bool CanBeAttackedInCave(INpc owner, ICreature attacker) =>
+            attacker.Location.Dimension == owner.Location.Dimension &&
+            owner.Viewport.VisibleCreatures.Contains(attacker) &&
+            owner.Definition.Attackable;
 
-            return Owner.Area.Script.CanAttack(Owner, target);
-        }
+        public override bool CanSetTarget(ICreature target) => CanTargetInCave(Owner, target);
 
-        public override bool CanBeAttackedBy(ICreature attacker) =>
-            attacker.Location.Dimension == Owner.Location.Dimension &&
-            Owner.Viewport.VisibleCreatures.Contains(attacker) &&
-            Owner.Definition.Attackable;
+        public override bool CanBeAttackedBy(ICreature attacker) => CanBeAttackedInCave(Owner, attacker);
 
         public override bool IsAggressiveTowards(ICreature creature) => creature is ICharacter;
 

@@ -745,22 +745,7 @@ namespace Hagalaz.Services.GameWorld.Tests
             animOptional.WithDelay(Arg.Any<int>()).Returns(animOptional);
             animOptional.Build().Returns(Substitute.For<IAnimation>());
 
-            var combat = new TestableCharacterCombat(
-                _mockOwner,
-                _mockOwner.ServiceProvider.GetRequiredService<IEntityService>(),
-                animationBuilder,
-                Substitute.For<IGraphicBuilder>(),
-                Substitute.For<IProjectileBuilder>(),
-                Substitute.For<IMapRegionService>(),
-                Substitute.For<IGroundItemBuilder>(),
-                Substitute.For<IHitSplatBuilder>(),
-                Substitute.For<IProjectilePathFinder>(),
-                Substitute.For<ISmartPathFinder>(),
-                Options.Create(new CombatOptions
-                {
-                    CharacterAttackTickDelay = 1,
-                    NpcAttackTickDelay = 1
-                }));
+            var combat = CreateCombat(animationBuilder);
 
             var result = combat.IncomingAttack(_mockAttacker, damageType, 250, 0);
 
@@ -774,10 +759,10 @@ namespace Hagalaz.Services.GameWorld.Tests
             AuthenticationToken = "test"
         }));
 
-        private TestableCharacterCombat CreateCombat() => new(
+        private TestableCharacterCombat CreateCombat(IAnimationBuilder? animationBuilder = null) => new(
             _mockOwner,
             _mockOwner.ServiceProvider.GetRequiredService<IEntityService>(),
-            Substitute.For<IAnimationBuilder>(),
+            animationBuilder ?? Substitute.For<IAnimationBuilder>(),
             Substitute.For<IGraphicBuilder>(),
             Substitute.For<IProjectileBuilder>(),
             Substitute.For<IMapRegionService>(),

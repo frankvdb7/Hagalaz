@@ -29,25 +29,9 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
 
         public override bool CanRespawn() => false;
 
-        public override bool CanBeAttackedBy(ICreature attacker) =>
-            attacker.Location.Dimension == Owner.Location.Dimension &&
-            Owner.Viewport.VisibleCreatures.Contains(attacker) &&
-            Owner.Definition.Attackable;
+        public override bool CanBeAttackedBy(ICreature attacker) => StandardCaveNpc.CanBeAttackedInCave(Owner, attacker);
 
-        public override bool CanSetTarget(ICreature target)
-        {
-            if (target.Combat.IsDead || target.Location.Dimension != Owner.Location.Dimension)
-            {
-                return false;
-            }
-
-            if (!target.Area.Script.CanBeAttacked(target, Owner))
-            {
-                return false;
-            }
-
-            return Owner.Area.Script.CanAttack(Owner, target);
-        }
+        public override bool CanSetTarget(ICreature target) => StandardCaveNpc.CanTargetInCave(Owner, target);
 
         public override void Tick()
         {

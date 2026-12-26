@@ -1,4 +1,5 @@
-﻿using Hagalaz.Game.Abstractions.Builders.Npc;
+﻿using System;
+using Hagalaz.Game.Abstractions.Builders.Npc;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -49,12 +50,13 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave
             if (waves.Count == 0 || !_regionManager.TryCreateDimension(out var dimension))
             {
                 Character.SendChatMessage("The Fight Cave is currently unavailable. Please try again shortly.");
-                Character.Movement.Teleport(Teleport.Create(TzHaarConstants.CaveEntrance));
+                // Defer past the current tick's Movement.Reset() when entered via the entrance teleport.
+                _pendingWaveTask = Character.QueueTask(new RsTask(() =>
+                    Character.Movement.Teleport(Teleport.Create(TzHaarConstants.CaveEntrance)), 1));
                 return;
             }
 
             _dimensionId = dimension.Id;
-            Character.Movement.Teleport(Teleport.Create(Location.Create(Character.Location.X, Character.Location.Y, Character.Location.Z, _dimensionId)));
 
             _waveController = new TzHaarWaveController(
                 Character,
@@ -81,7 +83,7 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave
 
             _waveController.CurrentWaveId = savedWaveId;
             Character.SendChatMessage($"Resuming Fight Cave at wave {savedWaveId}.");
-            _pendingWaveTask = Character.QueueTask(new RsTask(ResumeSavedWave, 1));
+            ScheduleDimensionEntry(ResumeSavedWave);
         }
 
         public void StartNewGame()
@@ -89,7 +91,22 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave
             var dialog = Character.ServiceProvider.GetRequiredService<StartDialogue>();
             Character.Widgets.OpenDialogue(dialog, false);
             _walkBlockHandler = Character.RegisterEventHandler(new EventHappened<WalkAllowEvent>(_ => true));
-            _pendingWaveTask = Character.QueueTask(new RsTask(BeginCenterWalk, 1));
+            ScheduleDimensionEntry(BeginCenterWalk);
+        }
+
+        private void ScheduleDimensionEntry(Action afterTeleport)
+        {
+            _pendingWaveTask = Character.QueueTask(new RsTask(() =>
+            {
+                if (_runEnded || Character.Combat.IsDead || _waveController == null)
+                {
+                    UnregisterWalkBlock();
+                    return;
+                }
+
+                Character.Movement.Teleport(Teleport.Create(Location.Create(Character.Location.X, Character.Location.Y, Character.Location.Z, _dimensionId)));
+                _pendingWaveTask = Character.QueueTask(new RsTask(afterTeleport, 1));
+            }, 1));
         }
 
         public override bool CanBeLootedBy(ICreature killer) => false;
