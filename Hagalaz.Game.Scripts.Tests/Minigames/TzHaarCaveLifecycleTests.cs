@@ -45,7 +45,7 @@ public sealed class TzHaarCaveLifecycleTests
             Player.Profile.GetObject(TzHaarConstants.ProfileMinigamesTzhaarCaves, Arg.Any<TzHaarCaveDto>())
                 .Returns(_ => SavedProfile);
             Player.Profile.When(p => p.SetObject(TzHaarConstants.ProfileMinigamesTzhaarCaves, Arg.Any<TzHaarCaveDto>()))
-                .Do(call => SavedProfile = call.Arg<TzHaarCaveDto>());
+                .Do(call => SavedProfile = call.Arg<TzHaarCaveDto>()!);
 
             var context = Substitute.For<ICharacterContext>();
             context.Character.Returns(Player.Character);

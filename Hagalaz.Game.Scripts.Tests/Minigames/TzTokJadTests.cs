@@ -233,7 +233,7 @@ public sealed class TzTokJadTests
         combat.DidNotReceive().PerformAttack(Arg.Any<AttackParams>());
 
         script.OnAttack(attacker, DamageType.StandardMelee, 50);
-        combat.Received(1).PerformAttack(Arg.Is<AttackParams>(p => p.DamageType == DamageType.Reflected && p.Damage == 10));
+        combat.Received(1).PerformAttack(Arg.Is<AttackParams>(p => p != null && p.DamageType == DamageType.Reflected && p.Damage == 10));
 
         combat.ClearReceivedCalls();
         combat.IsDead.Returns(true);
