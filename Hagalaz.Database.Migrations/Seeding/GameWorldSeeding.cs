@@ -25,6 +25,7 @@ public static class GameWorldSeeding
         services.AddScoped<IGameWorldSeeder, MagicEnchantDefinitionSeeder>();
         services.AddScoped<IGameWorldSeeder, MagicMiscSpellDefinitionSeeder>();
         services.AddScoped<IGameWorldSeeder, MagicTeleportDefinitionSeeder>();
+        services.AddScoped<IGameWorldSeeder, RangedEquipmentDefinitionSeeder>();
         return services;
     }
 

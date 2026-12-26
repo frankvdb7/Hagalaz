@@ -288,6 +288,9 @@ namespace Hagalaz.Services.GameWorld
 
             // items
             services.AddScoped<IEquipmentDefinitionRepository, EquipmentDefinitionRepository>();
+            services.AddScoped<IRangedEquipmentDefinitionRepository, RangedEquipmentDefinitionRepository>();
+            services.AddSingleton<RangedEquipmentCatalog>();
+            services.AddSingleton<IRangedEquipmentCatalog>(provider => provider.GetRequiredService<RangedEquipmentCatalog>());
             services.AddScoped<IEquipmentService, EquipmentService>();
             services.AddSingleton<EquipmentStore>();
             services.AddScoped<IItemDefinitionRepository, ItemDefinitionRepository>();
@@ -804,6 +807,8 @@ namespace Hagalaz.Services.GameWorld
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<SmithingService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<ThievingService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<AreaStore>());
+            // RangedEquipmentCatalog must load before EquipmentStore and EquipmentScriptProvider, which consume its definitions.
+            services.AddTransient<IStartupService>(provider => provider.GetRequiredService<RangedEquipmentCatalog>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<EquipmentStore>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<ItemStore>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<LootStore>());

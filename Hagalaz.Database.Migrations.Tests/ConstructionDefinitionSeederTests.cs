@@ -24,8 +24,8 @@ public sealed class ConstructionDefinitionSeederTests
     {
         await using var context = SeedTestDatabase.CreateContext(_database ?? throw new InvalidOperationException("The MySQL test container was not initialized."));
         await context.Database.MigrateAsync("20261130173300_AddThievingDefinitions");
-        CollectionAssert.AreEqual(new[] { "20261203222533_AddPlayerOwnedHousing" },
-            (await context.Database.GetPendingMigrationsAsync()).ToArray());
+        Assert.AreEqual("20261203222533_AddPlayerOwnedHousing",
+            (await context.Database.GetPendingMigrationsAsync()).FirstOrDefault());
         await context.Database.MigrateAsync();
         Assert.IsFalse(await context.SkillsConstructionFurniture.AnyAsync());
         Assert.IsFalse(await context.SkillsConstructionHotspots.AnyAsync());

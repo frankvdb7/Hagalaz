@@ -1,11 +1,12 @@
-﻿using Hagalaz.Game.Abstractions.Builders.GroundItem;
+﻿using System.Diagnostics.CodeAnalysis;
+using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Features.States.Effects;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Items;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Common;
-using Hagalaz.Game.Scripts.Skills.Combat.Ranged.Bows;
 
 namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged
 {
@@ -88,16 +89,45 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged
         }
 
         /// <summary>
-        ///     Determines whether [has suitable bow ammo] [the specified character].
+        ///     Determines whether the character has suitable bow ammunition equipped.
         /// </summary>
         /// <param name="character">The character.</param>
         /// <param name="amount">The amount.</param>
         /// <returns>
-        ///     <c>true</c> if [has suitable bow ammo] [the specified character]; otherwise, <c>false</c>.
+        ///     <c>true</c> if the character has suitable bow ammunition; otherwise, <c>false</c>.
         /// </returns>
-        public static bool HasSuitableBowAmmo(ICharacter character, int amount = 1)
+        public static bool HasSuitableBowAmmo(ICharacter character, int amount = 1) =>
+            HasSuitableAmmo(character, RangedWeaponKind.Bow, amount);
+
+        /// <summary>
+        ///     Determines whether the character has suitable ammunition equipped for the specified ranged weapon kind.
+        /// </summary>
+        /// <param name="character">The character.</param>
+        /// <param name="weaponKind">The expected ranged weapon kind.</param>
+        /// <param name="amount">The minimum ammunition count required.</param>
+        /// <returns>
+        ///     <c>true</c> if the character has compatible ammunition in sufficient quantity; otherwise, <c>false</c>.
+        /// </returns>
+        public static bool HasSuitableAmmo(ICharacter character, RangedWeaponKind weaponKind, int amount = 1) =>
+            TryGetSuitableAmmo(character, weaponKind, out _, amount);
+
+        /// <summary>
+        ///     Attempts to retrieve suitable ammunition equipped for the specified ranged weapon kind.
+        /// </summary>
+        /// <param name="character">The character.</param>
+        /// <param name="weaponKind">The expected ranged weapon kind.</param>
+        /// <param name="ammo">The equipped ammunition item when suitable.</param>
+        /// <param name="amount">The minimum ammunition count required.</param>
+        /// <returns>
+        ///     <c>true</c> if the character has compatible ammunition in sufficient quantity; otherwise, <c>false</c>.
+        /// </returns>
+        public static bool TryGetSuitableAmmo(
+            ICharacter character,
+            RangedWeaponKind weaponKind,
+            [NotNullWhen(true)] out IItem? ammo,
+            int amount = 1)
         {
-            var ammo = character.Equipment[EquipmentSlot.Arrow];
+            ammo = character.Equipment[EquipmentSlot.Arrow];
             if (ammo == null || ammo.Count <= 0)
             {
                 character.SendChatMessage("There's no ammo left in your quiver.");
@@ -110,36 +140,20 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged
                 return false;
             }
 
-            var type = Bows.Bows.GetBowType(character);
-            if (type == BowType.None)
+            var compatibility = character.Equipment[EquipmentSlot.Weapon]?.EquipmentDefinition.RangedWeaponCompatibility;
+            if (compatibility is null || compatibility.WeaponKind != weaponKind)
             {
                 return false;
             }
 
-            var arrow = Arrows.GetArrowType(character);
-            if (arrow == ArrowType.None || !Lookup(arrow, Bows.Bows.GetSuitableArrowTypes(type)))
+            var ammoDefinition = ammo.EquipmentDefinition.RangedAmmoDefinition;
+            if (ammoDefinition is null || !compatibility.IsCompatibleWith(ammoDefinition))
             {
                 character.SendChatMessage("This ammo is not suitable with your weapon.");
                 return false;
             }
 
             return true;
-        }
-
-        /// <summary>
-        ///     Checks if array contains given value.
-        /// </summary>
-        private static bool Lookup(ArrowType v, ArrowType[] array)
-        {
-            for (var i = 0; i < array.Length; i++)
-            {
-                if (array[i] == v)
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
     }
 }

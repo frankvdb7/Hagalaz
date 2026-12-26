@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Hagalaz.Game.Abstractions.Collections;
 using Hagalaz.Game.Abstractions.Model.Combat;
 using Hagalaz.Game.Abstractions.Model.Creatures;
+using Hagalaz.Game.Abstractions.Services.Model;
 
 namespace Hagalaz.Game.Abstractions.Model.Items
 {
@@ -59,6 +60,16 @@ namespace Hagalaz.Game.Abstractions.Model.Items
         /// Gets or sets the array of attack styles available with this weapon.
         /// </summary>
         AttackStyle[] AttackStyleIDs { get; set; }
+
+        /// <summary>
+        /// Gets the preloaded ranged weapon ammunition compatibility profile, if this item is a supported ranged weapon.
+        /// </summary>
+        RangedWeaponCompatibilityDto? RangedWeaponCompatibility { get; }
+
+        /// <summary>
+        /// Gets the preloaded ranged ammunition definition, if this item is supported arrow or bolt ammunition.
+        /// </summary>
+        RangedAmmoDefinitionDto? RangedAmmoDefinition { get; }
 
         /// <summary>
         /// Gets the attack animation ID for a specific combat option.

@@ -1,10 +1,12 @@
 ﻿using System;
 using Hagalaz.Game.Abstractions.Builders.Projectile;
+using Hagalaz.Game.Abstractions.Logic.Random;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Combat;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Items;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Common;
 using Hagalaz.Game.Utilities;
 using Hagalaz.Game.Abstractions.Features.States.Effects;
@@ -17,172 +19,12 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Crossbows
     public class CrossbowLogicService : ICrossbowLogicService
     {
         private readonly IProjectileBuilder _projectileBuilder;
+        private readonly IRandomProvider _randomProvider;
 
-        public CrossbowLogicService(IProjectileBuilder projectileBuilder)
+        public CrossbowLogicService(IProjectileBuilder projectileBuilder, IRandomProvider randomProvider)
         {
             _projectileBuilder = projectileBuilder;
-        }
-
-        /// <summary>
-        ///     Get's character crossbow type.
-        ///     This method looks character equipment weapon slot.
-        /// </summary>
-        /// <returns></returns>
-        private CrossbowType GetCrossbowType(ICharacter character)
-        {
-            var weapon = character.Equipment[EquipmentSlot.Weapon];
-            if (weapon == null)
-            {
-                return CrossbowType.None;
-            }
-
-            var itemID = weapon.Id;
-            switch (itemID)
-            {
-                case 9174: return CrossbowType.Bronze;
-                case 9176: return CrossbowType.Blurite;
-                case 9177: return CrossbowType.Iron;
-                case 9179: return CrossbowType.Steel;
-                case 13081: return CrossbowType.Black;
-                case 9181: return CrossbowType.Mithril;
-                case 9183: return CrossbowType.Adamant;
-                case 9185:
-                case 13530:
-                    return CrossbowType.Rune;
-                case 837: return CrossbowType.Crossbow;
-                case 767:
-                case 11165:
-                case 11167:
-                    return CrossbowType.Phoenix;
-                case 8880: return CrossbowType.Dorgeshuun;
-                case 4734:
-                case 4934:
-                case 4935:
-                case 4936:
-                case 4937:
-                case 4938:
-                    return CrossbowType.Karils;
-                case 10156: return CrossbowType.Hunters;
-                case 14684: return CrossbowType.Zaniks;
-                case 18357:
-                case 18358:
-                    return CrossbowType.Chaotic;
-                default: return CrossbowType.None;
-            }
-        }
-
-        /// <summary>
-        ///     Get's suitable bolt types for given crossbow.
-        /// </summary>
-        /// <returns></returns>
-        private BoltType[] GetSuitableBoltTypes(CrossbowType crossbow)
-        {
-            switch (crossbow)
-            {
-                case CrossbowType.Crossbow:
-                case CrossbowType.Phoenix:
-                case CrossbowType.Bronze:
-                    return
-                    [
-                        BoltType.Bronze, BoltType.Barbed
-                    ];
-                case CrossbowType.Blurite:
-                    return
-                    [
-                        BoltType.Bronze, BoltType.Barbed, BoltType.Blurite
-                    ];
-                case CrossbowType.Iron:
-                    return
-                    [
-                        BoltType.Bronze, BoltType.Barbed, BoltType.Blurite, BoltType.Silver, BoltType.Iron
-                    ];
-                case CrossbowType.Steel:
-                    return
-                    [
-                        BoltType.Bronze, BoltType.Barbed, BoltType.Blurite, BoltType.Silver, BoltType.Iron, BoltType.Steel
-                    ];
-                case CrossbowType.Black:
-                    return
-                    [
-                        BoltType.Bronze, BoltType.Barbed, BoltType.Blurite, BoltType.Silver, BoltType.Iron, BoltType.Steel, BoltType.Black
-                    ];
-                case CrossbowType.Mithril:
-                    return
-                    [
-                        BoltType.Bronze, BoltType.Barbed, BoltType.Blurite, BoltType.Silver, BoltType.Iron, BoltType.Steel, BoltType.Black, BoltType.Mithril
-                    ];
-                case CrossbowType.Adamant:
-                    return
-                    [
-                        BoltType.Bronze, BoltType.Barbed, BoltType.Blurite, BoltType.Silver, BoltType.Iron, BoltType.Steel, BoltType.Black, BoltType.Mithril,
-                        BoltType.Adamantine
-                    ];
-                case CrossbowType.Rune:
-                case CrossbowType.Chaotic:
-                    return
-                    [
-                        BoltType.Bronze, BoltType.Barbed, BoltType.Blurite, BoltType.Silver, BoltType.Iron, BoltType.Steel, BoltType.Black, BoltType.Mithril,
-                        BoltType.Adamantine, BoltType.Runite, BoltType.BroadTipped
-                    ];
-                case CrossbowType.Hunters:
-                    return
-                    [
-                        BoltType.Kebbit, BoltType.LongKebbit
-                    ];
-                case CrossbowType.Dorgeshuun:
-                    return
-                    [
-                        BoltType.Bronze, BoltType.Barbed, BoltType.Blurite, BoltType.Silver, BoltType.Iron, BoltType.Bone
-                    ];
-                case CrossbowType.Karils:
-                    return
-                    [
-                        BoltType.BoltRack
-                    ];
-                case CrossbowType.Zaniks:
-                    return
-                    [
-                        BoltType.Bronze, BoltType.Barbed, BoltType.Blurite, BoltType.Silver, BoltType.Iron, BoltType.Steel, BoltType.Black, BoltType.Mithril,
-                        BoltType.Adamantine, BoltType.Bone
-                    ];
-                default: return [];
-            }
-        }
-
-        /// <summary>
-        ///     Check's if character has suitable crossbow ammo.
-        ///     In some cases of false it sends messages such as "There's no ammo left in your quiver."
-        /// </summary>
-        /// <returns></returns>
-        private bool HasSuitableCrossbowAmmo(ICharacter character, int amount = 1)
-        {
-            var ammo = character.Equipment[EquipmentSlot.Arrow];
-            if (ammo == null || ammo.Count <= 0)
-            {
-                character.SendChatMessage("There's no ammo left in your quiver.");
-                return false;
-            }
-
-            if (ammo.Count < amount)
-            {
-                character.SendChatMessage("There's not enough ammo left in your quiver.");
-                return false;
-            }
-
-            var type = GetCrossbowType(character);
-            if (type == CrossbowType.None)
-            {
-                return false;
-            }
-
-            var bolt = GetBoltType(character);
-            if (bolt == BoltType.None || !GetSuitableBoltTypes(type).Contains(bolt))
-            {
-                character.SendChatMessage("This ammo is not suitable with your weapon.");
-                return false;
-            }
-
-            return true;
+            _randomProvider = randomProvider;
         }
 
         /// <summary>
@@ -190,34 +32,17 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Crossbows
         /// </summary>
         public void PerformCrossbowAttack(IItem item, ICharacter attacker, ICreature victim)
         {
-            var ammo = attacker.Equipment[EquipmentSlot.Arrow];
-            if (!HasSuitableCrossbowAmmo(attacker) || ammo == null)
+            if (!Ammo.TryGetSuitableAmmo(attacker, RangedWeaponKind.Crossbow, out var ammo))
             {
                 attacker.Combat.CancelTarget();
                 return;
             }
 
-            var combat = (ICharacterCombat)attacker.Combat;
-
             item.EquipmentScript.RenderAttack(item, attacker, false); // might throw NotImplementedException 
+            var delay = SendBoltProjectile(attacker, victim);
 
-
-            var delay = Math.Max(10, (int)Location.GetDistance(attacker.Location.X, attacker.Location.Y, victim.Location.X, victim.Location.Y) * 5);
-
-            _projectileBuilder.Create()
-                .WithGraphicId(27)
-                .FromCreature(attacker)
-                .ToCreature(victim)
-                .WithDuration(delay)
-                .WithDelay(41)
-                .WithFromHeight(38)
-                .WithToHeight(36)
-                .WithSlope(5)
-                .WithAngle(11)
-                .Send();
-
-            var spec = ShouldPerformSpecial(attacker, victim, ammo);
-
+            var spec = ShouldPerformSpecial(ammo);
+            var combat = (ICharacterCombat)attacker.Combat;
             var damage = combat.GetRangedDamage(victim, spec);
             var maxDamage = combat.GetRangedMaxHit(victim, spec);
             var attackResult = attacker.Combat.PerformAttack(new AttackParams
@@ -237,103 +62,39 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Crossbows
             Ammo.RemoveAmmo(attacker, ammo, victim.Location.Clone(), CreatureHelper.CalculateTicksForClientTicks(delay + 41));
         }
 
-        /// <summary>
-        ///     Get's character bolt type.
-        ///     This method looks character equipment ammo slot.
-        /// </summary>
-        /// <returns></returns>
-        private BoltType GetBoltType(ICharacter character)
+        private int SendBoltProjectile(ICharacter attacker, ICreature victim)
         {
-            var ammo = character.Equipment[EquipmentSlot.Arrow];
-            if (ammo == null)
-            {
-                return BoltType.None;
-            }
+            var delay = Math.Max(10, (int)Location.GetDistance(attacker.Location.X, attacker.Location.Y, victim.Location.X, victim.Location.Y) * 5);
 
-            var itemID = ammo.Id;
+            _projectileBuilder.Create()
+                .WithGraphicId(27)
+                .FromCreature(attacker)
+                .ToCreature(victim)
+                .WithDuration(delay)
+                .WithDelay(41)
+                .WithFromHeight(38)
+                .WithToHeight(36)
+                .WithSlope(5)
+                .WithAngle(11)
+                .Send();
 
-            // First check individual item IDs
-            var boltType = itemID switch
-            {
-                _ when itemID == Bolts.Bone => BoltType.Bone,
-                _ when itemID == Bolts.Barbed => BoltType.Barbed,
-                _ when itemID == Bolts.MithrilGrapple => BoltType.MithrilGrapple,
-                _ when itemID == Bolts.BoltRack => BoltType.BoltRack,
-                _ when itemID == Bolts.BroadTipped => BoltType.BroadTipped,
-                _ when itemID == Bolts.Kebbit => BoltType.Kebbit,
-                _ when itemID == Bolts.LongKebbit => BoltType.LongKebbit,
-                _ => BoltType.None
-            };
-
-            if (boltType != BoltType.None)
-            {
-                return boltType;
-            }
-
-            // Then check arrays
-            return itemID switch
-            {
-                _ when Bolts.Bronze.Contains(itemID) => BoltType.Bronze,
-                _ when Bolts.Blurite.Contains(itemID) => BoltType.Blurite,
-                _ when Bolts.Silver.Contains(itemID) => BoltType.Silver,
-                _ when Bolts.Iron.Contains(itemID) => BoltType.Iron,
-                _ when Bolts.Steel.Contains(itemID) => BoltType.Steel,
-                _ when Bolts.Black.Contains(itemID) => BoltType.Black,
-                _ when Bolts.Mithril.Contains(itemID) => BoltType.Mithril,
-                _ when Bolts.Adamantine.Contains(itemID) => BoltType.Adamantine,
-                _ when Bolts.Runite.Contains(itemID) => BoltType.Runite,
-                _ when Bolts.Abyssalbane.Contains(itemID) => BoltType.Abyssalbane,
-                _ when Bolts.Basiliskbane.Contains(itemID) => BoltType.Basiliskbane,
-                _ when Bolts.Dragonbane.Contains(itemID) => BoltType.Dragonbane,
-                _ when Bolts.Wallasalkibane.Contains(itemID) => BoltType.Wallasalkibane,
-                _ => BoltType.None
-            };
+            return delay;
         }
 
         /// <summary>
-        ///     Decides wheter character should perform bolt special attack.
+        ///     Decides whether character should perform bolt special attack.
         /// </summary>
-        /// <param name="attacker">Character which is performing attack.</param>
-        /// <param name="victim">Victim of the attack.</param>
-        /// <param name="ammo">Bolt item in character's inventory.</param>
+        /// <param name="ammo">Bolt item in character's equipment.</param>
         /// <returns></returns>
-        private bool ShouldPerformSpecial(ICharacter attacker, ICreature victim, IItem ammo)
+        private bool ShouldPerformSpecial(IItem ammo)
         {
-            var itemID = ammo.Id;
-            double chance;
-            switch (itemID)
-            {
-                // opal
-                case 9236: chance = 0.09; break;
-                // jade TODO
-                case 9237: chance = 0; break;
-                // pearl
-                case 9238: chance = 0.10; break;
-                // topaz
-                case 9239: chance = 0.11; break;
-                // sapphire
-                case 9240: chance = 0.9; break;
-                // emerald
-                case 9241: chance = 0.40; break;
-                // ruby
-                case 9242: chance = 0.15; break;
-                // diamond
-                case 9243: chance = 0.12; break;
-                // dragon
-                case 9244: chance = 0.10; break;
-                // onyx
-                case 9245: chance = 0.7; break;
-                // bolt rack (karil)
-                case 4740: chance = 0.2; break;
-                default: return false;
-            }
-
-            if (RandomStatic.Generator.NextDouble() > chance)
+            var activationChance = ammo.EquipmentDefinition.RangedAmmoDefinition?.ActivationChance;
+            if (!activationChance.HasValue || activationChance.Value <= 0.0)
             {
                 return false;
             }
 
-            return true;
+            return _randomProvider.NextDouble() <= activationChance.Value;
         }
 
         /// <summary>

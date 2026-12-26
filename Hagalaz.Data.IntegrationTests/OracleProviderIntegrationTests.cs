@@ -87,7 +87,7 @@ public sealed class OracleProviderIntegrationTests
         await using var context = CreateContext();
         var applied = await context.Database.GetAppliedMigrationsAsync();
         await context.Database.OpenConnectionAsync();
-        Assert.HasCount(18, applied);
+        Assert.HasCount(19, applied);
         Assert.Contains("20240316233038_InitialCreate", applied);
         Assert.Contains("20250721222703_UpdateOpenIddict7", applied);
         Assert.Contains("20251119194916_UpdateStateId", applied);
@@ -106,6 +106,11 @@ public sealed class OracleProviderIntegrationTests
         Assert.Contains("20261129130135_AddMagicMiscSpellDefinitions", applied);
         Assert.Contains("20261130173300_AddThievingDefinitions", applied);
         Assert.Contains("20261203222533_AddPlayerOwnedHousing", applied);
+        Assert.Contains("20261226202426_AddRangedEquipmentDefinitions", applied);
+        Assert.IsTrue(await TableExistsAsync(context, "combat_ranged_ammo_definitions"));
+        Assert.IsTrue(await TableExistsAsync(context, "combat_ranged_compatibility_profiles"));
+        Assert.IsTrue(await TableExistsAsync(context, "combat_ranged_compatibility_profile_weapons"));
+        Assert.IsTrue(await TableExistsAsync(context, "combat_ranged_compatibility_profile_exceptions"));
         Assert.IsTrue(await TableExistsAsync(context, "characters_houses"));
         Assert.IsTrue(await TableExistsAsync(context, "skills_construction_rooms"));
         Assert.IsTrue(await TableExistsAsync(context, "skills_construction_hotspots"));

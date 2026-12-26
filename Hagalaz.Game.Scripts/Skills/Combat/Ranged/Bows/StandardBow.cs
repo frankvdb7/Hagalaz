@@ -34,8 +34,9 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Bows
         /// <param name="victim">The victim.</param>
         public override void PerformStandardAttack(IItem item, ICharacter attacker, ICreature victim)
         {
-            var arrow = Arrows.GetArrowType(attacker);
-            if (arrow != ArrowType.CrystalBowInfinite && arrow != ArrowType.ZaryteBowInfinite && (!Ammo.HasSuitableBowAmmo(attacker)))
+            var usesSelfAmmo = attacker.Equipment[EquipmentSlot.Weapon]?.EquipmentDefinition.RangedWeaponCompatibility?.UsesSelfAmmunition == true;
+            var arrow = Arrows.GetArrowFamily(attacker);
+            if (!usesSelfAmmo && !Ammo.HasSuitableBowAmmo(attacker))
             {
                 attacker.Combat.CancelTarget();
                 return;
@@ -61,7 +62,7 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Bows
                 .WithAngle(11)
                 .Send();
 
-            if (arrow != ArrowType.ZaryteBowInfinite && arrow != ArrowType.CrystalBowInfinite)
+            if (!usesSelfAmmo)
             {
                 var ammo = attacker.Equipment[EquipmentSlot.Arrow];
                 Ammo.RemoveAmmo(attacker, ammo!, victim.Location, CreatureHelper.CalculateTicksForClientTicks(duration + delay));
