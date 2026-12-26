@@ -28,20 +28,31 @@ public sealed class RangedEquipmentCatalogIntegrationTests
 
     [TestMethod]
     [Timeout(120000)]
-    public async Task LoadAsync_ServesSeededDefinitionsFromMemoryAfterProviderIsDisposed()
+    public async Task BowCompatibility_ResolvesSeededArrowRulesAfterProviderIsDisposed()
     {
         var catalog = await LoadCatalogAsync();
-
         var magicShortbow = catalog.FindWeaponCompatibility(861);
         Assert.IsNotNull(magicShortbow);
         Assert.IsTrue(magicShortbow.IsCompatibleWith(catalog.FindAmmoDefinition(19152)!));
         Assert.IsFalse(magicShortbow.IsCompatibleWith(catalog.FindAmmoDefinition(11212)!));
+    }
 
+    [TestMethod]
+    [Timeout(120000)]
+    public async Task SelfAmmoProfile_IdentifiesCrystalBowInfiniteFamily()
+    {
+        var catalog = await LoadCatalogAsync();
         var crystalBow = catalog.FindWeaponCompatibility(4214);
         Assert.IsNotNull(crystalBow);
         Assert.IsTrue(crystalBow.UsesSelfAmmunition);
         Assert.AreEqual(RangedAmmoFamily.CrystalBowInfinite, crystalBow.SelfAmmoFamily);
+    }
 
+    [TestMethod]
+    [Timeout(120000)]
+    public async Task AmmoCatalog_LoadsSeededCountsAndBoltActivationChance()
+    {
+        var catalog = await LoadCatalogAsync();
         Assert.AreEqual(0.15, catalog.FindAmmoDefinition(9242)!.ActivationChance);
         Assert.HasCount(56, catalog.FindAmmoByKind(RangedAmmoKind.Arrow));
         Assert.HasCount(79, catalog.FindAmmoByKind(RangedAmmoKind.Bolt));
