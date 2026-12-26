@@ -1,22 +1,27 @@
-﻿using System;
-using System.Linq;
+﻿using System.Collections.Generic;
 using Hagalaz.Game.Abstractions.Builders.Npc;
 using Hagalaz.Game.Abstractions.Builders.Projectile;
+using Hagalaz.Game.Abstractions.Logic.Random;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Combat;
 using Hagalaz.Game.Abstractions.Model.Creatures;
-
+using Hagalaz.Game.Abstractions.Tasks;
 using Hagalaz.Game.Scripts.Model.Creatures.Npcs;
 
 namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
 {
-    [NpcScriptMetaData([2745])]
+    [NpcScriptMetaData([TzHaarConstants.TzTokJadId])]
     public class TzTokJad : StandardCaveNpc
     {
-        private readonly IProjectileBuilder _projectileBuilder;
+        public const int PrayerSwitchWindowTicks = 3;
+        public const int MagicBaseDamage = 500;
+        public const int HealerCount = 4;
 
-        /// <summary>
-        /// </summary>
+        private readonly IProjectileBuilder _projectileBuilder;
+        private readonly IRandomProvider _randomProvider;
+        private readonly List<INpcHandle> _healers = [];
+        private IRsTaskHandle? _pendingAttackTask;
+
         private enum Attack
         {
             Melee,
@@ -24,84 +29,51 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
             Magic
         }
 
-        /// <summary>
-        ///     The attack style.
-        /// </summary>
         private Attack _attack = Attack.Ranged;
-
-        /// <summary>
-        ///     The healers spawned.
-        /// </summary>
         private bool _healersSpawned;
 
         public TzTokJad(INpc owner, INpcBuilder npcBuilder, IProjectileBuilder projectileBuilder,
-            INpcService npcService, ISimplePathFinder pathFinder, IWidgetScriptActivator widgetScriptActivator) : base(owner, npcBuilder, npcService, pathFinder, widgetScriptActivator)
+            IRandomProvider randomProvider, INpcService npcService, ISimplePathFinder pathFinder, IWidgetScriptActivator widgetScriptActivator)
+            : base(owner, npcBuilder, npcService, pathFinder, widgetScriptActivator)
         {
             _projectileBuilder = projectileBuilder;
+            _randomProvider = randomProvider;
         }
 
-        /// <summary>
-        ///     Get's attack bonus type of this npc.
-        ///     By default , this method does return AttackBonus.Crush
-        /// </summary>
-        /// <returns>
-        ///     AttackBonus.
-        /// </returns>
-        public override AttackBonus GetAttackBonusType()
+        public override AttackBonus GetAttackBonusType() => _attack switch
         {
-            switch (_attack)
-            {
-                case Attack.Melee: return AttackBonus.Crush;
-                case Attack.Ranged: return AttackBonus.Ranged;
-                case Attack.Magic: return AttackBonus.Magic;
-                default: return base.GetAttackBonusType();
-            }
-        }
+            Attack.Melee => AttackBonus.Crush,
+            Attack.Ranged => AttackBonus.Ranged,
+            Attack.Magic => AttackBonus.Magic,
+            _ => base.GetAttackBonusType()
+        };
 
-        /// <summary>
-        ///     Get's attack style of this npc.
-        ///     By default , this method does return AttackStyle.Accurate.
-        /// </summary>
-        /// <returns>
-        ///     AttackStyle.
-        /// </returns>
-        public override AttackStyle GetAttackStyle()
+        public override AttackStyle GetAttackStyle() => _attack switch
         {
-            switch (_attack)
-            {
-                case Attack.Melee: return AttackStyle.MeleeAggressive;
-                case Attack.Ranged: return AttackStyle.RangedAccurate;
-                case Attack.Magic: return AttackStyle.MagicNormal;
-                default: return base.GetAttackStyle();
-            }
-        }
+            Attack.Melee => AttackStyle.MeleeAggressive,
+            Attack.Ranged => AttackStyle.RangedAccurate,
+            Attack.Magic => AttackStyle.MagicNormal,
+            _ => base.GetAttackStyle()
+        };
 
-        /// <summary>
-        ///     Get's attack distance of this npc.
-        ///     By default , this method does return Definition.AttackDistance
-        /// </summary>
-        /// <returns>
-        ///     System.Int32.
-        /// </returns>
         public override int GetAttackDistance() => 8;
 
-        /// <summary>
-        ///     Perform's attack on specific target.
-        /// </summary>
-        /// <param name="target">The target.</param>
         public override void PerformAttack(ICreature target)
         {
+            _attack = SelectAttack(target);
+
             switch (_attack)
             {
                 case Attack.Melee:
                     {
                         RenderAttack();
-                        Owner.Combat.PerformAttack(new AttackParams()
+                        var combat = (INpcCombat)Owner.Combat;
+                        Owner.Combat.PerformAttack(new AttackParams
                         {
-                            Damage = ((INpcCombat)Owner.Combat).GetMeleeDamage(target),
+                            Damage = combat.GetMeleeDamage(target),
                             DamageType = DamageType.StandardMelee,
                             Target = target.Handle,
-                            MaxDamage = ((INpcCombat)Owner.Combat).GetMeleeMaxHit(target)
+                            MaxDamage = combat.GetMeleeMaxHit(target)
                         });
                         break;
                     }
@@ -109,24 +81,7 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
                     {
                         Owner.QueueAnimation(Animation.Create(16202));
                         Owner.QueueGraphic(Graphic.Create(2994));
-
-                        var delay = NpcAttackDelay.FromDistance(Owner, target, 25);
-                        //Projectile projectile = new Projectile(12);
-                        //projectile.SetSenderData(this.owner, 50, false);
-                        // projectile.SetReceiverData(target, 35);
-                        // projectile.SetFlyingProperties(10, delay, 10, 0, false);
-                        //  projectile.Display();
-
-                        var handle = Owner.Combat.PerformAttack(new AttackParams()
-                        {
-                            Damage = ((INpcCombat)Owner.Combat).GetRangeDamage(target),
-                            MaxDamage = ((INpcCombat)Owner.Combat).GetRangeMaxHit(target),
-                            DamageType = DamageType.StandardRange,
-                            Delay = delay,
-                            Target = target.Handle
-                        });
-
-                        handle.RegisterResultHandler(_ => { target.QueueGraphic(Graphic.Create(3000)); });
+                        ScheduleTelegraphedAttack(target, Attack.Ranged);
                         break;
                     }
                 case Attack.Magic:
@@ -134,89 +89,113 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
                         Owner.QueueAnimation(Animation.Create(16195));
                         Owner.QueueGraphic(Graphic.Create(2995));
 
-                        var delay = NpcAttackDelay.FromDistance(Owner, target, 50);
-
+                        var duration = NpcAttackDelay.FromDistance(Owner, target, 40);
                         _projectileBuilder.Create()
                             .WithGraphicId(2996)
                             .FromCreature(Owner)
                             .ToCreature(target)
-                            .WithDuration(delay)
+                            .WithDuration(duration)
                             .WithFromHeight(50)
                             .WithToHeight(35)
+                            .WithDelay(50)
                             .Send();
 
-                        Owner.Combat.PerformAttack(new AttackParams()
-                        {
-                            Damage = ((INpcCombat)Owner.Combat).GetMagicDamage(target, 500),
-                            DamageType = DamageType.StandardMagic,
-                            Target = target.Handle,
-                            Delay = delay,
-                            MaxDamage = ((INpcCombat)Owner.Combat).GetMagicDamage(target, 500)
-                        });
+                        ScheduleTelegraphedAttack(target, Attack.Magic);
                         break;
                     }
             }
-
-            GenerateAttackType(target);
         }
 
-        /// <summary>
-        ///     Generates the type of the attack.
-        /// </summary>
-        /// <param name="target">The target.</param>
-        private void GenerateAttackType(ICreature target)
-        {
-            var chances = new double[5];
-            chances[0] = 0.70; // melee
-            if (target != null && !Owner.WithinRange(target, 1))
-            {
-                chances[0] = 0.0;
-            }
-
-            chances[1] = 0.15; // ranged
-            chances[2] = 0.15; // magic
-            var hitValue = Random.Shared.Next(chances.Sum());
-            var runningValue = 0.0;
-            for (var i = 0; i < chances.Length; i++)
-            {
-                runningValue += chances[i];
-                if (hitValue < runningValue)
-                {
-                    if (i == 0)
-                    {
-                        _attack = Attack.Melee;
-                    }
-                    else if (i == 1)
-                    {
-                        _attack = Attack.Ranged;
-                    }
-                    else if (i == 2)
-                    {
-                        _attack = Attack.Magic;
-                    }
-
-                    return;
-                }
-            }
-        }
-
-        /// <summary>
-        ///     Tick's npc.
-        ///     By default, this method does nothing.
-        /// </summary>
         public override void Tick()
         {
-            if (_healersSpawned || Owner.Definition.MaxLifePoints / 2 < Owner.Statistics.LifePoints)
+            if (_healersSpawned || Owner.Combat.IsDead || Owner.Statistics.LifePoints <= 0 || Owner.Definition.MaxLifePoints / 2 < Owner.Statistics.LifePoints)
             {
                 return;
             }
 
-            for (var i = 0; i < 4; i++)
+            for (var i = 0; i < HealerCount; i++)
             {
-                NpcBuilder.Create().WithId(2746).WithLocation(Owner.Location).Spawn();
+                var healer = NpcBuilder.Create()
+                    .WithId(TzHaarConstants.YtHurKotId)
+                    .WithLocation(Owner.Location)
+                    .WithScript(typeof(YtHurKot), script => ((YtHurKot)script).BindToJad(Owner))
+                    .Spawn();
+                _healers.Add(healer);
             }
 
             _healersSpawned = true;
+        }
+
+        public override void OnDeath() => CleanupEncounter();
+
+        public override void OnDestroy() => CleanupEncounter();
+
+        private Attack SelectAttack(ICreature target)
+        {
+            if (!Owner.WithinRange(target, 1))
+            {
+                return _randomProvider.Next(0, 2) == 0 ? Attack.Ranged : Attack.Magic;
+            }
+
+            return _randomProvider.Next(0, 3) switch
+            {
+                0 => Attack.Melee,
+                1 => Attack.Ranged,
+                _ => Attack.Magic
+            };
+        }
+
+        private void ScheduleTelegraphedAttack(ICreature target, Attack attack)
+        {
+            _pendingAttackTask?.Cancel();
+            _pendingAttackTask = Owner.QueueTask(new RsTask(() => ResolveTelegraphedAttack(target, attack), PrayerSwitchWindowTicks));
+        }
+
+        private void ResolveTelegraphedAttack(ICreature target, Attack attack)
+        {
+            _pendingAttackTask = null;
+            if (Owner.Combat.IsDead || target.Combat.IsDead || target.Location.Dimension != Owner.Location.Dimension)
+            {
+                return;
+            }
+
+            _attack = attack;
+            var combat = (INpcCombat)Owner.Combat;
+            if (attack == Attack.Ranged)
+            {
+                var handle = Owner.Combat.PerformAttack(new AttackParams
+                {
+                    Damage = combat.GetRangeDamage(target),
+                    MaxDamage = combat.GetRangeMaxHit(target),
+                    DamageType = DamageType.StandardRange,
+                    Delay = 0,
+                    Target = target.Handle
+                });
+                handle.RegisterResultHandler(_ => target.QueueGraphic(Graphic.Create(3000)));
+                return;
+            }
+
+            Owner.Combat.PerformAttack(new AttackParams
+            {
+                Damage = combat.GetMagicDamage(target, MagicBaseDamage),
+                DamageType = DamageType.StandardMagic,
+                Target = target.Handle,
+                Delay = 0,
+                MaxDamage = combat.GetMagicMaxHit(target, MagicBaseDamage)
+            });
+        }
+
+        private void CleanupEncounter()
+        {
+            _pendingAttackTask?.Cancel();
+            _pendingAttackTask = null;
+
+            foreach (var healer in _healers)
+            {
+                healer.Unregister();
+            }
+
+            _healers.Clear();
         }
     }
 }

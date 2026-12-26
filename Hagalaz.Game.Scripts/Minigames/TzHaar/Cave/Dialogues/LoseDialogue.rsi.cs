@@ -34,7 +34,7 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.Dialogues
         {
             AttachDialogueContinueClickHandler(0, (_, _) =>
             {
-                StandardNpcDialogue(_definition, DialogueAnimations.CalmTalk, _definition.Name, "Well done in the cave, JalYt.", "Please accept these Tokkuls as a reward.");
+                StandardNpcDialogue(_definition, DialogueAnimations.CalmTalk, "Well done in the cave, JalYt.", "Please accept these Tokkuls as a reward.");
                 return true;
             });
 

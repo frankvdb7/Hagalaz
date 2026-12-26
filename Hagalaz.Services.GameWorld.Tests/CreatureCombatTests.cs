@@ -3,11 +3,13 @@ using Hagalaz.Game.Abstractions.Builders.Graphic;
 using Hagalaz.Game.Abstractions.Builders.GroundItem;
 using Hagalaz.Game.Abstractions.Builders.HitSplat;
 using Hagalaz.Game.Abstractions.Builders.Projectile;
+using Hagalaz.Game.Abstractions.Collections;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Combat;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Creatures.Npcs;
+using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Game.Abstractions.Model.Maps.PathFinding;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Store;
@@ -712,6 +714,32 @@ namespace Hagalaz.Services.GameWorld.Tests
             var soak = 0;
             targetCombat.DidNotReceiveWithAnyArgs().Attack(default!, default, default, ref soak);
             replacementCombat.DidNotReceiveWithAnyArgs().Attack(default!, default, default, ref soak);
+        }
+
+        [TestMethod]
+        [DataRow(NormalPrayer.ProtectFromRanged, DamageType.StandardRange, -1)]
+        [DataRow(NormalPrayer.ProtectFromRanged, DamageType.StandardMagic, 250)]
+        [DataRow(NormalPrayer.ProtectFromMagic, DamageType.StandardMagic, -1)]
+        [DataRow(NormalPrayer.ProtectFromMagic, DamageType.StandardRange, 250)]
+        public void IncomingAttack_ProtectionPrayersMatchOnlyTheirOwnDamageType(NormalPrayer prayer, DamageType damageType, int expectedDamage)
+        {
+            var equipment = Substitute.For<IEquipmentContainer>();
+            var equipmentItems = Substitute.For<IReadOnlyItemContainer>();
+            equipmentItems.GetEnumerator().Returns(_ => Enumerable.Empty<IItem?>().GetEnumerator());
+            equipment.Items.Returns(equipmentItems);
+            _mockOwner.Equipment.Returns(equipment);
+
+            var prayers = Substitute.For<IPrayers>();
+            prayers.IsPraying(prayer).Returns(true);
+            _mockOwner.Prayers.Returns(prayers);
+
+            var appearance = Substitute.For<ICharacterAppearance>();
+            appearance.NpcId.Returns(-1);
+            _mockOwner.Appearance.Returns(appearance);
+
+            var result = _characterCombat.IncomingAttack(_mockAttacker, damageType, 250, 0);
+
+            Assert.AreEqual(expectedDamage, result);
         }
 
         private static CharacterStore CreateCharacterStore() => new(Options.Create(new GameServerOptions

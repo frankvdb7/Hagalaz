@@ -1,28 +1,19 @@
-﻿using Hagalaz.Game.Abstractions.Model;
+﻿using System.Linq;
+using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Common;
 using Hagalaz.Game.Scripts.Model.Creatures.Npcs;
 
 namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
 {
-    [NpcScriptMetaData([2746])]
+    [NpcScriptMetaData([TzHaarConstants.YtHurKotId])]
     public class YtHurKot : NpcScriptBase
     {
-        /// <summary>
-        ///     The jad.
-        /// </summary>
         private INpc? _jad;
-
-        /// <summary>
-        ///     The heal tick.
-        /// </summary>
         private int _healTick;
-        
-        private readonly INpcService _npcRegistration;
+        private bool _despawning;
 
-        /// <summary>
-        /// 
-        /// </summary>
+        private readonly INpcService _npcRegistration;
         private readonly IMapRegionService _regionManager;
 
         public YtHurKot(INpc owner, INpcService npcService, IMapRegionService regionManager,
@@ -34,56 +25,29 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
             FindJad();
         }
 
-        private void FindJad()
-        {
-            var active = _regionManager.FindRegionsByDimension(Owner.Location.Dimension);
-            foreach (var region in active)
-            {
-                foreach (var npc in region.FindAllNpcs())
-                {
-                    if (npc.Appearance.CompositeID == 2745)
-                    {
-                        _jad = npc;
-                        return;
-                    }
-                }
-            }
-        }
+        public void BindToJad(INpc jad) => _jad = jad;
 
-        /// <summary>
-        ///     Determines whether this instance [can set target] the specified target.
-        /// </summary>
-        /// <param name="target">The target.</param>
-        /// <returns></returns>
-        public override bool CanSetTarget(ICreature target)
-        {
-            if (target.Location.Dimension != Owner.Location.Dimension)
-            {
-                return false;
-            }
+        public override bool CanRespawn() => false;
 
-            if (!target.Area.Script.CanBeAttacked(target, Owner))
-            {
-                return false;
-            }
+        public override bool CanBeAttackedBy(ICreature attacker) => StandardCaveNpc.CanBeAttackedInCave(Owner, attacker);
 
-            if (!Owner.Area.Script.CanAttack(Owner, target))
-            {
-                return false;
-            }
+        public override bool CanSetTarget(ICreature target) => StandardCaveNpc.CanTargetInCave(Owner, target);
 
-            return true;
-        }
-
-        /// <summary>
-        ///     Tick's npc.
-        ///     By default, this method does nothing.
-        /// </summary>
         public override void Tick()
         {
             if (_jad == null)
             {
-                Owner.QueueTask(_ => _npcRegistration.RegisterAsync(Owner));
+                FindJad();
+            }
+
+            if (_jad == null || _jad.Combat.IsDead || _jad.Location.Dimension != Owner.Location.Dimension)
+            {
+                if (!_despawning)
+                {
+                    _despawning = true;
+                    Owner.QueueTask(_ => _npcRegistration.UnregisterAsync(Owner));
+                }
+
                 return;
             }
 
@@ -92,20 +56,46 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
                 return;
             }
 
-            if (!Owner.Combat.IsInCombat() && Owner.WithinRange(_jad, 1))
+            if (!Owner.Combat.IsInCombat())
             {
-                HealJad();
+                if (Owner.WithinRange(_jad, 1))
+                {
+                    HealJad();
+                }
+                else
+                {
+                    var path = Owner.PathFinder.Find(Owner, _jad, true);
+                    if (path.Successful || path.MovedNear)
+                    {
+                        Owner.Movement.AddToQueue(path);
+                    }
+                }
             }
 
             _healTick++;
         }
 
-        /// <summary>
-        ///     Heals the jad.
-        /// </summary>
+        public override void OnInterrupt(object source) => _healTick = 0;
+
+        private void FindJad()
+        {
+            var active = _regionManager.FindRegionsByDimension(Owner.Location.Dimension);
+            foreach (var region in active)
+            {
+                foreach (var npc in region.FindAllNpcs())
+                {
+                    if (npc.Appearance.CompositeID == TzHaarConstants.TzTokJadId)
+                    {
+                        _jad = npc;
+                        return;
+                    }
+                }
+            }
+        }
+
         private void HealJad()
         {
-            if (_healTick < 5)
+            if (_jad == null || _healTick < 5 || _jad.Statistics.LifePoints >= _jad.Definition.MaxLifePoints)
             {
                 return;
             }
@@ -115,16 +105,5 @@ namespace Hagalaz.Game.Scripts.Minigames.TzHaar.Cave.NPCs
             _jad.Statistics.HealLifePoints(RandomStatic.Generator.Next(0, 100));
             _healTick = 0;
         }
-
-        /// <summary>
-        ///     Get's called when npc is interrupted.
-        ///     By default this method does nothing.
-        /// </summary>
-        /// <param name="source">
-        ///     Object which performed the interruption,
-        ///     this parameter can be null , but it is not encouraged to do so.
-        ///     Best use would be to set the invoker class instance as source.
-        /// </param>
-        public override void OnInterrupt(object source) => _healTick = 0;
     }
 }

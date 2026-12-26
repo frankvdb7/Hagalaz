@@ -407,21 +407,21 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
                 }
             }
             else if ((damageType == DamageType.FullRange || damageType == DamageType.StandardRange)
-                     && _character.Prayers.IsPraying(AncientCurses.DeflectMissiles) || _character.Prayers.IsPraying(NormalPrayer.ProtectFromRanged))
+                     && (_character.Prayers.IsPraying(AncientCurses.DeflectMissiles) || _character.Prayers.IsPraying(NormalPrayer.ProtectFromRanged)))
             {
                 protect = true;
                 deflectType = _character.Prayers.IsPraying(AncientCurses.DeflectMissiles) ? 2 : 0;
                 protectFully = damageType == DamageType.StandardRange;
             }
             else if ((damageType == DamageType.FullMagic || damageType == DamageType.StandardMagic)
-                     && _character.Prayers.IsPraying(AncientCurses.DeflectMagic) || _character.Prayers.IsPraying(NormalPrayer.ProtectFromMagic))
+                     && (_character.Prayers.IsPraying(AncientCurses.DeflectMagic) || _character.Prayers.IsPraying(NormalPrayer.ProtectFromMagic)))
             {
                 protect = true;
                 deflectType = _character.Prayers.IsPraying(AncientCurses.DeflectMagic) ? 3 : 0;
                 protectFully = damageType == DamageType.StandardMagic;
             }
             else if ((damageType == DamageType.FullSummoning || damageType == DamageType.StandardSummoning)
-                     && _character.Prayers.IsPraying(AncientCurses.DeflectSummoning) || _character.Prayers.IsPraying(NormalPrayer.ProtectFromSummoning))
+                     && (_character.Prayers.IsPraying(AncientCurses.DeflectSummoning) || _character.Prayers.IsPraying(NormalPrayer.ProtectFromSummoning)))
             {
                 protect = true;
                 deflectType = _character.Prayers.IsPraying(AncientCurses.DeflectSummoning) ? 4 : 0; // TODO correct graphic id
