@@ -24,7 +24,8 @@ Implement GitHub issue #719 by migrating only server-owned missing Ranged conten
    - Add `combat_ranged_ammo_definitions`, `combat_ranged_compatibility_profiles`, `combat_ranged_compatibility_profile_weapons`, and `combat_ranged_compatibility_profile_exceptions` tables via an additive schema-only EF Core migration.
    - Seed all 135 ammo items (56 arrows, 79 bolts) and 24 compatibility profiles (104 weapon mappings, 23 exception rows) deterministically via `RangedEquipmentDefinitionSeeder` using insert-only semantics.
 3. **Domain abstractions & hot-path preload:**
-   - Add strongly typed enums, immutable read-only DTOs, and `IRangedEquipmentCatalog` to `Hagalaz.Game.Abstractions`.
+   - Add strongly typed `readonly record struct` value objects (`RangedWeaponKind`, `RangedAmmoKind`, `RangedAmmoFamily`), immutable read-only DTOs, and `IRangedEquipmentCatalog` to `Hagalaz.Game.Abstractions`.
+   - Persist canonical value-object string keys (`varchar(32)` / `varchar(64)`) instead of numeric enum codes, matching Hagalaz's `ConstructionRoomKey` / `ConstructionFurnitureGroup` convention.
    - Expose nullable `RangedWeaponCompatibility` and `RangedAmmoDefinition` properties on `IEquipmentDefinition`, populated by `EquipmentStore` from the startup-preloaded `RangedEquipmentCatalog` (including when no legacy `equipment_definitions` row exists).
    - Validate all missing, duplicate, conflicting, out-of-range, and dangling definitions at startup load time.
 4. **Script cleanup:**

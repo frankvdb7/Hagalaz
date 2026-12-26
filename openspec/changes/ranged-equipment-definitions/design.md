@@ -19,10 +19,12 @@ Cache inspection of revision 742 (`main_file_cache.idx19`) confirmed that item p
 ## Decisions
 
 - **Normalized profile + standard tier + explicit exceptions model:**
-  - `combat_ranged_ammo_definitions` stores each arrow/bolt item ID, `ammo_kind`, `family`, optional `standard_tier`, and optional `activation_chance` (`decimal(5,4)`).
-  - `combat_ranged_compatibility_profiles` stores reusable named profiles with `weapon_kind`, optional `max_standard_tier`, and optional `self_ammo_family`.
+  - `combat_ranged_ammo_definitions` stores each arrow/bolt item ID, `ammo_kind` (`varchar(32)`), `family` (`varchar(64)`), optional `standard_tier`, and optional `activation_chance` (`decimal(5,4)`).
+  - `combat_ranged_compatibility_profiles` stores reusable named profiles with `weapon_kind` (`varchar(32)`), optional `max_standard_tier`, and optional `self_ammo_family` (`varchar(64)`).
   - `combat_ranged_compatibility_profile_weapons` maps each supported weapon item ID uniquely to one profile.
-  - `combat_ranged_compatibility_profile_exceptions` lists explicit `ammo_family` exceptions per profile (e.g., Ice, god arrows, Ogre/Brutal arrows, Bone bolts, Broad-tipped bolts, Kebbit bolts, Bolt rack, Training arrow).
+  - `combat_ranged_compatibility_profile_exceptions` lists explicit `ammo_family` (`varchar(64)`) exceptions per profile (e.g., Ice, god arrows, Ogre/Brutal arrows, Bone bolts, Broad-tipped bolts, Kebbit bolts, Bolt rack, Training arrow).
+- **`readonly record struct` value objects instead of enums:**
+  - `RangedWeaponKind`, `RangedAmmoKind`, and `RangedAmmoFamily` follow the repository's `ConstructionRoomKey` / `ConstructionFurnitureGroup` pattern with ordinal equality, `TryParse`, and cohesive domain metadata (`CompatibleAmmoKind`, `AmmoKind`, `IsSelfAmmunition`, `IsFireArrow`).
 - **Preloaded immutable read model + `IEquipmentDefinition` projection:**
   - `RangedEquipmentCatalog` implements `IRangedEquipmentCatalog` and `IStartupService`, loads all rows via `IRangedEquipmentDefinitionRepository` before `EquipmentStore` and `EquipmentScriptProvider`, validates every invariant, and swaps in an immutable `ReadModel` backed by `FrozenDictionary`, `FrozenSet`, and `ImmutableArray`.
   - `EquipmentStore.LoadEquipmentDefinition` attaches `RangedWeaponCompatibility` and `RangedAmmoDefinition` *before* checking the legacy `equipment_definitions` dictionary so ranged items without legacy animation/appearance rows still receive their metadata.

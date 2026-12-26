@@ -49,12 +49,10 @@ public sealed class RangedEquipmentCatalog : IRangedEquipmentCatalog, IStartupSe
     public RangedAmmoDefinitionDto? FindAmmoDefinition(int itemId) =>
         _readModel.AmmoByItemId.GetValueOrDefault(itemId);
 
-    public IReadOnlyList<RangedAmmoDefinitionDto> FindAmmoByKind(RangedAmmoKind kind) => kind switch
-    {
-        RangedAmmoKind.Arrow => _readModel.Arrows,
-        RangedAmmoKind.Bolt => _readModel.Bolts,
-        _ => []
-    };
+    public IReadOnlyList<RangedAmmoDefinitionDto> FindAmmoByKind(RangedAmmoKind kind) =>
+        kind == RangedAmmoKind.Arrow ? _readModel.Arrows :
+        kind == RangedAmmoKind.Bolt ? _readModel.Bolts :
+        [];
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
@@ -153,25 +151,23 @@ public sealed class RangedEquipmentCatalog : IRangedEquipmentCatalog, IStartupSe
             throw new InvalidOperationException($"Duplicate ranged ammunition definition for item ID {entity.ItemId}.");
         }
 
-        var kind = (RangedAmmoKind)entity.AmmoKind;
-        if (kind is not (RangedAmmoKind.Arrow or RangedAmmoKind.Bolt))
+        if (!RangedAmmoKind.TryParse(entity.AmmoKind, out var kind))
         {
             throw new InvalidOperationException($"Invalid ranged ammunition kind '{entity.AmmoKind}' for item ID {entity.ItemId}.");
         }
 
-        var family = (RangedAmmoFamily)entity.Family;
-        if (family == RangedAmmoFamily.None || !Enum.IsDefined(family))
+        if (!RangedAmmoFamily.TryParse(entity.Family, out var family))
         {
             throw new InvalidOperationException($"Invalid ranged ammunition family '{entity.Family}' for item ID {entity.ItemId}.");
         }
 
-        if (IsSelfAmmoFamily(family))
+        if (family.IsSelfAmmunition)
         {
             throw new InvalidOperationException(
                 $"Self-ammunition family '{family}' cannot be registered as a quiver ammunition item (item ID {entity.ItemId}).");
         }
 
-        if (GetFamilyKind(family) != kind)
+        if (family.AmmoKind != kind)
         {
             throw new InvalidOperationException(
                 $"Ranged ammunition family '{family}' does not match kind '{kind}' for item ID {entity.ItemId}.");
@@ -237,8 +233,7 @@ public sealed class RangedEquipmentCatalog : IRangedEquipmentCatalog, IStartupSe
             throw new InvalidOperationException($"Duplicate ranged compatibility profile name '{entity.Name}'.");
         }
 
-        var weaponKind = (RangedWeaponKind)entity.WeaponKind;
-        if (weaponKind is not (RangedWeaponKind.Bow or RangedWeaponKind.Crossbow))
+        if (!RangedWeaponKind.TryParse(entity.WeaponKind, out var weaponKind))
         {
             throw new InvalidOperationException(
                 $"Invalid weapon kind '{entity.WeaponKind}' in ranged compatibility profile '{entity.Name}'.");
@@ -251,13 +246,12 @@ public sealed class RangedEquipmentCatalog : IRangedEquipmentCatalog, IStartupSe
         }
 
         RangedAmmoFamily? selfAmmoFamily = null;
-        if (entity.SelfAmmoFamily.HasValue)
+        if (entity.SelfAmmoFamily is not null)
         {
-            var candidate = (RangedAmmoFamily)entity.SelfAmmoFamily.Value;
-            if (!Enum.IsDefined(candidate) || !IsSelfAmmoFamily(candidate))
+            if (!RangedAmmoFamily.TryParse(entity.SelfAmmoFamily, out var candidate) || !candidate.IsSelfAmmunition)
             {
                 throw new InvalidOperationException(
-                    $"Invalid self-ammunition family '{entity.SelfAmmoFamily.Value}' in profile '{entity.Name}'.");
+                    $"Invalid self-ammunition family '{entity.SelfAmmoFamily}' in profile '{entity.Name}'.");
             }
 
             if (weaponKind != RangedWeaponKind.Bow)
@@ -275,12 +269,11 @@ public sealed class RangedEquipmentCatalog : IRangedEquipmentCatalog, IStartupSe
             selfAmmoFamily = candidate;
         }
 
-        var expectedAmmoKind = weaponKind == RangedWeaponKind.Bow ? RangedAmmoKind.Arrow : RangedAmmoKind.Bolt;
+        var expectedAmmoKind = weaponKind.CompatibleAmmoKind;
         var exceptions = new HashSet<RangedAmmoFamily>(entity.Exceptions.Count);
         foreach (var exception in entity.Exceptions)
         {
-            var family = (RangedAmmoFamily)exception.AmmoFamily;
-            if (family == RangedAmmoFamily.None || !Enum.IsDefined(family) || IsSelfAmmoFamily(family))
+            if (!RangedAmmoFamily.TryParse(exception.AmmoFamily, out var family) || family.IsSelfAmmunition)
             {
                 throw new InvalidOperationException(
                     $"Invalid exception ammunition family '{exception.AmmoFamily}' in profile '{entity.Name}'.");
@@ -292,7 +285,7 @@ public sealed class RangedEquipmentCatalog : IRangedEquipmentCatalog, IStartupSe
                     $"Duplicate exception ammunition family '{family}' in profile '{entity.Name}'.");
             }
 
-            if (GetFamilyKind(family) != expectedAmmoKind)
+            if (family.AmmoKind != expectedAmmoKind)
             {
                 throw new InvalidOperationException(
                     $"Exception ammunition family '{family}' does not match weapon kind '{weaponKind}' in profile '{entity.Name}'.");
@@ -313,10 +306,4 @@ public sealed class RangedEquipmentCatalog : IRangedEquipmentCatalog, IStartupSe
             selfAmmoFamily,
             exceptions.ToFrozenSet());
     }
-
-    private static bool IsSelfAmmoFamily(RangedAmmoFamily family) =>
-        family is RangedAmmoFamily.CrystalBowInfinite or RangedAmmoFamily.ZaryteBowInfinite;
-
-    private static RangedAmmoKind GetFamilyKind(RangedAmmoFamily family) =>
-        (ushort)family < 100 ? RangedAmmoKind.Arrow : RangedAmmoKind.Bolt;
 }

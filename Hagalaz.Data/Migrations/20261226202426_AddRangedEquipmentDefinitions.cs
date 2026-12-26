@@ -15,8 +15,8 @@ namespace Hagalaz.Data.Migrations
                 columns: table => new
                 {
                     item_id = table.Column<ushort>(type: "smallint(6) unsigned", nullable: false),
-                    ammo_kind = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
-                    family = table.Column<ushort>(type: "smallint(6) unsigned", nullable: false),
+                    ammo_kind = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false),
+                    family = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false),
                     standard_tier = table.Column<byte>(type: "tinyint(3) unsigned", nullable: true),
                     activation_chance = table.Column<decimal>(type: "decimal(5,4)", precision: 5, scale: 4, nullable: true)
                 },
@@ -33,9 +33,9 @@ namespace Hagalaz.Data.Migrations
                 {
                     profile_id = table.Column<int>(type: "int(11)", nullable: false),
                     name = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false),
-                    weapon_kind = table.Column<byte>(type: "tinyint(3) unsigned", nullable: false),
+                    weapon_kind = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false),
                     max_standard_tier = table.Column<byte>(type: "tinyint(3) unsigned", nullable: true),
-                    self_ammo_family = table.Column<ushort>(type: "smallint(6) unsigned", nullable: true)
+                    self_ammo_family = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: true)
                 },
                 constraints: table =>
                 {
@@ -49,7 +49,7 @@ namespace Hagalaz.Data.Migrations
                 columns: table => new
                 {
                     profile_id = table.Column<int>(type: "int(11)", nullable: false),
-                    ammo_family = table.Column<ushort>(type: "smallint(6) unsigned", nullable: false)
+                    ammo_family = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false)
                 },
                 constraints: table =>
                 {

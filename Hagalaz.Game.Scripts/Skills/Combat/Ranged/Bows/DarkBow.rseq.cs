@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
 using Hagalaz.Game.Abstractions.Builders.Projectile;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Combat;
@@ -19,30 +21,25 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Bows
     {
         public DarkBow(IProjectileBuilder projectileBuilder) : base(projectileBuilder) { }
 
+        private static readonly FrozenDictionary<RangedAmmoFamily, int> _darkBowPullBackGraphics = new Dictionary<RangedAmmoFamily, int>
+        {
+            [RangedAmmoFamily.DragonArrow] = 1111,
+            [RangedAmmoFamily.RuneArrow] = 1109,
+            [RangedAmmoFamily.AdamantineArrow] = 1108,
+            [RangedAmmoFamily.MithrilArrow] = 1107,
+            [RangedAmmoFamily.SteelArrow] = 1106,
+            [RangedAmmoFamily.IronArrow] = 1105,
+            [RangedAmmoFamily.BronzeArrow] = 1104,
+            [RangedAmmoFamily.IceArrow] = 1110
+        }.ToFrozenDictionary();
+
         /// <summary>
         ///     Gets the dark bow pull back.
         /// </summary>
         /// <param name="arrow">The arrow.</param>
         /// <returns></returns>
-        private static int GetDarkBowPullBackGraphic(RangedAmmoFamily arrow) => arrow switch
-        {
-            RangedAmmoFamily.DragonArrow => 1111,
-            RangedAmmoFamily.RuneArrow => 1109,
-            RangedAmmoFamily.AdamantineArrow => 1108,
-            RangedAmmoFamily.MithrilArrow => 1107,
-            RangedAmmoFamily.SteelArrow => 1106,
-            RangedAmmoFamily.IronArrow => 1105,
-            RangedAmmoFamily.BronzeArrow => 1104,
-            RangedAmmoFamily.FireBronzeArrow
-                or RangedAmmoFamily.FireIronArrow
-                or RangedAmmoFamily.FireSteelArrow
-                or RangedAmmoFamily.FireMithrilArrow
-                or RangedAmmoFamily.FireAdamantineArrow
-                or RangedAmmoFamily.FireRuneArrow
-                or RangedAmmoFamily.FireDragonArrow => 1113,
-            RangedAmmoFamily.IceArrow => 1110,
-            _ => -1
-        };
+        private static int GetDarkBowPullBackGraphic(RangedAmmoFamily arrow) =>
+            arrow.IsFireArrow ? 1113 : _darkBowPullBackGraphics.GetValueOrDefault(arrow, -1);
 
         /// <summary>
         ///     Performs the standard attack.

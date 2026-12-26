@@ -177,8 +177,8 @@ public sealed class RangedEquipmentDefinitionSeeder : IGameWorldSeeder
                 definitions.Add(new CombatRangedAmmoDefinition
                 {
                     ItemId = itemId,
-                    AmmoKind = (byte)spec.Kind,
-                    Family = (ushort)spec.Family,
+                    AmmoKind = spec.Kind.Value,
+                    Family = spec.Family.Value,
                     StandardTier = spec.StandardTier,
                     ActivationChance = _activationChances.TryGetValue(itemId, out var chance) ? chance : null
                 });
@@ -197,9 +197,9 @@ public sealed class RangedEquipmentDefinitionSeeder : IGameWorldSeeder
             {
                 ProfileId = spec.ProfileId,
                 Name = spec.Name,
-                WeaponKind = (byte)spec.WeaponKind,
+                WeaponKind = spec.WeaponKind.Value,
                 MaxStandardTier = spec.MaxStandardTier,
-                SelfAmmoFamily = spec.SelfAmmoFamily.HasValue ? (ushort)spec.SelfAmmoFamily.Value : null,
+                SelfAmmoFamily = spec.SelfAmmoFamily?.Value,
                 Weapons =
                 [
                     .. spec.WeaponItemIds.Select(weaponItemId => new CombatRangedCompatibilityProfileWeapon
@@ -213,7 +213,7 @@ public sealed class RangedEquipmentDefinitionSeeder : IGameWorldSeeder
                     .. spec.ExceptionFamilies.Select(family => new CombatRangedCompatibilityProfileException
                     {
                         ProfileId = spec.ProfileId,
-                        AmmoFamily = (ushort)family
+                        AmmoFamily = family.Value
                     })
                 ]
             });

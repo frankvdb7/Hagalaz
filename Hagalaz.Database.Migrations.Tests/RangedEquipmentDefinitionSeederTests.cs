@@ -67,7 +67,7 @@ public sealed class RangedEquipmentDefinitionSeederTests
         var crystal = await context.CombatRangedCompatibilityProfiles.AsNoTracking()
             .Include(p => p.Weapons)
             .SingleAsync(p => p.Name == "bow_crystal_self_ammo");
-        Assert.AreEqual((ushort)RangedAmmoFamily.CrystalBowInfinite, crystal.SelfAmmoFamily);
+        Assert.AreEqual(RangedAmmoFamily.CrystalBowInfinite.Value, crystal.SelfAmmoFamily);
         Assert.HasCount(11, crystal.Weapons);
     }
 

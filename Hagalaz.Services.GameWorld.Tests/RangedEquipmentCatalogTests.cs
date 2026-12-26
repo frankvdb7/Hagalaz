@@ -297,7 +297,7 @@ public sealed class RangedEquipmentCatalogTests
         {
             ProfileId = 1,
             Name = "bow",
-            WeaponKind = (byte)RangedWeaponKind.Bow,
+            WeaponKind = RangedWeaponKind.Bow.Value,
             MaxStandardTier = 1,
             Weapons = [new CombatRangedCompatibilityProfileWeapon { WeaponItemId = 841, ProfileId = 1 }]
         };
@@ -305,8 +305,8 @@ public sealed class RangedEquipmentCatalogTests
         static CombatRangedAmmoDefinition ValidArrow() => new()
         {
             ItemId = 882,
-            AmmoKind = (byte)RangedAmmoKind.Arrow,
-            Family = (ushort)RangedAmmoFamily.BronzeArrow,
+            AmmoKind = RangedAmmoKind.Arrow.Value,
+            Family = RangedAmmoFamily.BronzeArrow.Value,
             StandardTier = 1
         };
 
@@ -320,22 +320,22 @@ public sealed class RangedEquipmentCatalogTests
 
         // Invalid ammo kind
         var badKind = ValidArrow();
-        badKind.AmmoKind = 99;
+        badKind.AmmoKind = "Unknown";
         Assert.Throws<InvalidOperationException>(() => RangedEquipmentCatalog.CreateReadModel([ValidProfile()], [badKind]));
 
-        // Invalid family (None)
+        // Invalid family (None / empty)
         var noneFamily = ValidArrow();
-        noneFamily.Family = (ushort)RangedAmmoFamily.None;
+        noneFamily.Family = RangedAmmoFamily.None.Value;
         Assert.Throws<InvalidOperationException>(() => RangedEquipmentCatalog.CreateReadModel([ValidProfile()], [noneFamily]));
 
         // Self-ammo family in ammo table
         var selfFamily = ValidArrow();
-        selfFamily.Family = (ushort)RangedAmmoFamily.CrystalBowInfinite;
+        selfFamily.Family = RangedAmmoFamily.CrystalBowInfinite.Value;
         Assert.Throws<InvalidOperationException>(() => RangedEquipmentCatalog.CreateReadModel([ValidProfile()], [selfFamily]));
 
         // Family kind mismatch
         var mismatch = ValidArrow();
-        mismatch.Family = (ushort)RangedAmmoFamily.BronzeBolt;
+        mismatch.Family = RangedAmmoFamily.BronzeBolt.Value;
         Assert.Throws<InvalidOperationException>(() => RangedEquipmentCatalog.CreateReadModel([ValidProfile()], [mismatch]));
 
         // Standard tier 0
@@ -365,8 +365,8 @@ public sealed class RangedEquipmentCatalogTests
         var arrow = new CombatRangedAmmoDefinition
         {
             ItemId = 882,
-            AmmoKind = (byte)RangedAmmoKind.Arrow,
-            Family = (ushort)RangedAmmoFamily.BronzeArrow,
+            AmmoKind = RangedAmmoKind.Arrow.Value,
+            Family = RangedAmmoFamily.BronzeArrow.Value,
             StandardTier = 1
         };
 
@@ -374,7 +374,7 @@ public sealed class RangedEquipmentCatalogTests
         {
             ProfileId = id,
             Name = name,
-            WeaponKind = (byte)RangedWeaponKind.Bow,
+            WeaponKind = RangedWeaponKind.Bow.Value,
             MaxStandardTier = 1,
             Weapons = [new CombatRangedCompatibilityProfileWeapon { WeaponItemId = weaponId, ProfileId = id }]
         };
@@ -393,7 +393,7 @@ public sealed class RangedEquipmentCatalogTests
 
         // Invalid weapon kind
         var badWeaponKind = ValidProfile();
-        badWeaponKind.WeaponKind = 99;
+        badWeaponKind.WeaponKind = "Unknown";
         Assert.Throws<InvalidOperationException>(() => RangedEquipmentCatalog.CreateReadModel([badWeaponKind], [arrow]));
 
         // MaxStandardTier 0
@@ -403,27 +403,27 @@ public sealed class RangedEquipmentCatalogTests
 
         // Self-ammo on crossbow
         var selfCrossbow = ValidProfile();
-        selfCrossbow.WeaponKind = (byte)RangedWeaponKind.Crossbow;
+        selfCrossbow.WeaponKind = RangedWeaponKind.Crossbow.Value;
         selfCrossbow.MaxStandardTier = null;
-        selfCrossbow.SelfAmmoFamily = (ushort)RangedAmmoFamily.CrystalBowInfinite;
+        selfCrossbow.SelfAmmoFamily = RangedAmmoFamily.CrystalBowInfinite.Value;
         Assert.Throws<InvalidOperationException>(() => RangedEquipmentCatalog.CreateReadModel([selfCrossbow], [arrow]));
 
         // Self-ammo with non-self family
         var badSelfFamily = ValidProfile();
         badSelfFamily.MaxStandardTier = null;
-        badSelfFamily.SelfAmmoFamily = (ushort)RangedAmmoFamily.BronzeArrow;
+        badSelfFamily.SelfAmmoFamily = RangedAmmoFamily.BronzeArrow.Value;
         Assert.Throws<InvalidOperationException>(() => RangedEquipmentCatalog.CreateReadModel([badSelfFamily], [arrow]));
 
         // Self-ammo combined with MaxStandardTier
         var selfWithTier = ValidProfile();
-        selfWithTier.SelfAmmoFamily = (ushort)RangedAmmoFamily.CrystalBowInfinite;
+        selfWithTier.SelfAmmoFamily = RangedAmmoFamily.CrystalBowInfinite.Value;
         Assert.Throws<InvalidOperationException>(() => RangedEquipmentCatalog.CreateReadModel([selfWithTier], [arrow]));
 
         // Self-ammo combined with exceptions
         var selfWithException = ValidProfile();
         selfWithException.MaxStandardTier = null;
-        selfWithException.SelfAmmoFamily = (ushort)RangedAmmoFamily.CrystalBowInfinite;
-        selfWithException.Exceptions.Add(new CombatRangedCompatibilityProfileException { ProfileId = 1, AmmoFamily = (ushort)RangedAmmoFamily.BronzeArrow });
+        selfWithException.SelfAmmoFamily = RangedAmmoFamily.CrystalBowInfinite.Value;
+        selfWithException.Exceptions.Add(new CombatRangedCompatibilityProfileException { ProfileId = 1, AmmoFamily = RangedAmmoFamily.BronzeArrow.Value });
         Assert.Throws<InvalidOperationException>(() => RangedEquipmentCatalog.CreateReadModel([selfWithException], [arrow]));
 
         // Weapon item ID 0
@@ -434,19 +434,49 @@ public sealed class RangedEquipmentCatalogTests
 
         // Exception kind mismatch
         var badExceptionKind = ValidProfile();
-        badExceptionKind.Exceptions.Add(new CombatRangedCompatibilityProfileException { ProfileId = 1, AmmoFamily = (ushort)RangedAmmoFamily.BoneBolt });
+        badExceptionKind.Exceptions.Add(new CombatRangedCompatibilityProfileException { ProfileId = 1, AmmoFamily = RangedAmmoFamily.BoneBolt.Value });
         Assert.Throws<InvalidOperationException>(() => RangedEquipmentCatalog.CreateReadModel([badExceptionKind], [arrow]));
 
         // Duplicate exception family
         var duplicateException = ValidProfile();
-        duplicateException.Exceptions.Add(new CombatRangedCompatibilityProfileException { ProfileId = 1, AmmoFamily = (ushort)RangedAmmoFamily.BronzeArrow });
-        duplicateException.Exceptions.Add(new CombatRangedCompatibilityProfileException { ProfileId = 1, AmmoFamily = (ushort)RangedAmmoFamily.BronzeArrow });
+        duplicateException.Exceptions.Add(new CombatRangedCompatibilityProfileException { ProfileId = 1, AmmoFamily = RangedAmmoFamily.BronzeArrow.Value });
+        duplicateException.Exceptions.Add(new CombatRangedCompatibilityProfileException { ProfileId = 1, AmmoFamily = RangedAmmoFamily.BronzeArrow.Value });
         Assert.Throws<InvalidOperationException>(() => RangedEquipmentCatalog.CreateReadModel([duplicateException], [arrow]));
 
         // Dangling exception family (no loaded ammo)
         var danglingException = ValidProfile();
-        danglingException.Exceptions.Add(new CombatRangedCompatibilityProfileException { ProfileId = 1, AmmoFamily = (ushort)RangedAmmoFamily.IceArrow });
+        danglingException.Exceptions.Add(new CombatRangedCompatibilityProfileException { ProfileId = 1, AmmoFamily = RangedAmmoFamily.IceArrow.Value });
         Assert.Throws<InvalidOperationException>(() => RangedEquipmentCatalog.CreateReadModel([danglingException], [arrow]));
+    }
+
+    [TestMethod]
+    public void ValueObjects_SupportOrdinalParsingDefaultNoneAndDomainProperties()
+    {
+        Assert.AreEqual(RangedAmmoFamily.None, default);
+        Assert.IsTrue(default(RangedAmmoFamily).IsNone);
+        Assert.AreEqual(string.Empty, default(RangedAmmoFamily).Value);
+        Assert.IsFalse(RangedAmmoFamily.TryParse(null, out _));
+        Assert.IsFalse(RangedAmmoFamily.TryParse(string.Empty, out _));
+        Assert.IsFalse(RangedAmmoFamily.TryParse("bronzeArrow", out _));
+        Assert.IsTrue(RangedAmmoFamily.TryParse("CrystalBowInfinite", out var crystal));
+        Assert.AreEqual(RangedAmmoFamily.CrystalBowInfinite, crystal);
+        Assert.IsTrue(crystal.IsSelfAmmunition);
+        Assert.IsFalse(crystal.IsFireArrow);
+        Assert.AreEqual(RangedAmmoKind.Arrow, crystal.AmmoKind);
+
+        Assert.IsTrue(RangedAmmoFamily.FireDragonArrow.IsFireArrow);
+        Assert.AreEqual(RangedAmmoKind.Bolt, RangedAmmoFamily.BoltRack.AmmoKind);
+        Assert.IsNull(RangedAmmoFamily.None.AmmoKind);
+
+        Assert.AreEqual(RangedAmmoKind.Arrow, RangedWeaponKind.Bow.CompatibleAmmoKind);
+        Assert.AreEqual(RangedAmmoKind.Bolt, RangedWeaponKind.Crossbow.CompatibleAmmoKind);
+        Assert.Throws<InvalidOperationException>(() => _ = default(RangedWeaponKind).CompatibleAmmoKind);
+        Assert.IsTrue(RangedWeaponKind.TryParse("Bow", out var bow));
+        Assert.AreEqual(RangedWeaponKind.Bow, bow);
+        Assert.IsFalse(RangedWeaponKind.TryParse("bow", out _));
+        Assert.IsTrue(RangedAmmoKind.TryParse("Bolt", out var bolt));
+        Assert.AreEqual(RangedAmmoKind.Bolt, bolt);
+        Assert.IsFalse(RangedAmmoKind.TryParse("bolt", out _));
     }
 
     [TestMethod]

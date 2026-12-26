@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Hagalaz.Data.Migrations
 {
     [DbContext(typeof(HagalazDbContext))]
-    [Migration("20261226193354_AddRangedEquipmentDefinitions")]
+    [Migration("20261226202426_AddRangedEquipmentDefinitions")]
     partial class AddRangedEquipmentDefinitions
     {
         /// <inheritdoc />
@@ -1790,12 +1790,16 @@ namespace Hagalaz.Data.Migrations
                         .HasColumnType("decimal(5,4)")
                         .HasColumnName("activation_chance");
 
-                    b.Property<byte>("AmmoKind")
-                        .HasColumnType("tinyint(3) unsigned")
+                    b.Property<string>("AmmoKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
                         .HasColumnName("ammo_kind");
 
-                    b.Property<ushort>("Family")
-                        .HasColumnType("smallint(6) unsigned")
+                    b.Property<string>("Family")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
                         .HasColumnName("family");
 
                     b.Property<byte?>("StandardTier")
@@ -1828,12 +1832,15 @@ namespace Hagalaz.Data.Migrations
                         .HasColumnType("varchar(64)")
                         .HasColumnName("name");
 
-                    b.Property<ushort?>("SelfAmmoFamily")
-                        .HasColumnType("smallint(6) unsigned")
+                    b.Property<string>("SelfAmmoFamily")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
                         .HasColumnName("self_ammo_family");
 
-                    b.Property<byte>("WeaponKind")
-                        .HasColumnType("tinyint(3) unsigned")
+                    b.Property<string>("WeaponKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
                         .HasColumnName("weapon_kind");
 
                     b.HasKey("ProfileId")
@@ -1855,8 +1862,9 @@ namespace Hagalaz.Data.Migrations
                         .HasColumnType("int(11)")
                         .HasColumnName("profile_id");
 
-                    b.Property<ushort>("AmmoFamily")
-                        .HasColumnType("smallint(6) unsigned")
+                    b.Property<string>("AmmoFamily")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
                         .HasColumnName("ammo_family");
 
                     b.HasKey("ProfileId", "AmmoFamily")

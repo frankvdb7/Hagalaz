@@ -3482,9 +3482,9 @@ namespace Hagalaz.Data
 
                 entity.Property(e => e.ItemId).HasColumnType("smallint(6) unsigned").ValueGeneratedNever().HasColumnName("item_id");
 
-                entity.Property(e => e.AmmoKind).HasColumnType("tinyint(3) unsigned").HasColumnName("ammo_kind");
+                entity.Property(e => e.AmmoKind).HasMaxLength(32).HasColumnName("ammo_kind");
 
-                entity.Property(e => e.Family).HasColumnType("smallint(6) unsigned").HasColumnName("family");
+                entity.Property(e => e.Family).HasMaxLength(64).HasColumnName("family");
 
                 entity.Property(e => e.StandardTier).HasColumnType("tinyint(3) unsigned").HasColumnName("standard_tier");
 
@@ -3505,11 +3505,11 @@ namespace Hagalaz.Data
 
                 entity.Property(e => e.Name).HasMaxLength(64).HasColumnName("name");
 
-                entity.Property(e => e.WeaponKind).HasColumnType("tinyint(3) unsigned").HasColumnName("weapon_kind");
+                entity.Property(e => e.WeaponKind).HasMaxLength(32).HasColumnName("weapon_kind");
 
                 entity.Property(e => e.MaxStandardTier).HasColumnType("tinyint(3) unsigned").HasColumnName("max_standard_tier");
 
-                entity.Property(e => e.SelfAmmoFamily).HasColumnType("smallint(6) unsigned").HasColumnName("self_ammo_family");
+                entity.Property(e => e.SelfAmmoFamily).HasMaxLength(64).HasColumnName("self_ammo_family");
             });
 
             modelBuilder.Entity<CombatRangedCompatibilityProfileWeapon>(entity =>
@@ -3542,7 +3542,7 @@ namespace Hagalaz.Data
 
                 entity.Property(e => e.ProfileId).HasColumnType("int(11)").HasColumnName("profile_id");
 
-                entity.Property(e => e.AmmoFamily).HasColumnType("smallint(6) unsigned").HasColumnName("ammo_family");
+                entity.Property(e => e.AmmoFamily).HasMaxLength(64).HasColumnName("ammo_family");
 
                 entity.HasOne(e => e.Profile)
                     .WithMany(p => p.Exceptions)

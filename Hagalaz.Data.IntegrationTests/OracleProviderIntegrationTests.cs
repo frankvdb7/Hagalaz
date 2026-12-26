@@ -106,7 +106,7 @@ public sealed class OracleProviderIntegrationTests
         Assert.Contains("20261129130135_AddMagicMiscSpellDefinitions", applied);
         Assert.Contains("20261130173300_AddThievingDefinitions", applied);
         Assert.Contains("20261203222533_AddPlayerOwnedHousing", applied);
-        Assert.Contains("20261226193354_AddRangedEquipmentDefinitions", applied);
+        Assert.Contains("20261226202426_AddRangedEquipmentDefinitions", applied);
         Assert.IsTrue(await TableExistsAsync(context, "combat_ranged_ammo_definitions"));
         Assert.IsTrue(await TableExistsAsync(context, "combat_ranged_compatibility_profiles"));
         Assert.IsTrue(await TableExistsAsync(context, "combat_ranged_compatibility_profile_weapons"));

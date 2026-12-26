@@ -1,4 +1,6 @@
-﻿using Hagalaz.Game.Abstractions.Features.States.Effects;
+﻿using System.Collections.Frozen;
+using System.Collections.Generic;
+using Hagalaz.Game.Abstractions.Features.States.Effects;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Game.Abstractions.Services.Model;
@@ -11,55 +13,45 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Bows
     /// </summary>
     public class Arrows : EquipmentScript
     {
+        private static readonly FrozenDictionary<RangedAmmoFamily, int> _pullBackGraphics = new Dictionary<RangedAmmoFamily, int>
+        {
+            [RangedAmmoFamily.BronzeArrow] = 19,
+            [RangedAmmoFamily.IronArrow] = 18,
+            [RangedAmmoFamily.SteelArrow] = 20,
+            [RangedAmmoFamily.MithrilArrow] = 21,
+            [RangedAmmoFamily.AdamantineArrow] = 22,
+            [RangedAmmoFamily.RuneArrow] = 24,
+            [RangedAmmoFamily.DragonArrow] = 1116,
+            [RangedAmmoFamily.IceArrow] = 25,
+            [RangedAmmoFamily.CrystalBowInfinite] = 250,
+            [RangedAmmoFamily.ZaryteBowInfinite] = 2962
+        }.ToFrozenDictionary();
+
+        private static readonly FrozenDictionary<RangedAmmoFamily, int> _arrowGraphics = new Dictionary<RangedAmmoFamily, int>
+        {
+            [RangedAmmoFamily.BronzeArrow] = 10,
+            [RangedAmmoFamily.IronArrow] = 9,
+            [RangedAmmoFamily.SteelArrow] = 11,
+            [RangedAmmoFamily.MithrilArrow] = 12,
+            [RangedAmmoFamily.AdamantineArrow] = 13,
+            [RangedAmmoFamily.RuneArrow] = 15,
+            [RangedAmmoFamily.IceArrow] = 16,
+            [RangedAmmoFamily.DragonArrow] = 1115,
+            [RangedAmmoFamily.CrystalBowInfinite] = 249,
+            [RangedAmmoFamily.ZaryteBowInfinite] = 1066
+        }.ToFrozenDictionary();
+
         /// <summary>
         ///     Gets the arrow pull back graphic.
         /// </summary>
-        public static int GetArrowPullBackGraphic(RangedAmmoFamily arrow) => arrow switch
-        {
-            RangedAmmoFamily.BronzeArrow => 19,
-            RangedAmmoFamily.IronArrow => 18,
-            RangedAmmoFamily.SteelArrow => 20,
-            RangedAmmoFamily.MithrilArrow => 21,
-            RangedAmmoFamily.AdamantineArrow => 22,
-            RangedAmmoFamily.RuneArrow => 24,
-            RangedAmmoFamily.FireBronzeArrow
-                or RangedAmmoFamily.FireIronArrow
-                or RangedAmmoFamily.FireSteelArrow
-                or RangedAmmoFamily.FireMithrilArrow
-                or RangedAmmoFamily.FireAdamantineArrow
-                or RangedAmmoFamily.FireRuneArrow
-                or RangedAmmoFamily.FireDragonArrow => 26,
-            RangedAmmoFamily.DragonArrow => 1116,
-            RangedAmmoFamily.IceArrow => 25,
-            RangedAmmoFamily.CrystalBowInfinite => 250,
-            RangedAmmoFamily.ZaryteBowInfinite => 2962,
-            _ => -1
-        };
+        public static int GetArrowPullBackGraphic(RangedAmmoFamily arrow) =>
+            arrow.IsFireArrow ? 26 : _pullBackGraphics.GetValueOrDefault(arrow, -1);
 
         /// <summary>
         ///     Gets the arrow graphic.
         /// </summary>
-        public static int GetArrowGraphic(RangedAmmoFamily arrow) => arrow switch
-        {
-            RangedAmmoFamily.BronzeArrow => 10,
-            RangedAmmoFamily.IronArrow => 9,
-            RangedAmmoFamily.SteelArrow => 11,
-            RangedAmmoFamily.MithrilArrow => 12,
-            RangedAmmoFamily.AdamantineArrow => 13,
-            RangedAmmoFamily.RuneArrow => 15,
-            RangedAmmoFamily.IceArrow => 16,
-            RangedAmmoFamily.FireBronzeArrow
-                or RangedAmmoFamily.FireIronArrow
-                or RangedAmmoFamily.FireSteelArrow
-                or RangedAmmoFamily.FireMithrilArrow
-                or RangedAmmoFamily.FireAdamantineArrow
-                or RangedAmmoFamily.FireRuneArrow
-                or RangedAmmoFamily.FireDragonArrow => 17,
-            RangedAmmoFamily.DragonArrow => 1115,
-            RangedAmmoFamily.CrystalBowInfinite => 249,
-            RangedAmmoFamily.ZaryteBowInfinite => 1066,
-            _ => -1
-        };
+        public static int GetArrowGraphic(RangedAmmoFamily arrow) =>
+            arrow.IsFireArrow ? 17 : _arrowGraphics.GetValueOrDefault(arrow, -1);
 
         /// <summary>
         ///     Gets the character's effective arrow family, preferring self-ammunition bows.
@@ -73,7 +65,7 @@ namespace Hagalaz.Game.Scripts.Skills.Combat.Ranged.Bows
             }
 
             var ammo = character.Equipment[EquipmentSlot.Arrow];
-            return ammo?.EquipmentDefinition.RangedAmmoDefinition is { Kind: RangedAmmoKind.Arrow } arrowDefinition
+            return ammo?.EquipmentDefinition.RangedAmmoDefinition is { } arrowDefinition && arrowDefinition.Kind == RangedAmmoKind.Arrow
                 ? arrowDefinition.Family
                 : RangedAmmoFamily.None;
         }

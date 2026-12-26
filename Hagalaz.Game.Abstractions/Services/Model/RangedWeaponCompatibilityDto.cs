@@ -45,8 +45,7 @@ public sealed class RangedWeaponCompatibilityDto
             return false;
         }
 
-        var expectedKind = WeaponKind == RangedWeaponKind.Bow ? RangedAmmoKind.Arrow : RangedAmmoKind.Bolt;
-        if (ammo.Kind != expectedKind)
+        if (ammo.Kind != WeaponKind.CompatibleAmmoKind)
         {
             return false;
         }

@@ -1,7 +1,7 @@
 # Tasks
 
 - [x] Create OpenSpec change artifacts under `openspec/changes/ranged-equipment-definitions/`
-- [x] Add ranged equipment enums, immutable DTOs, `IRangedEquipmentCatalog`, and `IEquipmentDefinition` properties in `Hagalaz.Game.Abstractions`
+- [x] Add ranged equipment value objects (`RangedWeaponKind`, `RangedAmmoKind`, `RangedAmmoFamily`), immutable DTOs, `IRangedEquipmentCatalog`, and `IEquipmentDefinition` properties in `Hagalaz.Game.Abstractions`
 - [x] Add EF Core entities, `HagalazDbContext` mappings, and `AddRangedEquipmentDefinitions` schema-only migration in `Hagalaz.Data`
 - [x] Add deterministic insert-only `RangedEquipmentDefinitionSeeder` and register it in `GameWorldSeeding`
 - [x] Implement `IRangedEquipmentDefinitionRepository`, `RangedEquipmentDefinitionRepository`, `RangedEquipmentCatalog`, `EquipmentStore` projection, and `Startup` registrations
