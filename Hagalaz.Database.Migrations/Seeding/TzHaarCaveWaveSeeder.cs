@@ -32,36 +32,26 @@ public sealed class TzHaarCaveWaveSeeder : IGameWorldSeeder
         _logger = logger;
     }
 
-    public static IReadOnlyList<MinigamesTzhaarCaveWave> CreateWaveDefinitions()
+    public static IReadOnlyList<MinigamesTzhaarCaveWave> CreateWaveDefinitions() =>
+        Enumerable.Range(1, FinalWaveId).SelectMany(ExpandWave).ToList();
+
+    private static IEnumerable<MinigamesTzhaarCaveWave> ExpandWave(int waveId)
     {
-        var definitions = new List<MinigamesTzhaarCaveWave>();
-
-        for (var waveId = 1; waveId <= FinalWaveId; waveId++)
+        var remaining = waveId;
+        foreach (var (weight, primaryNpcId, variantNpcId) in Tiers)
         {
-            var remaining = waveId;
-            foreach (var (weight, primaryNpcId, variantNpcId) in Tiers)
+            var count = remaining / weight;
+            remaining -= count * weight;
+            for (var index = 0; index < count; index++)
             {
-                var count = remaining / weight;
-                if (count == 0)
+                yield return new MinigamesTzhaarCaveWave
                 {
-                    continue;
-                }
-
-                remaining -= count * weight;
-                for (var index = 0; index < count; index++)
-                {
-                    var npcId = index == 0 ? primaryNpcId : variantNpcId;
-                    definitions.Add(new MinigamesTzhaarCaveWave
-                    {
-                        WaveId = (uint)waveId,
-                        NpcId = npcId,
-                        Count = 1
-                    });
-                }
+                    WaveId = (uint)waveId,
+                    NpcId = index == 0 ? primaryNpcId : variantNpcId,
+                    Count = 1
+                };
             }
         }
-
-        return definitions;
     }
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)

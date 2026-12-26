@@ -31,25 +31,26 @@ public sealed class TzHaarCaveWaveSeedDataTests
     }
 
     [TestMethod]
-    public void CreateWaveDefinitions_MatchesCanonicalWaveCompositions()
+    [DataRow(1, new[] { 2734 })]
+    [DataRow(2, new[] { 2734, 2735 })]
+    [DataRow(3, new[] { 2736 })]
+    [DataRow(6, new[] { 2736, 2737 })]
+    [DataRow(7, new[] { 2739 })]
+    [DataRow(14, new[] { 2739, 2740 })]
+    [DataRow(15, new[] { 2741 })]
+    [DataRow(30, new[] { 2741, 2742 })]
+    [DataRow(31, new[] { 2743 })]
+    [DataRow(61, new[] { 2741, 2742, 2743 })]
+    [DataRow(62, new[] { 2743, 2744 })]
+    [DataRow(63, new[] { 2745 })]
+    public void CreateWaveDefinitions_MatchesCanonicalWaveComposition(int waveId, int[] expectedNpcIds)
     {
-        var byWave = TzHaarCaveWaveSeeder.CreateWaveDefinitions()
-            .GroupBy(r => (int)r.WaveId)
-            .ToDictionary(
-                g => g.Key,
-                g => g.OrderBy(r => r.NpcId).Select(r => (NpcId: (int)r.NpcId, r.Count)).ToArray());
+        var waveRows = TzHaarCaveWaveSeeder.CreateWaveDefinitions()
+            .Where(row => row.WaveId == (uint)waveId)
+            .OrderBy(row => row.NpcId)
+            .ToArray();
 
-        CollectionAssert.AreEqual(new[] { (2734, 1) }, byWave[1]);
-        CollectionAssert.AreEqual(new[] { (2734, 1), (2735, 1) }, byWave[2]);
-        CollectionAssert.AreEqual(new[] { (2736, 1) }, byWave[3]);
-        CollectionAssert.AreEqual(new[] { (2736, 1), (2737, 1) }, byWave[6]);
-        CollectionAssert.AreEqual(new[] { (2739, 1) }, byWave[7]);
-        CollectionAssert.AreEqual(new[] { (2739, 1), (2740, 1) }, byWave[14]);
-        CollectionAssert.AreEqual(new[] { (2741, 1) }, byWave[15]);
-        CollectionAssert.AreEqual(new[] { (2741, 1), (2742, 1) }, byWave[30]);
-        CollectionAssert.AreEqual(new[] { (2743, 1) }, byWave[31]);
-        CollectionAssert.AreEqual(new[] { (2741, 1), (2742, 1), (2743, 1) }, byWave[61]);
-        CollectionAssert.AreEqual(new[] { (2743, 1), (2744, 1) }, byWave[62]);
-        CollectionAssert.AreEqual(new[] { (2745, 1) }, byWave[63]);
+        Assert.IsTrue(waveRows.All(row => row.Count == 1));
+        CollectionAssert.AreEqual(expectedNpcIds, waveRows.Select(row => (int)row.NpcId).ToArray());
     }
 }

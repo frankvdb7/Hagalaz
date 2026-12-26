@@ -18,7 +18,7 @@ public sealed class TzHaarCaveServiceTests
             new MinigamesTzhaarCaveWave { WaveId = 2, NpcId = 2734, Count = 1 }
         };
 
-        var waves = TzHaarCaveService.BuildWaveDefinitions(rows);
+        var waves = TzHaarCaveService.GroupWaves(rows);
 
         Assert.HasCount(2, waves);
         Assert.AreEqual(2, waves[0].WaveId);
@@ -36,6 +36,6 @@ public sealed class TzHaarCaveServiceTests
     {
         var rows = new[] { new MinigamesTzhaarCaveWave { WaveId = waveId, NpcId = npcId, Count = count } };
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => TzHaarCaveService.BuildWaveDefinitions(rows));
+        Assert.ThrowsExactly<InvalidOperationException>(() => TzHaarCaveService.GroupWaves(rows));
     }
 }

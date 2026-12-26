@@ -31,30 +31,17 @@ namespace Hagalaz.Services.GameWorld.Services
             var rows = await repository.FindAll()
                 .AsNoTracking()
                 .ToListAsync(cancellationToken);
-            _waves = BuildWaveDefinitions(rows);
+            _waves = GroupWaves(rows);
         }
 
-        public static IReadOnlyList<WaveDto> BuildWaveDefinitions(IEnumerable<MinigamesTzhaarCaveWave> rows)
+        public static IReadOnlyList<WaveDto> GroupWaves(IEnumerable<MinigamesTzhaarCaveWave> rows)
         {
-            var validated = rows.Select(row =>
+            var validated = new List<MinigamesTzhaarCaveWave>();
+            foreach (var row in rows)
             {
-                if (row.WaveId == 0)
-                {
-                    throw new InvalidOperationException($"TzHaar Fight Cave wave definition has invalid wave id {row.WaveId}.");
-                }
-
-                if (row.NpcId == 0)
-                {
-                    throw new InvalidOperationException($"TzHaar Fight Cave wave {row.WaveId} has invalid NPC id {row.NpcId}.");
-                }
-
-                if (row.Count <= 0)
-                {
-                    throw new InvalidOperationException($"TzHaar Fight Cave wave {row.WaveId} NPC {row.NpcId} has invalid count {row.Count}.");
-                }
-
-                return row;
-            }).ToList();
+                ValidateRow(row);
+                validated.Add(row);
+            }
 
             return validated
                 .GroupBy(row => (int)row.WaveId)
@@ -68,6 +55,24 @@ namespace Hagalaz.Services.GameWorld.Services
                         .ToList()
                 })
                 .ToList();
+        }
+
+        private static void ValidateRow(MinigamesTzhaarCaveWave row)
+        {
+            if (row.WaveId == 0)
+            {
+                throw new InvalidOperationException($"TzHaar Fight Cave wave definition has invalid wave id {row.WaveId}.");
+            }
+
+            if (row.NpcId == 0)
+            {
+                throw new InvalidOperationException($"TzHaar Fight Cave wave {row.WaveId} has invalid NPC id {row.NpcId}.");
+            }
+
+            if (row.Count <= 0)
+            {
+                throw new InvalidOperationException($"TzHaar Fight Cave wave {row.WaveId} NPC {row.NpcId} has invalid count {row.Count}.");
+            }
         }
     }
 }

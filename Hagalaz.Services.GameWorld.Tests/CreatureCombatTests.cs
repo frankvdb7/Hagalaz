@@ -737,17 +737,7 @@ namespace Hagalaz.Services.GameWorld.Tests
             appearance.NpcId.Returns(-1);
             _mockOwner.Appearance.Returns(appearance);
 
-            var animationBuilder = Substitute.For<IAnimationBuilder>();
-            var animOptional = Substitute.For<IAnimationOptional>();
-            var animId = Substitute.For<IAnimationId>();
-            animationBuilder.Create().Returns(animId);
-            animId.WithId(Arg.Any<int>()).Returns(animOptional);
-            animOptional.WithDelay(Arg.Any<int>()).Returns(animOptional);
-            animOptional.Build().Returns(Substitute.For<IAnimation>());
-
-            var combat = CreateCombat(animationBuilder);
-
-            var result = combat.IncomingAttack(_mockAttacker, damageType, 250, 0);
+            var result = _characterCombat.IncomingAttack(_mockAttacker, damageType, 250, 0);
 
             Assert.AreEqual(expectedDamage, result);
         }
@@ -759,10 +749,10 @@ namespace Hagalaz.Services.GameWorld.Tests
             AuthenticationToken = "test"
         }));
 
-        private TestableCharacterCombat CreateCombat(IAnimationBuilder? animationBuilder = null) => new(
+        private TestableCharacterCombat CreateCombat() => new(
             _mockOwner,
             _mockOwner.ServiceProvider.GetRequiredService<IEntityService>(),
-            animationBuilder ?? Substitute.For<IAnimationBuilder>(),
+            Substitute.For<IAnimationBuilder>(),
             Substitute.For<IGraphicBuilder>(),
             Substitute.For<IProjectileBuilder>(),
             Substitute.For<IMapRegionService>(),
