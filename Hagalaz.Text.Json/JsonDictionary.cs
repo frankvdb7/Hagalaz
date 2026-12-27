@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Hagalaz.Text.Json;
 
@@ -40,6 +41,20 @@ public class JsonDictionary : IJsonDictionary
             {
                 value = val;
                 return true;
+            }
+
+            if (valueType.IsDefined(typeof(JsonConverterAttribute), inherit: false))
+            {
+                try
+                {
+                    value = jsonValue.Deserialize<T>(_serializerOptions);
+                    return true;
+                }
+                catch (JsonException)
+                {
+                    value = defaultValue;
+                    return false;
+                }
             }
 
             value = defaultValue;

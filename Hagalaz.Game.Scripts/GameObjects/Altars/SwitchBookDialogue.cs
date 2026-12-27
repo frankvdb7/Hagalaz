@@ -57,6 +57,16 @@ namespace Hagalaz.Game.Scripts.GameObjects.Altars
             _gameMediator.Publish(new ProfileSetEnumAction(profileKey, book));
         }
 
+        /// <summary>
+        ///     Tells the character what happened and stores the chosen struct value in their profile.
+        /// </summary>
+        protected void SwitchToValue<T>(string profileKey, T book, string message)
+            where T : struct
+        {
+            StandardDialogue(message);
+            _gameMediator.Publish(new ProfileSetValueAction<T>(profileKey, book));
+        }
+
         private void Setup()
         {
             AttachDialogueContinueClickHandlers();

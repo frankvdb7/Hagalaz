@@ -302,7 +302,8 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
             ISlayerTaskCompletedDialogue slayerTaskCompletedDialogue,
             IFarmingService farmingService,
             IGameObjectService gameObjectService,
-            IWidgetScriptProvider widgetScriptProvider)
+            IWidgetScriptProvider widgetScriptProvider,
+            IActivePrayerCatalog activePrayerCatalog)
             : base(serviceScope)
         {
             GameClient = gameClient;
@@ -336,7 +337,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
             var combatRules = new CreatureCombatRules();
             Statistics = new CharacterStatistics(this, combatOptions, skillOptions, hitSplatBuilder, combatRules);
             Appearance = new CharacterAppearance(this, npcService, bodyDataRepository, characterNpcScriptProvider, characterNpcScriptActivator, itemPartFactory);
-            Prayers = new Prayers(this, animationBuilder, graphicBuilder);
+            Prayers = new Prayers(this, animationBuilder, graphicBuilder, activePrayerCatalog);
             Combat = new CharacterCombat(this, entityService, animationBuilder, graphicBuilder, projectileBuilder, mapRegionService, groundItemBuilder, hitSplatBuilder,
                 projectilePathFinder, pathFinder, combatOptions, combatRules);
             Quests = new Quests(this);

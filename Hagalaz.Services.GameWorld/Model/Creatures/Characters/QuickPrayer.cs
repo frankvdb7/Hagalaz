@@ -1,6 +1,7 @@
 ﻿using System.Linq;
 using Hagalaz.Configuration;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Services;
 
 namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
 {
@@ -18,6 +19,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// 
         /// </summary>
         private readonly ICharacter _owner;
+        private readonly IActivePrayerCatalog _prayerCatalog;
 
         /// <summary>
         /// 
@@ -93,9 +95,11 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// Initializes a new instance of the <see cref="QuickPrayer" /> class.
         /// </summary>
         /// <param name="owner">The owner.</param>
-        public QuickPrayer(ICharacter owner)
+        /// <param name="prayerCatalog">Provides preloaded active prayer definitions.</param>
+        public QuickPrayer(ICharacter owner, IActivePrayerCatalog prayerCatalog)
         {
             _owner = owner;
+            _prayerCatalog = prayerCatalog;
             _quickPrayerStatus = new int[30];
         }
 
@@ -124,22 +128,19 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
             if (!QuickPraying)
             {
                 var book = _owner.Profile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook);
-                switch (book)
+                if (book == PrayerBook.StandardBook)
                 {
-                    case PrayerBook.StandardBook:
-                        {
-                            for (var i = 0; i < PrayerConstants.StandardPrayers.Length; i++)
-                                if (_quickPrayerStatus[i] != 0)
-                                    _owner.Prayers.ActivatePrayer(PrayerConstants.StandardPrayers[i]);
-                            break;
-                        }
-                    case PrayerBook.CursesBook:
-                        {
-                            for (var i = 0; i < PrayerConstants.Curses.Length; i++)
-                                if (_quickPrayerStatus[i] != 0)
-                                    _owner.Prayers.ActivatePrayer(PrayerConstants.Curses[i]);
-                            break;
-                        }
+                    var standardPrayers = _prayerCatalog.StandardPrayers;
+                    for (var i = 0; i < standardPrayers.Count; i++)
+                        if (_quickPrayerStatus[i] != 0 && standardPrayers[i].StandardPrayer is { } prayer)
+                            _owner.Prayers.ActivatePrayer(prayer);
+                }
+                else if (book == PrayerBook.CursesBook)
+                {
+                    var curses = _prayerCatalog.AncientCurses;
+                    for (var i = 0; i < curses.Count; i++)
+                        if (_quickPrayerStatus[i] != 0 && curses[i].AncientCurse is { } curse)
+                            _owner.Prayers.ActivatePrayer(curse);
                 }
 
                 QuickPraying = _owner.Prayers.Praying;
@@ -157,41 +158,52 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// <param name="value">The value.</param>
         public void SetQuickPrayerStatus(int index, int value) => _quickPrayerStatus[index] = value;
 
-        /// <summary>
-        /// Activates the quick prayer.
-        /// </summary>
-        /// <param name="prayer">The prayer.</param>
-        public void ActivateQuickPrayer(NormalPrayer prayer) => _quickPrayerStatus[(int)prayer & 0xFF] = (int)prayer;
+        private const int CurseQuickPrayerFlag = 0x4000;
 
         /// <summary>
         /// Activates the quick prayer.
         /// </summary>
         /// <param name="prayer">The prayer.</param>
-        public void ActivateQuickPrayer(AncientCurses prayer) => _quickPrayerStatus[(int)prayer & 0xFF] = (int)prayer;
+        public void ActivateQuickPrayer(NormalPrayer prayer)
+        {
+            if (!prayer.IsNone)
+                _quickPrayerStatus[prayer.SlotIndex] = prayer.SlotIndex + 1;
+        }
+
+        /// <summary>
+        /// Activates the quick prayer.
+        /// </summary>
+        /// <param name="prayer">The prayer.</param>
+        public void ActivateQuickPrayer(AncientCurses prayer)
+        {
+            if (!prayer.IsNone)
+                _quickPrayerStatus[prayer.SlotIndex] = CurseQuickPrayerFlag | (prayer.SlotIndex + 1);
+        }
 
         /// <summary>
         /// Deactivates the quick prayer.
         /// </summary>
         /// <param name="prayer">The prayer.</param>
-        public void DeactivateQuickPrayer(NormalPrayer prayer) => _quickPrayerStatus[(int)prayer & 0xFF] = 0;
+        public void DeactivateQuickPrayer(NormalPrayer prayer)
+        {
+            if (!prayer.IsNone)
+                _quickPrayerStatus[prayer.SlotIndex] = 0;
+        }
 
         /// <summary>
         /// Deactivates the quick prayer.
         /// </summary>
         /// <param name="prayer">The prayer.</param>
-        public void DeactivateQuickPrayer(AncientCurses prayer) => _quickPrayerStatus[(int)prayer & 0xFF] = 0;
+        public void DeactivateQuickPrayer(AncientCurses prayer)
+        {
+            if (!prayer.IsNone)
+                _quickPrayerStatus[prayer.SlotIndex] = 0;
+        }
 
         /// <summary>
         /// Deactivates all quick prayers.
         /// </summary>
-        private void DeactivateAllQuickPrayers()
-        {
-            foreach (var status in _quickPrayerStatus.Where(status => status != 0))
-                if ((status & 0x4000) == 0)
-                    DeactivateQuickPrayer((NormalPrayer)status);
-                else
-                    DeactivateQuickPrayer((AncientCurses)status);
-        }
+        private void DeactivateAllQuickPrayers() => Array.Clear(_quickPrayerStatus);
 
         /// <summary>
         /// Determines whether [is quick praying] [the specified prayer].
@@ -200,7 +212,8 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// <returns>
         ///   <c>true</c> if [is quick praying] [the specified prayer]; otherwise, <c>false</c>.
         /// </returns>
-        public bool IsQuickPraying(NormalPrayer prayer) => _quickPrayerStatus[(int)prayer & 0xFF] == (int)prayer;
+        public bool IsQuickPraying(NormalPrayer prayer) =>
+            !prayer.IsNone && _quickPrayerStatus[prayer.SlotIndex] == prayer.SlotIndex + 1;
 
         /// <summary>
         /// Determines whether [is quick praying] [the specified prayer].
@@ -209,6 +222,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// <returns>
         ///   <c>true</c> if [is quick praying] [the specified prayer]; otherwise, <c>false</c>.
         /// </returns>
-        public bool IsQuickPraying(AncientCurses prayer) => _quickPrayerStatus[(int)prayer & 0xFF] == (int)prayer;
+        public bool IsQuickPraying(AncientCurses prayer) =>
+            !prayer.IsNone && _quickPrayerStatus[prayer.SlotIndex] == (CurseQuickPrayerFlag | (prayer.SlotIndex + 1));
     }
 }

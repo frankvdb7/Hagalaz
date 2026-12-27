@@ -1,4 +1,6 @@
 ﻿using System.Text.Json;
+using Hagalaz.Configuration;
+using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Services.GameWorld.Logic.Characters.Model;
 using Hagalaz.Services.GameWorld.Model.Creatures.Characters;
 
@@ -230,6 +232,30 @@ namespace Hagalaz.Services.GameWorld.Tests
 
             var expected = new[] { 5, 6 };
             CollectionAssert.AreEqual(expected, profile.GetArray("e.f.g.f", expected).ToArray());
+        }
+
+        [TestMethod]
+        public void Profile_PrayerBook_RoundTripsNumericAndStringJson()
+        {
+            var numericProfile = new Profile(_jsonOptions);
+            numericProfile.Hydrate(new HydratedProfileDto { JsonData = """{"prayer":{"settings":{"book":1}}}""" });
+            Assert.AreEqual(PrayerBook.CursesBook, numericProfile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook));
+
+            var stringProfile = new Profile(_jsonOptions);
+            stringProfile.Hydrate(new HydratedProfileDto { JsonData = """{"prayer":{"settings":{"book":"CursesBook"}}}""" });
+            Assert.AreEqual(PrayerBook.CursesBook, stringProfile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook));
+
+            var invalidProfile = new Profile(_jsonOptions);
+            invalidProfile.Hydrate(new HydratedProfileDto { JsonData = """{"prayer":{"settings":{"book":99}}}""" });
+            Assert.AreEqual(PrayerBook.StandardBook, invalidProfile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook));
+
+            var missingProfile = new Profile(_jsonOptions);
+            Assert.AreEqual(PrayerBook.StandardBook, missingProfile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook));
+
+            var writeProfile = new Profile(_jsonOptions);
+            writeProfile.SetValue(ProfileConstants.PrayerSettingsBook, PrayerBook.CursesBook);
+            Assert.AreEqual(PrayerBook.CursesBook, writeProfile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook));
+            Assert.AreEqual("""{"prayer":{"settings":{"book":1}}}""", writeProfile.Dehydrate().JsonData, ignoreCase: true);
         }
     }
 }
