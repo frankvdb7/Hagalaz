@@ -50,6 +50,16 @@
         /// <param name="prayer">The curse to deactivate.</param>
         void DeactivatePrayer(AncientCurses prayer);
         /// <summary>
+        /// Toggles a standard prayer between active and inactive.
+        /// </summary>
+        /// <param name="prayer">The prayer to toggle.</param>
+        void TogglePrayer(NormalPrayer prayer);
+        /// <summary>
+        /// Toggles an ancient curse between active and inactive.
+        /// </summary>
+        /// <param name="prayer">The curse to toggle.</param>
+        void TogglePrayer(AncientCurses prayer);
+        /// <summary>
         /// Deactivates all currently active prayers and curses.
         /// </summary>
         void DeactivateAllPrayers();

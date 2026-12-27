@@ -5,6 +5,8 @@ using Hagalaz.Game.Abstractions.Builders.Graphic;
 using Hagalaz.Game.Abstractions.Features.States.Effects;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+using Hagalaz.Game.Abstractions.Services;
+using Hagalaz.Game.Abstractions.Services.Model;
 using Hagalaz.Game.Common.Events;
 
 namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
@@ -21,9 +23,9 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         private readonly ICharacter _owner;
 
         /// <summary>
-        /// Contains prayed prayers status.
+        /// Contains active prayer definitions indexed by slot.
         /// </summary>
-        private readonly int[] _prayerStatus;
+        private readonly ActivePrayerDefinitionDto?[] _activePrayers;
 
         /// <summary>
         /// Contains prayers drain status.
@@ -32,6 +34,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
 
         private readonly IGraphicBuilder _graphicBuilder;
         private readonly IAnimationBuilder _animationBuilder;
+        private readonly IActivePrayerCatalog _prayerCatalog;
 
         /// <summary>
         /// Gets the quick prayer.
@@ -41,7 +44,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// <summary>
         /// Tell's if character is currently praying.
         /// </summary>
-        public bool Praying => _prayerStatus.Any(status => status != 0);
+        public bool Praying => _activePrayers.Any(static active => active is not null);
 
         /// <summary>
         /// Construct's new prayers component.
@@ -49,14 +52,16 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// <param name="owner"></param>
         /// <param name="graphicBuilder">Builds graphics.</param>
         /// <param name="animationBuilder">Builds animations.</param>
-        public Prayers(ICharacter owner, IAnimationBuilder animationBuilder, IGraphicBuilder graphicBuilder)
+        /// <param name="prayerCatalog">Provides preloaded active prayer definitions.</param>
+        public Prayers(ICharacter owner, IAnimationBuilder animationBuilder, IGraphicBuilder graphicBuilder, IActivePrayerCatalog prayerCatalog)
         {
             _owner = owner;
-            _prayerStatus = new int[30];
+            _activePrayers = new ActivePrayerDefinitionDto?[30];
             _prayersDrainStatus = new int[30];
-            QuickPrayer = new QuickPrayer(owner);
+            QuickPrayer = new QuickPrayer(owner, prayerCatalog);
             _animationBuilder = animationBuilder;
             _graphicBuilder = graphicBuilder;
+            _prayerCatalog = prayerCatalog;
         }
 
         /// <summary>
@@ -64,15 +69,12 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// </summary>
         public void Tick()
         {
-            for (var i = 0; i < _prayerStatus.Length; i++)
+            for (var i = 0; i < _activePrayers.Length; i++)
             {
-                if (_prayerStatus[i] == 0)
+                var active = _activePrayers[i];
+                if (active is null)
                     continue;
-                int drainRate;
-                if ((_prayerStatus[i] & 0x4000) != 0) // curse
-                    drainRate = GetDrainRate((AncientCurses)_prayerStatus[i]);
-                else // prayer
-                    drainRate = GetDrainRate((NormalPrayer)_prayerStatus[i]);
+                var drainRate = CalculateDrainRate(active.BaseDrainIntervalMs);
                 var pointsToDrain = _prayersDrainStatus[i] / drainRate;
                 if (pointsToDrain > 0)
                 {
@@ -115,71 +117,31 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         {
             var value = 0;
             var book = _owner.Profile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook);
-            switch (book)
+            for (var i = 0; i < _activePrayers.Length; i++)
             {
-                case PrayerBook.StandardBook:
-                    {
-                        for (var i = 0; i < _prayerStatus.Length; i++)
-                            if (_prayerStatus[i] != 0)
-                                value |= 1 << PrayerConstants.StandardPrayersActivators[i];
-                        _owner.Configurations.SendStandardConfiguration(1395, value);
-                        break;
-                    }
-                case PrayerBook.CursesBook:
-                    {
-                        for (var i = 0; i < _prayerStatus.Length; i++)
-                            if (_prayerStatus[i] != 0)
-                                value |= 1 << i;
-                        _owner.Configurations.SendStandardConfiguration(1582, value);
-                        break;
-                    }
+                var active = _activePrayers[i];
+                if (active is not null && active.Book == book)
+                    value |= 1 << active.ActivationBit;
             }
+
+            _owner.Configurations.SendStandardConfiguration(book.ActivationConfigId, value);
         }
 
         /// <summary>
         /// Get's if character is praying specific prayer.
         /// </summary>
         /// <returns></returns>
-        public bool IsPraying(NormalPrayer prayer) => _prayerStatus[(int)prayer & 0xFF] == (int)prayer;
+        public bool IsPraying(NormalPrayer prayer) => !prayer.IsNone && _activePrayers[prayer.SlotIndex]?.StandardPrayer == prayer;
 
         /// <summary>
         /// Get's if character is praying specific prayer.
         /// </summary>
         /// <returns></returns>
-        public bool IsPraying(AncientCurses prayer) => _prayerStatus[(int)prayer & 0xFF] == (int)prayer;
+        public bool IsPraying(AncientCurses prayer) => !prayer.IsNone && _activePrayers[prayer.SlotIndex]?.AncientCurse == prayer;
 
-        /// <summary>
-        /// Check's requirements for specific prayer.
-        /// </summary>
-        /// <returns></returns>
-        private bool CheckRequirements(NormalPrayer prayer) => _owner.Statistics.LevelForExperience(StatisticsConstants.Prayer) >= PrayerConstants.StandardLevelRequirements[(int)prayer & 0xFF];
-
-        /// <summary>
-        /// Check's requirements for specific curse.
-        /// </summary>
-        /// <returns></returns>
-        private bool CheckRequirements(AncientCurses curse) => _owner.Statistics.LevelForExperience(StatisticsConstants.Prayer) >= PrayerConstants.CursesLevelRequirements[(int)curse & 0xFF];
-
-        /// <summary>
-        /// Get's drain rate of specific prayer.
-        /// </summary>
-        /// <returns></returns>
-        private int GetDrainRate(NormalPrayer prayer)
+        private int CalculateDrainRate(int baseDrainIntervalMs)
         {
-            double baseRate = PrayerConstants.StandardDrainAmounts[(int)prayer & 0xFF];
-            // adjust the base rate for specific items here ( such as castlewars halo )
-            // ------------------------------------------------------------------------
-            baseRate *= 1.0 + _owner.Statistics.Bonuses.GetBonus(BonusType.Prayer) / 30.0;
-            return (int)baseRate;
-        }
-
-        /// <summary>
-        /// Get's drain rate of specific curse.
-        /// </summary>
-        /// <returns></returns>
-        private int GetDrainRate(AncientCurses prayer)
-        {
-            double baseRate = PrayerConstants.CursesDrainAmounts[(int)prayer & 0xFF];
+            double baseRate = baseDrainIntervalMs;
             // adjust the base rate for specific items here ( such as castlewars halo )
             // ------------------------------------------------------------------------
             baseRate *= 1.0 + _owner.Statistics.Bonuses.GetBonus(BonusType.Prayer) / 30.0;
@@ -193,12 +155,15 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// </summary>
         public void ActivatePrayer(NormalPrayer prayer)
         {
+            if (prayer.IsNone)
+                return;
             var book = _owner.Profile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook);
             if (!_owner.EventManager.SendEvent(new PrayerAllowEvent(_owner, prayer)) || book != PrayerBook.StandardBook || IsPraying(prayer))
                 return;
-            if (!CheckRequirements(prayer))
+            var definition = _prayerCatalog.GetDefinition(prayer);
+            if (_owner.Statistics.LevelForExperience(StatisticsConstants.Prayer) < definition.RequiredLevel)
             {
-                _owner.SendChatMessage("You need prayer level of " + PrayerConstants.StandardLevelRequirements[(int)prayer & 0xFF] + " to use this prayer.");
+                _owner.SendChatMessage("You need prayer level of " + definition.RequiredLevel + " to use this prayer.");
                 return;
             }
 
@@ -208,101 +173,100 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
                 return;
             }
 
-            // This uses another method of deactivating prayers. The other implementation has its benefits aswell.
-            var deactivates = PrayerConstants.StandardPrayersDeactivators[(int)prayer & 0xFF];
-            foreach (var deactivate in deactivates)
+            foreach (var deactivate in definition.DeactivatesSlots)
             {
-                DeactivatePrayer(PrayerConstants.StandardPrayers[deactivate]);
+                if (_prayerCatalog.TryGetStandardPrayer(deactivate, out var conflicting))
+                    DeactivatePrayer(conflicting);
             }
 
-            switch (prayer)
+            switch (prayer.Value)
             {
-                case NormalPrayer.ThickSkin:
+                case nameof(NormalPrayer.ThickSkin):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticDefence, 5);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.BurstOfStrength:
+                case nameof(NormalPrayer.BurstOfStrength):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticStrength, 5);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.ClarityOfThought:
+                case nameof(NormalPrayer.ClarityOfThought):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticAttack, 5);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.SharpEye:
+                case nameof(NormalPrayer.SharpEye):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticRanged, 5);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.MysticWill:
+                case nameof(NormalPrayer.MysticWill):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticMagic, 5);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.RockSkin:
+                case nameof(NormalPrayer.RockSkin):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticDefence, 10);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.SuperhumanStrength:
+                case nameof(NormalPrayer.SuperhumanStrength):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticStrength, 10);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.ImprovedReflexes:
+                case nameof(NormalPrayer.ImprovedReflexes):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticAttack, 10);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.HawkEye:
+                case nameof(NormalPrayer.HawkEye):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticRanged, 10);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.MysticLore:
+                case nameof(NormalPrayer.MysticLore):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticMagic, 10);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.SteelSkin:
+                case nameof(NormalPrayer.SteelSkin):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticDefence, 15);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.UltimateStrength:
+                case nameof(NormalPrayer.UltimateStrength):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticStrength, 15);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.IncredibleReflexes:
+                case nameof(NormalPrayer.IncredibleReflexes):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticAttack, 15);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.EagleEye:
+                case nameof(NormalPrayer.EagleEye):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticRanged, 15);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.MysticMight:
+                case nameof(NormalPrayer.MysticMight):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticMagic, 15);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.Chivalry:
+                case nameof(NormalPrayer.Chivalry):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticAttack, 15);
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticStrength, 18);
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticDefence, 20);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.Piety:
+                case nameof(NormalPrayer.Piety):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticAttack, 20);
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticStrength, 23);
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticDefence, 25);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.Rigour:
+                case nameof(NormalPrayer.Rigour):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticRanged, 20);
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticDefence, 25);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.Augury:
+                case nameof(NormalPrayer.Augury):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticMagic, 20);
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticDefence, 25);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.ProtectFromSummoning when _owner.Appearance.PrayerIcon == PrayerIcon.None:
+                case nameof(NormalPrayer.ProtectFromSummoning) when _owner.Appearance.PrayerIcon == PrayerIcon.None:
                     _owner.Appearance.PrayerIcon = PrayerIcon.Summoning;
                     break;
-                case NormalPrayer.ProtectFromSummoning:
+                case nameof(NormalPrayer.ProtectFromSummoning):
                     {
                         var icon = _owner.Appearance.PrayerIcon;
                         if (icon == PrayerIcon.ProtectFromMelee)
@@ -314,45 +278,45 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
                         _owner.Appearance.PrayerIcon = icon;
                         break;
                     }
-                case NormalPrayer.ProtectFromMagic when _owner.Appearance.PrayerIcon == PrayerIcon.Summoning:
+                case nameof(NormalPrayer.ProtectFromMagic) when _owner.Appearance.PrayerIcon == PrayerIcon.Summoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.MageSummoning;
                     break;
-                case NormalPrayer.ProtectFromMagic:
+                case nameof(NormalPrayer.ProtectFromMagic):
                     _owner.Appearance.PrayerIcon = PrayerIcon.ProtectFromMagic;
                     break;
-                case NormalPrayer.ProtectFromRanged when _owner.Appearance.PrayerIcon == PrayerIcon.Summoning:
+                case nameof(NormalPrayer.ProtectFromRanged) when _owner.Appearance.PrayerIcon == PrayerIcon.Summoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.RangeSummoning;
                     break;
-                case NormalPrayer.ProtectFromRanged:
+                case nameof(NormalPrayer.ProtectFromRanged):
                     _owner.Appearance.PrayerIcon = PrayerIcon.ProtectFromRange;
                     break;
-                case NormalPrayer.ProtectFromMelee when _owner.Appearance.PrayerIcon == PrayerIcon.Summoning:
+                case nameof(NormalPrayer.ProtectFromMelee) when _owner.Appearance.PrayerIcon == PrayerIcon.Summoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.MeleeSummoning;
                     break;
-                case NormalPrayer.ProtectFromMelee:
+                case nameof(NormalPrayer.ProtectFromMelee):
                     _owner.Appearance.PrayerIcon = PrayerIcon.ProtectFromMelee;
                     break;
-                case NormalPrayer.Redemption:
+                case nameof(NormalPrayer.Redemption):
                     _owner.Appearance.PrayerIcon = PrayerIcon.Redemption;
                     _owner.AddState(new RedemptionState());
                     break;
-                case NormalPrayer.Retribution:
+                case nameof(NormalPrayer.Retribution):
                     _owner.Appearance.PrayerIcon = PrayerIcon.Retribution;
                     _owner.AddState(new RetributionState());
                     break;
-                case NormalPrayer.Smite:
+                case nameof(NormalPrayer.Smite):
                     _owner.Appearance.PrayerIcon = PrayerIcon.Smite;
                     break;
-                case NormalPrayer.RapidRestore:
+                case nameof(NormalPrayer.RapidRestore):
                     _owner.AddState(new RapidRestoreState());
                     break;
-                case NormalPrayer.RapidHeal:
+                case nameof(NormalPrayer.RapidHeal):
                     _owner.AddState(new RapidHealState());
                     break;
-                case NormalPrayer.RapidRenewal:
+                case nameof(NormalPrayer.RapidRenewal):
                     _owner.AddState(new RapidRenewalState());
                     break;
-                case NormalPrayer.ProtectItem:
+                case nameof(NormalPrayer.ProtectItem):
                     _owner.AddState(new ProtectOneItemState());
                     break;
                 default:
@@ -360,8 +324,8 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
                     break;
             }
 
-            _prayerStatus[(int)prayer & 0xFF] = (int)prayer;
-            _prayersDrainStatus[(int)prayer & 0xFF] = 0;
+            _activePrayers[prayer.SlotIndex] = definition;
+            _prayersDrainStatus[prayer.SlotIndex] = 0;
             RefreshPrayerActivation();
         }
 
@@ -372,12 +336,15 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// </summary>
         public void ActivatePrayer(AncientCurses prayer)
         {
+            if (prayer.IsNone)
+                return;
             var book = _owner.Profile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook);
             if (!_owner.EventManager.SendEvent(new PrayerAllowEvent(_owner, prayer)) || book != PrayerBook.CursesBook || IsPraying(prayer))
                 return;
-            if (!CheckRequirements(prayer))
+            var definition = _prayerCatalog.GetDefinition(prayer);
+            if (_owner.Statistics.LevelForExperience(StatisticsConstants.Prayer) < definition.RequiredLevel)
             {
-                _owner.SendChatMessage("You need prayer level of " + PrayerConstants.CursesLevelRequirements[(int)prayer & 0xFF] + " to use this curse.");
+                _owner.SendChatMessage("You need prayer level of " + definition.RequiredLevel + " to use this curse.");
                 return;
             }
 
@@ -387,27 +354,23 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
                 return;
             }
 
-            var deactivates1 = (int)prayer >> 16 & 0xF;
-            var deactivates2 = (int)prayer >> 20 & 0xF;
-            var deactivates3 = (int)prayer >> 24 & 0xF;
-            foreach (var status in _prayerStatus)
+            foreach (var deactivate in definition.DeactivatesSlots)
             {
-                var group = (status & ~0x4000) >> 8 & 0xFF;
-                if (deactivates1 != 0 && @group == deactivates1 || deactivates2 != 0 && @group == deactivates2 || deactivates3 != 0 && @group == deactivates3)
-                    DeactivatePrayer((AncientCurses)status);
+                if (_prayerCatalog.TryGetAncientCurse(deactivate, out var conflicting))
+                    DeactivatePrayer(conflicting);
             }
 
-            switch (prayer)
+            switch (prayer.Value)
             {
-                case AncientCurses.ProtectItem:
+                case nameof(AncientCurses.ProtectItem):
                     _owner.AddState(new ProtectOneItemState());
                     _owner.QueueAnimation(_animationBuilder.Create().WithId(12567).Build());
                     _owner.QueueGraphic(_graphicBuilder.Create().WithId(2213).Build());
                     break;
-                case AncientCurses.DeflectSummoning when _owner.Appearance.PrayerIcon == PrayerIcon.None:
+                case nameof(AncientCurses.DeflectSummoning) when _owner.Appearance.PrayerIcon == PrayerIcon.None:
                     _owner.Appearance.PrayerIcon = PrayerIcon.DeflectSummoning;
                     break;
-                case AncientCurses.DeflectSummoning:
+                case nameof(AncientCurses.DeflectSummoning):
                     {
                         var icon = _owner.Appearance.PrayerIcon;
                         if (icon == PrayerIcon.DeflectMelee)
@@ -419,28 +382,28 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
                         _owner.Appearance.PrayerIcon = icon;
                         break;
                     }
-                case AncientCurses.DeflectMelee when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectSummoning:
+                case nameof(AncientCurses.DeflectMelee) when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectSummoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.DeflectMeleeSummoning;
                     break;
-                case AncientCurses.DeflectMelee:
+                case nameof(AncientCurses.DeflectMelee):
                     _owner.Appearance.PrayerIcon = PrayerIcon.DeflectMelee;
                     break;
-                case AncientCurses.DeflectMissiles when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectSummoning:
+                case nameof(AncientCurses.DeflectMissiles) when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectSummoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.DeflectRangeSummoning;
                     break;
-                case AncientCurses.DeflectMissiles:
+                case nameof(AncientCurses.DeflectMissiles):
                     _owner.Appearance.PrayerIcon = PrayerIcon.DeflectRange;
                     break;
-                case AncientCurses.DeflectMagic when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectSummoning:
+                case nameof(AncientCurses.DeflectMagic) when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectSummoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.DeflectMageSummoning;
                     break;
-                case AncientCurses.DeflectMagic:
+                case nameof(AncientCurses.DeflectMagic):
                     _owner.Appearance.PrayerIcon = PrayerIcon.DeflectMage;
                     break;
-                case AncientCurses.SoulSplit:
+                case nameof(AncientCurses.SoulSplit):
                     _owner.Appearance.PrayerIcon = PrayerIcon.SoulSplit;
                     break;
-                case AncientCurses.Turmoil:
+                case nameof(AncientCurses.Turmoil):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticAttack, 15);
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticDefence, 15);
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticStrength, 23);
@@ -449,47 +412,47 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
                     _owner.QueueAnimation(_animationBuilder.Create().WithId(12565).Build());
                     _owner.QueueGraphic(_graphicBuilder.Create().WithId(2256).Build());
                     break;
-                case AncientCurses.Berserker:
+                case nameof(AncientCurses.Berserker):
                     _owner.AddState(new BerserkerState());
                     _owner.QueueAnimation(_animationBuilder.Create().WithId(12589).Build());
                     _owner.QueueGraphic(_graphicBuilder.Create().WithId(2266).Build());
                     break;
-                case AncientCurses.SapWarrior:
+                case nameof(AncientCurses.SapWarrior):
                     _owner.AddState(new SapWarriorState());
                     break;
-                case AncientCurses.SapRanger:
+                case nameof(AncientCurses.SapRanger):
                     _owner.AddState(new SapRangerState());
                     break;
-                case AncientCurses.SapMage:
+                case nameof(AncientCurses.SapMage):
                     _owner.AddState(new SapMagerState());
                     break;
-                case AncientCurses.SapSpirit:
+                case nameof(AncientCurses.SapSpirit):
                     _owner.AddState(new SapSpiritState());
                     break;
-                case AncientCurses.LeechAttack:
+                case nameof(AncientCurses.LeechAttack):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticAttack, 5);
                     _owner.AddState(new LeechAttackState());
                     break;
-                case AncientCurses.LeechStrength:
+                case nameof(AncientCurses.LeechStrength):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticStrength, 5);
                     _owner.AddState(new LeechStrengthState());
                     break;
-                case AncientCurses.LeechDefence:
+                case nameof(AncientCurses.LeechDefence):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticDefence, 5);
                     _owner.AddState(new LeechDefenceState());
                     break;
-                case AncientCurses.LeechRanged:
+                case nameof(AncientCurses.LeechRanged):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticRanged, 5);
                     _owner.AddState(new LeechRangedState());
                     break;
-                case AncientCurses.LeechMagic:
+                case nameof(AncientCurses.LeechMagic):
                     _owner.Statistics.PrayerBonuses.AddToBonus(BonusPrayerType.StaticMagic, 5);
                     _owner.AddState(new LeechMagicState());
                     break;
-                case AncientCurses.LeechEnergy:
+                case nameof(AncientCurses.LeechEnergy):
                     _owner.AddState(new LeechEnergyState());
                     break;
-                case AncientCurses.LeechSpecialAttack:
+                case nameof(AncientCurses.LeechSpecialAttack):
                     _owner.AddState(new LeechSpecialState());
                     break;
                 default:
@@ -497,8 +460,8 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
                     break;
             }
 
-            _prayerStatus[(int)prayer & 0xFF] = (int)prayer;
-            _prayersDrainStatus[(int)prayer & 0xFF] = 0;
+            _activePrayers[prayer.SlotIndex] = definition;
+            _prayersDrainStatus[prayer.SlotIndex] = 0;
             RefreshPrayerActivation();
         }
 
@@ -511,94 +474,94 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         {
             if (!IsPraying(prayer))
                 return;
-            switch (prayer)
+            switch (prayer.Value)
             {
-                case NormalPrayer.ThickSkin:
+                case nameof(NormalPrayer.ThickSkin):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticDefence, 5);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.BurstOfStrength:
+                case nameof(NormalPrayer.BurstOfStrength):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticStrength, 5);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.ClarityOfThought:
+                case nameof(NormalPrayer.ClarityOfThought):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticAttack, 5);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.SharpEye:
+                case nameof(NormalPrayer.SharpEye):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticRanged, 5);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.MysticWill:
+                case nameof(NormalPrayer.MysticWill):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticMagic, 5);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.RockSkin:
+                case nameof(NormalPrayer.RockSkin):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticDefence, 10);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.SuperhumanStrength:
+                case nameof(NormalPrayer.SuperhumanStrength):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticStrength, 10);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.ImprovedReflexes:
+                case nameof(NormalPrayer.ImprovedReflexes):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticAttack, 10);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.HawkEye:
+                case nameof(NormalPrayer.HawkEye):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticRanged, 10);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.MysticLore:
+                case nameof(NormalPrayer.MysticLore):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticMagic, 10);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.SteelSkin:
+                case nameof(NormalPrayer.SteelSkin):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticDefence, 15);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.UltimateStrength:
+                case nameof(NormalPrayer.UltimateStrength):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticStrength, 15);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.IncredibleReflexes:
+                case nameof(NormalPrayer.IncredibleReflexes):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticAttack, 15);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.EagleEye:
+                case nameof(NormalPrayer.EagleEye):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticRanged, 15);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.MysticMight:
+                case nameof(NormalPrayer.MysticMight):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticMagic, 15);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.Chivalry:
+                case nameof(NormalPrayer.Chivalry):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticAttack, 15);
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticStrength, 18);
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticDefence, 20);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.Piety:
+                case nameof(NormalPrayer.Piety):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticAttack, 20);
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticStrength, 23);
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticDefence, 25);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.Rigour:
+                case nameof(NormalPrayer.Rigour):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticRanged, 20);
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticDefence, 25);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.Augury:
+                case nameof(NormalPrayer.Augury):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticMagic, 20);
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticDefence, 25);
                     _owner.EventManager.SendEvent(new CreaturePrayerBonusChangedEvent(_owner));
                     break;
-                case NormalPrayer.ProtectFromSummoning when _owner.Appearance.PrayerIcon == PrayerIcon.Summoning:
+                case nameof(NormalPrayer.ProtectFromSummoning) when _owner.Appearance.PrayerIcon == PrayerIcon.Summoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.None;
                     break;
-                case NormalPrayer.ProtectFromSummoning:
+                case nameof(NormalPrayer.ProtectFromSummoning):
                     {
                         var icon = _owner.Appearance.PrayerIcon;
                         if (icon == PrayerIcon.MeleeSummoning)
@@ -610,45 +573,45 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
                         _owner.Appearance.PrayerIcon = icon;
                         break;
                     }
-                case NormalPrayer.ProtectFromMagic when _owner.Appearance.PrayerIcon == PrayerIcon.MageSummoning:
+                case nameof(NormalPrayer.ProtectFromMagic) when _owner.Appearance.PrayerIcon == PrayerIcon.MageSummoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.Summoning;
                     break;
-                case NormalPrayer.ProtectFromMagic:
+                case nameof(NormalPrayer.ProtectFromMagic):
                     _owner.Appearance.PrayerIcon = PrayerIcon.None;
                     break;
-                case NormalPrayer.ProtectFromRanged when _owner.Appearance.PrayerIcon == PrayerIcon.RangeSummoning:
+                case nameof(NormalPrayer.ProtectFromRanged) when _owner.Appearance.PrayerIcon == PrayerIcon.RangeSummoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.Summoning;
                     break;
-                case NormalPrayer.ProtectFromRanged:
+                case nameof(NormalPrayer.ProtectFromRanged):
                     _owner.Appearance.PrayerIcon = PrayerIcon.None;
                     break;
-                case NormalPrayer.ProtectFromMelee when _owner.Appearance.PrayerIcon == PrayerIcon.MeleeSummoning:
+                case nameof(NormalPrayer.ProtectFromMelee) when _owner.Appearance.PrayerIcon == PrayerIcon.MeleeSummoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.Summoning;
                     break;
-                case NormalPrayer.ProtectFromMelee:
+                case nameof(NormalPrayer.ProtectFromMelee):
                     _owner.Appearance.PrayerIcon = PrayerIcon.None;
                     break;
-                case NormalPrayer.Redemption:
+                case nameof(NormalPrayer.Redemption):
                     _owner.Appearance.PrayerIcon = PrayerIcon.None;
                     _owner.RemoveState<RedemptionState>();
                     break;
-                case NormalPrayer.Retribution:
+                case nameof(NormalPrayer.Retribution):
                     _owner.Appearance.PrayerIcon = PrayerIcon.None;
                     _owner.RemoveState<RetributionState>();
                     break;
-                case NormalPrayer.Smite:
+                case nameof(NormalPrayer.Smite):
                     _owner.Appearance.PrayerIcon = PrayerIcon.None;
                     break;
-                case NormalPrayer.RapidRestore:
+                case nameof(NormalPrayer.RapidRestore):
                     _owner.RemoveState<RapidRestoreState>();
                     break;
-                case NormalPrayer.RapidHeal:
+                case nameof(NormalPrayer.RapidHeal):
                     _owner.RemoveState<RapidHealState>();
                     break;
-                case NormalPrayer.RapidRenewal:
+                case nameof(NormalPrayer.RapidRenewal):
                     _owner.RemoveState<RapidRenewalState>();
                     break;
-                case NormalPrayer.ProtectItem:
+                case nameof(NormalPrayer.ProtectItem):
                     _owner.RemoveState<ProtectOneItemState>();
                     break;
                 default:
@@ -656,8 +619,8 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
                     break;
             }
 
-            _prayerStatus[(int)prayer & 0xFF] = 0;
-            _prayersDrainStatus[(int)prayer & 0xFF] = 0;
+            _activePrayers[prayer.SlotIndex] = null;
+            _prayersDrainStatus[prayer.SlotIndex] = 0;
             RefreshPrayerActivation();
         }
 
@@ -671,15 +634,15 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         {
             if (!IsPraying(prayer))
                 return;
-            switch (prayer)
+            switch (prayer.Value)
             {
-                case AncientCurses.ProtectItem:
+                case nameof(AncientCurses.ProtectItem):
                     _owner.RemoveState<ProtectOneItemState>();
                     break;
-                case AncientCurses.DeflectSummoning when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectSummoning:
+                case nameof(AncientCurses.DeflectSummoning) when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectSummoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.None;
                     break;
-                case AncientCurses.DeflectSummoning:
+                case nameof(AncientCurses.DeflectSummoning):
                     {
                         var icon = _owner.Appearance.PrayerIcon;
                         if (icon == PrayerIcon.DeflectMeleeSummoning)
@@ -691,71 +654,71 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
                         _owner.Appearance.PrayerIcon = icon;
                         break;
                     }
-                case AncientCurses.DeflectMelee when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectMeleeSummoning:
+                case nameof(AncientCurses.DeflectMelee) when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectMeleeSummoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.DeflectSummoning;
                     break;
-                case AncientCurses.DeflectMelee:
+                case nameof(AncientCurses.DeflectMelee):
                     _owner.Appearance.PrayerIcon = PrayerIcon.None;
                     break;
-                case AncientCurses.DeflectMissiles when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectRangeSummoning:
+                case nameof(AncientCurses.DeflectMissiles) when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectRangeSummoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.DeflectSummoning;
                     break;
-                case AncientCurses.DeflectMissiles:
+                case nameof(AncientCurses.DeflectMissiles):
                     _owner.Appearance.PrayerIcon = PrayerIcon.None;
                     break;
-                case AncientCurses.DeflectMagic when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectMageSummoning:
+                case nameof(AncientCurses.DeflectMagic) when _owner.Appearance.PrayerIcon == PrayerIcon.DeflectMageSummoning:
                     _owner.Appearance.PrayerIcon = PrayerIcon.DeflectSummoning;
                     break;
-                case AncientCurses.DeflectMagic:
-                case AncientCurses.SoulSplit:
+                case nameof(AncientCurses.DeflectMagic):
+                case nameof(AncientCurses.SoulSplit):
                     _owner.Appearance.PrayerIcon = PrayerIcon.None;
                     break;
-                case AncientCurses.Turmoil:
+                case nameof(AncientCurses.Turmoil):
                     _owner.RemoveState<TurmoilState>();
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticAttack, 15);
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticDefence, 15);
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticStrength, 23);
                     _owner.Statistics.ResetTurmoilBonuses();
                     break;
-                case AncientCurses.Berserker:
+                case nameof(AncientCurses.Berserker):
                     _owner.RemoveState<BerserkerState>();
                     break;
-                case AncientCurses.SapWarrior:
+                case nameof(AncientCurses.SapWarrior):
                     _owner.RemoveState<SapWarriorState>();
                     break;
-                case AncientCurses.SapRanger:
+                case nameof(AncientCurses.SapRanger):
                     _owner.RemoveState<SapRangerState>();
                     break;
-                case AncientCurses.SapMage:
+                case nameof(AncientCurses.SapMage):
                     _owner.RemoveState<SapMagerState>();
                     break;
-                case AncientCurses.SapSpirit:
+                case nameof(AncientCurses.SapSpirit):
                     _owner.RemoveState<SapSpiritState>();
                     break;
-                case AncientCurses.LeechAttack:
+                case nameof(AncientCurses.LeechAttack):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticAttack, 5);
                     _owner.RemoveState<LeechAttackState>();
                     break;
-                case AncientCurses.LeechStrength:
+                case nameof(AncientCurses.LeechStrength):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticStrength, 5);
                     _owner.RemoveState<LeechStrengthState>();
                     break;
-                case AncientCurses.LeechDefence:
+                case nameof(AncientCurses.LeechDefence):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticDefence, 5);
                     _owner.RemoveState<LeechDefenceState>();
                     break;
-                case AncientCurses.LeechRanged:
+                case nameof(AncientCurses.LeechRanged):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticRanged, 5);
                     _owner.RemoveState<LeechRangedState>();
                     break;
-                case AncientCurses.LeechMagic:
+                case nameof(AncientCurses.LeechMagic):
                     _owner.Statistics.PrayerBonuses.RemoveFromBonus(BonusPrayerType.StaticMagic, 5);
                     _owner.RemoveState<LeechMagicState>();
                     break;
-                case AncientCurses.LeechEnergy:
+                case nameof(AncientCurses.LeechEnergy):
                     _owner.RemoveState<LeechEnergyState>();
                     break;
-                case AncientCurses.LeechSpecialAttack:
+                case nameof(AncientCurses.LeechSpecialAttack):
                     _owner.RemoveState<LeechSpecialState>();
                     break;
                 default:
@@ -763,9 +726,33 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
                     break;
             }
 
-            _prayerStatus[(int)prayer & 0xFF] = 0;
-            _prayersDrainStatus[(int)prayer & 0xFF] = 0;
+            _activePrayers[prayer.SlotIndex] = null;
+            _prayersDrainStatus[prayer.SlotIndex] = 0;
             RefreshPrayerActivation();
+        }
+
+        /// <summary>
+        /// Toggles a standard prayer between active and inactive.
+        /// </summary>
+        /// <param name="prayer">The prayer to toggle.</param>
+        public void TogglePrayer(NormalPrayer prayer)
+        {
+            if (IsPraying(prayer))
+                DeactivatePrayer(prayer);
+            else
+                ActivatePrayer(prayer);
+        }
+
+        /// <summary>
+        /// Toggles an ancient curse between active and inactive.
+        /// </summary>
+        /// <param name="prayer">The curse to toggle.</param>
+        public void TogglePrayer(AncientCurses prayer)
+        {
+            if (IsPraying(prayer))
+                DeactivatePrayer(prayer);
+            else
+                ActivatePrayer(prayer);
         }
 
         /// <summary>
@@ -773,14 +760,13 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         /// </summary>
         public void DeactivateAllPrayers()
         {
-            foreach (var status in _prayerStatus)
-                if (status != 0)
-                {
-                    if ((status & 0x4000) == 0)
-                        DeactivatePrayer((NormalPrayer)status);
-                    else
-                        DeactivatePrayer((AncientCurses)status);
-                }
+            foreach (var active in _activePrayers)
+            {
+                if (active?.StandardPrayer is { } standard)
+                    DeactivatePrayer(standard);
+                else if (active?.AncientCurse is { } curse)
+                    DeactivatePrayer(curse);
+            }
         }
     }
 }

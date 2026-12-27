@@ -717,12 +717,13 @@ namespace Hagalaz.Services.GameWorld.Tests
         }
 
         [TestMethod]
-        [DataRow(NormalPrayer.ProtectFromRanged, DamageType.StandardRange, -1)]
-        [DataRow(NormalPrayer.ProtectFromRanged, DamageType.StandardMagic, 250)]
-        [DataRow(NormalPrayer.ProtectFromMagic, DamageType.StandardMagic, -1)]
-        [DataRow(NormalPrayer.ProtectFromMagic, DamageType.StandardRange, 250)]
-        public void IncomingAttack_ProtectionPrayersMatchOnlyTheirOwnDamageType(NormalPrayer prayer, DamageType damageType, int expectedDamage)
+        [DataRow(nameof(NormalPrayer.ProtectFromRanged), DamageType.StandardRange, -1)]
+        [DataRow(nameof(NormalPrayer.ProtectFromRanged), DamageType.StandardMagic, 250)]
+        [DataRow(nameof(NormalPrayer.ProtectFromMagic), DamageType.StandardMagic, -1)]
+        [DataRow(nameof(NormalPrayer.ProtectFromMagic), DamageType.StandardRange, 250)]
+        public void IncomingAttack_ProtectionPrayersMatchOnlyTheirOwnDamageType(string prayerKey, DamageType damageType, int expectedDamage)
         {
+            Assert.IsTrue(NormalPrayer.TryParse(prayerKey, out var prayer));
             var equipment = Substitute.For<IEquipmentContainer>();
             var equipmentItems = Substitute.For<IReadOnlyItemContainer>();
             equipmentItems.GetEnumerator().Returns(_ => Enumerable.Empty<IItem?>().GetEnumerator());

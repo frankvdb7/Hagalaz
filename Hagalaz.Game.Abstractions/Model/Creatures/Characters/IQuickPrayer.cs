@@ -52,6 +52,16 @@
         /// <param name="prayer">The curse to deactivate.</param>
         void DeactivateQuickPrayer(AncientCurses prayer);
         /// <summary>
+        /// Toggles a specific standard prayer in the quick prayer setup.
+        /// </summary>
+        /// <param name="prayer">The prayer to toggle.</param>
+        void ToggleQuickPrayer(NormalPrayer prayer);
+        /// <summary>
+        /// Toggles a specific ancient curse in the quick prayer setup.
+        /// </summary>
+        /// <param name="prayer">The curse to toggle.</param>
+        void ToggleQuickPrayer(AncientCurses prayer);
+        /// <summary>
         /// Checks if a specific standard prayer is part of the active quick prayer set.
         /// </summary>
         /// <param name="prayer">The prayer to check.</param>

@@ -3624,6 +3624,76 @@ namespace Hagalaz.Data.Migrations
                     MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "latin1");
                 });
 
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsActivePrayerDeactivation", b =>
+                {
+                    b.Property<string>("PrayerBook")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("prayer_book");
+
+                    b.Property<byte>("SlotIndex")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("slot_index");
+
+                    b.Property<byte>("DeactivatesSlotIndex")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("deactivates_slot_index");
+
+                    b.HasKey("PrayerBook", "SlotIndex", "DeactivatesSlotIndex")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("skills_active_prayer_deactivations", (string)null);
+
+                    b.HasAnnotation("MySQL:Collation", "utf8mb4_0900_ai_ci");
+
+                    MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "utf8mb4");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsActivePrayerDefinition", b =>
+                {
+                    b.Property<string>("PrayerBook")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("prayer_book");
+
+                    b.Property<byte>("SlotIndex")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("slot_index");
+
+                    b.Property<byte>("ActivationBit")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("activation_bit");
+
+                    b.Property<int>("BaseDrainIntervalMs")
+                        .HasColumnType("int(11)")
+                        .HasColumnName("base_drain_interval_ms");
+
+                    b.Property<string>("PrayerKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("prayer_key");
+
+                    b.Property<byte>("RequiredLevel")
+                        .HasColumnType("tinyint(3) unsigned")
+                        .HasColumnName("required_level");
+
+                    b.HasKey("PrayerBook", "SlotIndex")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex(new[] { "PrayerBook", "ActivationBit" }, "UX_skills_active_prayer_definitions_book_activation_bit")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "PrayerBook", "PrayerKey" }, "UX_skills_active_prayer_definitions_book_key")
+                        .IsUnique();
+
+                    b.ToTable("skills_active_prayer_definitions", (string)null);
+
+                    b.HasAnnotation("MySQL:Collation", "utf8mb4_0900_ai_ci");
+
+                    MySQLPropertyBuilderExtensions.ForMySQLHasCharset(b, "utf8mb4");
+                });
+
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsAgilityCourseDefinition", b =>
                 {
                     b.Property<byte>("Id")
@@ -6668,6 +6738,16 @@ namespace Hagalaz.Data.Migrations
                     b.Navigation("NpcLoot");
                 });
 
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsActivePrayerDeactivation", b =>
+                {
+                    b.HasOne("Hagalaz.Data.Entities.SkillsActivePrayerDefinition", null)
+                        .WithMany("Deactivations")
+                        .HasForeignKey("PrayerBook", "SlotIndex")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_skills_active_prayer_deactivations_definition");
+                });
+
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionFurnitureIngredient", b =>
                 {
                     b.HasOne("Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition", null)
@@ -7033,6 +7113,11 @@ namespace Hagalaz.Data.Migrations
             modelBuilder.Entity("Hagalaz.Data.Entities.Quest", b =>
                 {
                     b.Navigation("CharactersQuests");
+                });
+
+            modelBuilder.Entity("Hagalaz.Data.Entities.SkillsActivePrayerDefinition", b =>
+                {
+                    b.Navigation("Deactivations");
                 });
 
             modelBuilder.Entity("Hagalaz.Data.Entities.SkillsConstructionFurnitureDefinition", b =>

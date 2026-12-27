@@ -1,4 +1,5 @@
 using Hagalaz.Data;
+using Hagalaz.Services.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -43,5 +44,39 @@ internal static class GameWorldTestDatabase
         services.AddDbContext<HagalazDbContext>(options => options.UseMySQL(database.GetConnectionString()));
         addRepositories(services);
         return services.BuildServiceProvider();
+    }
+
+    public static async Task<TService> LoadAfterDisposingProviderAsync<TService>(
+        MySqlContainer database,
+        Action<IServiceCollection> addRepositories,
+        Func<IServiceProvider, TService> createService)
+        where TService : IStartupService
+    {
+        await using var provider = CreateServiceProvider(database, addRepositories);
+        var service = createService(provider);
+        await service.LoadAsync();
+        return service;
+    }
+
+    public static async Task WithTemporaryMutationAsync(
+        MySqlContainer database,
+        Func<HagalazDbContext, Task> mutateAsync,
+        Func<HagalazDbContext, Task> restoreAsync,
+        Func<Task> action)
+    {
+        await using (var context = CreateContext(database))
+        {
+            await mutateAsync(context);
+        }
+
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            await using var context = CreateContext(database);
+            await restoreAsync(context);
+        }
     }
 }

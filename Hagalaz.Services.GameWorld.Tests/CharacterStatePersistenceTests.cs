@@ -533,7 +533,8 @@ public sealed class CharacterStatePersistenceTests
             Substitute.For<ISlayerTaskCompletedDialogue>(),
             Substitute.For<IFarmingService>(),
             Substitute.For<IGameObjectService>(),
-            Substitute.For<IWidgetScriptProvider>());
+            Substitute.For<IWidgetScriptProvider>(),
+            Substitute.For<IActivePrayerCatalog>());
         ((IHydratable<HydratedDetailsDto>)character).Hydrate(new HydratedDetailsDto
         {
             CoordX = 3200,

@@ -124,6 +124,8 @@ namespace Hagalaz.Data
         public virtual DbSet<SkillsMiningOreDefinition> SkillsMiningOreDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMiningPickaxeDefinition> SkillsMiningPickaxeDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsMiningRockDefinition> SkillsMiningRockDefinitions { get; set; } = null!;
+        public virtual DbSet<SkillsActivePrayerDefinition> SkillsActivePrayerDefinitions { get; set; } = null!;
+        public virtual DbSet<SkillsActivePrayerDeactivation> SkillsActivePrayerDeactivations { get; set; } = null!;
         public virtual DbSet<SkillsPrayerDefinition> SkillsPrayerDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsRunecraftingDefinition> SkillsRunecraftingDefinitions { get; set; } = null!;
         public virtual DbSet<SkillsSlayerMasterDefinition> SkillsSlayerMasterDefinitions { get; set; } = null!;
@@ -3221,6 +3223,52 @@ namespace Hagalaz.Data
                     .HasForeignKey<SkillsMiningRockDefinition>(d => d.RockId)
                     .OnDelete(DeleteBehavior.ClientSetNull)
                     .HasConstraintName("rock_id_foreign_key");
+            });
+
+            modelBuilder.Entity<SkillsActivePrayerDefinition>(entity =>
+            {
+                entity.HasKey(e => new { e.PrayerBook, e.SlotIndex }).HasName("PRIMARY");
+
+                entity.ToTable("skills_active_prayer_definitions");
+
+                entity.ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation("utf8mb4_0900_ai_ci");
+
+                entity.HasIndex(e => new { e.PrayerBook, e.PrayerKey }, "UX_skills_active_prayer_definitions_book_key").IsUnique();
+
+                entity.HasIndex(e => new { e.PrayerBook, e.ActivationBit }, "UX_skills_active_prayer_definitions_book_activation_bit").IsUnique();
+
+                entity.Property(e => e.PrayerBook).HasMaxLength(32).HasColumnName("prayer_book");
+
+                entity.Property(e => e.SlotIndex).HasColumnType("tinyint(3) unsigned").ValueGeneratedNever().HasColumnName("slot_index");
+
+                entity.Property(e => e.PrayerKey).HasMaxLength(64).HasColumnName("prayer_key");
+
+                entity.Property(e => e.RequiredLevel).HasColumnType("tinyint(3) unsigned").HasColumnName("required_level");
+
+                entity.Property(e => e.BaseDrainIntervalMs).HasColumnType("int(11)").HasColumnName("base_drain_interval_ms");
+
+                entity.Property(e => e.ActivationBit).HasColumnType("tinyint(3) unsigned").HasColumnName("activation_bit");
+            });
+
+            modelBuilder.Entity<SkillsActivePrayerDeactivation>(entity =>
+            {
+                entity.HasKey(e => new { e.PrayerBook, e.SlotIndex, e.DeactivatesSlotIndex }).HasName("PRIMARY");
+
+                entity.ToTable("skills_active_prayer_deactivations");
+
+                entity.ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation("utf8mb4_0900_ai_ci");
+
+                entity.Property(e => e.PrayerBook).HasMaxLength(32).HasColumnName("prayer_book");
+
+                entity.Property(e => e.SlotIndex).HasColumnType("tinyint(3) unsigned").ValueGeneratedNever().HasColumnName("slot_index");
+
+                entity.Property(e => e.DeactivatesSlotIndex).HasColumnType("tinyint(3) unsigned").ValueGeneratedNever().HasColumnName("deactivates_slot_index");
+
+                entity.HasOne<SkillsActivePrayerDefinition>()
+                    .WithMany(p => p.Deactivations)
+                    .HasForeignKey(e => new { e.PrayerBook, e.SlotIndex })
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("FK_skills_active_prayer_deactivations_definition");
             });
 
             modelBuilder.Entity<SkillsPrayerDefinition>(entity =>

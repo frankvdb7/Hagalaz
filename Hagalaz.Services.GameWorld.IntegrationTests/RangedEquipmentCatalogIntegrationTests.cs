@@ -60,29 +60,17 @@ public sealed class RangedEquipmentCatalogIntegrationTests
 
     [TestMethod]
     [Timeout(120000)]
-    public async Task LoadAsync_RejectsInvalidPersistedData()
-    {
-        await using (var context = GameWorldTestDatabase.CreateContext(_database!))
-        {
-            await context.CombatRangedAmmoDefinitions
-                .Where(a => a.ItemId == 9242)
-                .ExecuteUpdateAsync(update => update.SetProperty(a => a.ActivationChance, 1.5000m));
-        }
+    public Task LoadAsync_RejectsInvalidPersistedData() =>
+        GameWorldTestDatabase.WithTemporaryMutationAsync(
+            _database!,
+            context => UpdateRubyBoltActivationChanceAsync(context, 1.5000m),
+            context => UpdateRubyBoltActivationChanceAsync(context, 0.1500m),
+            () => Assert.ThrowsAsync<InvalidOperationException>(LoadCatalogAsync));
 
-        try
-        {
-            await using var provider = CreateServiceProvider();
-            var catalog = new RangedEquipmentCatalog(provider);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => catalog.LoadAsync());
-        }
-        finally
-        {
-            await using var context = GameWorldTestDatabase.CreateContext(_database!);
-            await context.CombatRangedAmmoDefinitions
-                .Where(a => a.ItemId == 9242)
-                .ExecuteUpdateAsync(update => update.SetProperty(a => a.ActivationChance, 0.1500m));
-        }
-    }
+    private static Task<int> UpdateRubyBoltActivationChanceAsync(Hagalaz.Data.HagalazDbContext context, decimal chance) =>
+        context.CombatRangedAmmoDefinitions
+            .Where(a => a.ItemId == 9242)
+            .ExecuteUpdateAsync(update => update.SetProperty(a => a.ActivationChance, chance));
 
     private static async Task<RangedEquipmentCatalog> LoadCatalogAsync()
     {

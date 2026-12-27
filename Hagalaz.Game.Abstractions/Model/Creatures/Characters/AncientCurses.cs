@@ -1,89 +1,114 @@
-﻿namespace Hagalaz.Game.Abstractions.Model.Creatures.Characters
+﻿using System;
+using System.Collections.Immutable;
+
+namespace Hagalaz.Game.Abstractions.Model.Creatures.Characters;
+
+/// <summary>
+/// Value object identifying a curse in the Ancient Curses prayer book.
+/// </summary>
+public readonly record struct AncientCurses
 {
-    /// <summary>
-    /// Defines the set of Ancient Curses, a high-level prayer book. The integer values use bitwise operations to manage activation groups.
-    /// </summary>
-    public enum AncientCurses
+    private readonly string? _value;
+    private readonly int _slotIndexPlusOne;
+
+    private AncientCurses(string value, int slotIndex)
     {
-        /// <summary>
-        /// Protects one additional item upon death.
-        /// </summary>
-        ProtectItem = 0 | (1 << 8) | 0x4000, // first group
-        /// <summary>
-        /// Saps opponent's Attack, Strength, and Defence.
-        /// </summary>
-        SapWarrior = 1 | (2 << 8) | (5 << 16) | (6 << 20) | 0x4000, // second group , deactivates 5th and 6th group
-        /// <summary>
-        /// Saps opponent's Ranged and Defence.
-        /// </summary>
-        SapRanger = 2 | (2 << 8) | (5 << 16) | (6 << 20) | 0x4000, // second group , deactivates 5th and 6th group
-        /// <summary>
-        /// Saps opponent's Magic and Defence.
-        /// </summary>
-        SapMage = 3 | (2 << 8) | (5 << 16) | (6 << 20) | 0x4000, // second group , deactivates 5th and 6th group
-        /// <summary>
-        /// Saps opponent's special attack energy.
-        /// </summary>
-        SapSpirit = 4 | (2 << 8) | (5 << 16) | (6 << 20) | 0x4000, // second group , deactivates 5th and 6th group
-        /// <summary>
-        /// Increases Strength and Defence, but lowers Attack.
-        /// </summary>
-        Berserker = 5 | (3 << 8) | 0x4000, // third group
-        /// <summary>
-        /// Deflects a portion of incoming Summoning damage back to the attacker.
-        /// </summary>
-        DeflectSummoning = 6 | (7 << 8) | (8 << 16) | 0x4000, // 7th group , deactivates 8th group
-        /// <summary>
-        /// Deflects a portion of incoming Magic damage back to the attacker.
-        /// </summary>
-        DeflectMagic = 7 | (4 << 8) | (4 << 16) | (8 << 20) | 0x4000, // fourth group , deactivates 4th group and 8th group
-        /// <summary>
-        /// Deflects a portion of incoming Ranged damage back to the attacker.
-        /// </summary>
-        DeflectMissiles = 8 | (4 << 8) | (4 << 16) | (8 << 20) | 0x4000, // fourth group , deactivates 4th group and 8th group
-        /// <summary>
-        /// Deflects a portion of incoming Melee damage back to the attacker.
-        /// </summary>
-        DeflectMelee = 9 | (4 << 8) | (4 << 16) | (8 << 20) | 0x4000, // fourth group , deactivates 4th group and 8th group
-        /// <summary>
-        /// Heals the user by a fraction of the melee damage dealt while draining the opponent's Attack.
-        /// </summary>
-        LeechAttack = 10 | (5 << 8) | (2 << 16) | (6 << 20) | 0x4000, // 5th group , deactivates 2th and 6th group
-        /// <summary>
-        /// Heals the user by a fraction of the ranged damage dealt while draining the opponent's Ranged.
-        /// </summary>
-        LeechRanged = 11 | (5 << 8) | (2 << 16) | (6 << 20) | 0x4000, // 5th group , deactivates 2th and 6th group
-        /// <summary>
-        /// Heals the user by a fraction of the magic damage dealt while draining the opponent's Magic.
-        /// </summary>
-        LeechMagic = 12 | (5 << 8) | (2 << 16) | (6 << 20) | 0x4000, // 5th group , deactivates 2th and 6th group
-        /// <summary>
-        /// Drains the opponent's Defence.
-        /// </summary>
-        LeechDefence = 13 | (5 << 8) | (2 << 16) | (6 << 20) | 0x4000, // 5th group , deactivates 2th and 6th group
-        /// <summary>
-        /// Heals the user by a fraction of the melee damage dealt while draining the opponent's Strength.
-        /// </summary>
-        LeechStrength = 14 | (5 << 8) | (2 << 16) | (6 << 20) | 0x4000, // 5th group , deactivates 2th and 6th group
-        /// <summary>
-        /// Restores run energy while active.
-        /// </summary>
-        LeechEnergy = 15 | (5 << 8) | (2 << 16) | (6 << 20) | 0x4000, // 2th group , deactivates 2th and 6th group
-        /// <summary>
-        /// Restores special attack energy.
-        /// </summary>
-        LeechSpecialAttack = 16 | (5 << 8) | (2 << 16) | (6 << 20) | 0x4000, // 2th group , deactivates 2th and 6th group
-        /// <summary>
-        /// Deals damage to nearby enemies upon the user's death.
-        /// </summary>
-        Wrath = 17 | (8 << 8) | (4 << 16) | (7 << 20) | (8 << 24) | 0x4000, // 8th group , deactivates 4th group , 7th group and 8th group
-        /// <summary>
-        /// Heals the user for a portion of the damage they deal, while also damaging their prayer points.
-        /// </summary>
-        SoulSplit = 18 | (8 << 8) | (4 << 16) | (7 << 20) | (8 << 24) | 0x4000, // 8th group , deactivates 4th group , 7th group and 8th group
-        /// <summary>
-        /// Greatly increases Attack, Strength, and Defence while draining the opponent's corresponding stats.
-        /// </summary>
-        Turmoil = 19 | (6 << 8) | (2 << 16) | (5 << 20) | 0x4000, // 6th group , deactivates second and 5th group.
+        _value = value;
+        _slotIndexPlusOne = slotIndex + 1;
     }
+
+    /// <summary>
+    /// Gets the canonical key for this Ancient Curse, or an empty string for <see cref="None"/>.
+    /// </summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>
+    /// Gets a value indicating whether this instance represents <see cref="None"/>.
+    /// </summary>
+    public bool IsNone => string.IsNullOrEmpty(_value);
+
+    /// <summary>
+    /// Gets the zero-based slot index within the Ancient Curses book, or <c>-1</c> for <see cref="None"/>.
+    /// </summary>
+    public int SlotIndex => _slotIndexPlusOne - 1;
+
+    /// <summary>
+    /// Gets the owning prayer book.
+    /// </summary>
+    public PrayerBook Book => PrayerBook.CursesBook;
+
+    /// <summary>
+    /// Represents no Ancient Curse.
+    /// </summary>
+    public static AncientCurses None => default;
+
+    /// <summary>Protects one additional item upon death.</summary>
+    public static AncientCurses ProtectItem { get; } = new(nameof(ProtectItem), 0);
+    /// <summary>Saps opponent's Attack, Strength, and Defence.</summary>
+    public static AncientCurses SapWarrior { get; } = new(nameof(SapWarrior), 1);
+    /// <summary>Saps opponent's Ranged and Defence.</summary>
+    public static AncientCurses SapRanger { get; } = new(nameof(SapRanger), 2);
+    /// <summary>Saps opponent's Magic and Defence.</summary>
+    public static AncientCurses SapMage { get; } = new(nameof(SapMage), 3);
+    /// <summary>Saps opponent's special attack energy.</summary>
+    public static AncientCurses SapSpirit { get; } = new(nameof(SapSpirit), 4);
+    /// <summary>Increases Strength and Defence, but lowers Attack.</summary>
+    public static AncientCurses Berserker { get; } = new(nameof(Berserker), 5);
+    /// <summary>Deflects a portion of incoming Summoning damage back to the attacker.</summary>
+    public static AncientCurses DeflectSummoning { get; } = new(nameof(DeflectSummoning), 6);
+    /// <summary>Deflects a portion of incoming Magic damage back to the attacker.</summary>
+    public static AncientCurses DeflectMagic { get; } = new(nameof(DeflectMagic), 7);
+    /// <summary>Deflects a portion of incoming Ranged damage back to the attacker.</summary>
+    public static AncientCurses DeflectMissiles { get; } = new(nameof(DeflectMissiles), 8);
+    /// <summary>Deflects a portion of incoming Melee damage back to the attacker.</summary>
+    public static AncientCurses DeflectMelee { get; } = new(nameof(DeflectMelee), 9);
+    /// <summary>Heals the user by a fraction of the melee damage dealt while draining the opponent's Attack.</summary>
+    public static AncientCurses LeechAttack { get; } = new(nameof(LeechAttack), 10);
+    /// <summary>Heals the user by a fraction of the ranged damage dealt while draining the opponent's Ranged.</summary>
+    public static AncientCurses LeechRanged { get; } = new(nameof(LeechRanged), 11);
+    /// <summary>Heals the user by a fraction of the magic damage dealt while draining the opponent's Magic.</summary>
+    public static AncientCurses LeechMagic { get; } = new(nameof(LeechMagic), 12);
+    /// <summary>Drains the opponent's Defence.</summary>
+    public static AncientCurses LeechDefence { get; } = new(nameof(LeechDefence), 13);
+    /// <summary>Heals the user by a fraction of the melee damage dealt while draining the opponent's Strength.</summary>
+    public static AncientCurses LeechStrength { get; } = new(nameof(LeechStrength), 14);
+    /// <summary>Restores run energy while active.</summary>
+    public static AncientCurses LeechEnergy { get; } = new(nameof(LeechEnergy), 15);
+    /// <summary>Restores special attack energy.</summary>
+    public static AncientCurses LeechSpecialAttack { get; } = new(nameof(LeechSpecialAttack), 16);
+    /// <summary>Deals damage to nearby enemies upon the user's death.</summary>
+    public static AncientCurses Wrath { get; } = new(nameof(Wrath), 17);
+    /// <summary>Heals the user for a portion of the damage they deal, while also damaging their prayer points.</summary>
+    public static AncientCurses SoulSplit { get; } = new(nameof(SoulSplit), 18);
+    /// <summary>Greatly increases Attack, Strength, and Defence while draining the opponent's corresponding stats.</summary>
+    public static AncientCurses Turmoil { get; } = new(nameof(Turmoil), 19);
+
+    private static readonly PrayerValueObjectRegistry<AncientCurses> _registry = new(
+    [
+        ProtectItem, SapWarrior, SapRanger, SapMage, SapSpirit,
+        Berserker, DeflectSummoning, DeflectMagic, DeflectMissiles, DeflectMelee,
+        LeechAttack, LeechRanged, LeechMagic, LeechDefence, LeechStrength,
+        LeechEnergy, LeechSpecialAttack, Wrath, SoulSplit, Turmoil
+    ], static curse => curse.Value);
+
+    /// <summary>
+    /// Gets all Ancient Curses ordered by slot index.
+    /// </summary>
+    public static ImmutableArray<AncientCurses> All => _registry.All;
+
+    /// <summary>
+    /// Attempts to parse a canonical Ancient Curse key using ordinal comparison.
+    /// </summary>
+    public static bool TryParse(string? value, out AncientCurses curse) => _registry.TryParse(value, out curse);
+
+    /// <summary>
+    /// Attempts to resolve an Ancient Curse by its zero-based slot index.
+    /// </summary>
+    public static bool TryFromSlot(int slotIndex, out AncientCurses curse) => _registry.TryFromSlot(slotIndex, out curse);
+
+    public bool Equals(AncientCurses other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    public override string ToString() => Value;
 }

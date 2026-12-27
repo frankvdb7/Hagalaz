@@ -4,6 +4,7 @@ using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters.Events;
 using Hagalaz.Game.Abstractions.Model.Widgets;
 using Hagalaz.Game.Abstractions.Providers;
+using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Scripts.Model.Widgets;
 
 namespace Hagalaz.Game.Scripts.Widgets.Tabs
@@ -15,8 +16,16 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
     {
         private IGameConnectHandle _bookChanged = default!;
         private readonly IScopedGameMediator _gameMediator;
+        private readonly IActivePrayerCatalog _prayerCatalog;
 
-        public PrayerTab(ICharacterContextAccessor characterContextAccessor, IScopedGameMediator gameMediator) : base(characterContextAccessor) => _gameMediator = gameMediator;
+        public PrayerTab(
+            ICharacterContextAccessor characterContextAccessor,
+            IScopedGameMediator gameMediator,
+            IActivePrayerCatalog prayerCatalog) : base(characterContextAccessor)
+        {
+            _gameMediator = gameMediator;
+            _prayerCatalog = prayerCatalog;
+        }
 
         /// <summary>
         ///     Happens when interface is opened for character.
@@ -37,83 +46,10 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
             InterfaceInstance.SetOptions(42, 0, 30, 2); // allow quick prayer selecting
 
             InterfaceInstance.AttachClickHandler(8, (_, clickType, _, prayerID) =>
-            {
-                if (clickType != ComponentClickType.LeftClick)
-                {
-                    return false;
-                }
-                var book = Owner.Profile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook);
-                if (book == PrayerBook.StandardBook)
-                {
-                    if (prayerID >= 0 && prayerID < PrayerConstants.StandardPrayers.Length)
-                    {
-                        if (Owner.Prayers.IsPraying(PrayerConstants.StandardPrayers[prayerID]))
-                        {
-                            Owner.Prayers.DeactivatePrayer(PrayerConstants.StandardPrayers[prayerID]);
-                        }
-                        else
-                        {
-                            Owner.Prayers.ActivatePrayer(PrayerConstants.StandardPrayers[prayerID]);
-                        }
-                    }
-                }
-                else if (book == PrayerBook.CursesBook)
-                {
-                    if (prayerID >= 0 && prayerID < PrayerConstants.Curses.Length)
-                    {
-                        if (Owner.Prayers.IsPraying(PrayerConstants.Curses[prayerID]))
-                        {
-                            Owner.Prayers.DeactivatePrayer(PrayerConstants.Curses[prayerID]);
-                        }
-                        else
-                        {
-                            Owner.Prayers.ActivatePrayer(PrayerConstants.Curses[prayerID]);
-                        }
-                    }
-                }
-
-                return true;
-            });
+                HandlePrayerClick(clickType, prayerID, quickPrayer: false));
 
             InterfaceInstance.AttachClickHandler(42, (_, clickType, _, prayerID) =>
-            {
-                if (clickType == ComponentClickType.LeftClick)
-                {
-                    var book = Owner.Profile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook);
-                    if (book == PrayerBook.StandardBook)
-                    {
-                        if (prayerID >= 0 && prayerID < PrayerConstants.StandardPrayers.Length)
-                        {
-                            if (Owner.Prayers.QuickPrayer.IsQuickPraying(PrayerConstants.StandardPrayers[prayerID]))
-                            {
-                                Owner.Prayers.QuickPrayer.DeactivateQuickPrayer(PrayerConstants.StandardPrayers[prayerID]);
-                            }
-                            else
-                            {
-                                Owner.Prayers.QuickPrayer.ActivateQuickPrayer(PrayerConstants.StandardPrayers[prayerID]);
-                            }
-                        }
-                    }
-                    else if (book == PrayerBook.CursesBook)
-                    {
-                        if (prayerID >= 0 && prayerID < PrayerConstants.Curses.Length)
-                        {
-                            if (Owner.Prayers.QuickPrayer.IsQuickPraying(PrayerConstants.Curses[prayerID]))
-                            {
-                                Owner.Prayers.QuickPrayer.DeactivateQuickPrayer(PrayerConstants.Curses[prayerID]);
-                            }
-                            else
-                            {
-                                Owner.Prayers.QuickPrayer.ActivateQuickPrayer(PrayerConstants.Curses[prayerID]);
-                            }
-                        }
-                    }
-
-                    return true;
-                }
-
-                return false;
-            });
+                HandlePrayerClick(clickType, prayerID, quickPrayer: true));
 
             InterfaceInstance.AttachClickHandler(43, (_, clickType, _, _) =>
             {
@@ -127,6 +63,32 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
             });
 
             Refresh();
+        }
+
+        private bool HandlePrayerClick(ComponentClickType clickType, int prayerID, bool quickPrayer)
+        {
+            if (clickType != ComponentClickType.LeftClick)
+            {
+                return false;
+            }
+
+            var book = Owner.Profile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook);
+            if (book == PrayerBook.StandardBook && _prayerCatalog.TryGetStandardPrayer(prayerID, out var prayer))
+            {
+                if (quickPrayer)
+                    Owner.Prayers.QuickPrayer.ToggleQuickPrayer(prayer);
+                else
+                    Owner.Prayers.TogglePrayer(prayer);
+            }
+            else if (book == PrayerBook.CursesBook && _prayerCatalog.TryGetAncientCurse(prayerID, out var curse))
+            {
+                if (quickPrayer)
+                    Owner.Prayers.QuickPrayer.ToggleQuickPrayer(curse);
+                else
+                    Owner.Prayers.TogglePrayer(curse);
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -143,7 +105,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
         private void RefreshBook()
         {
             var book = Owner.Profile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook);
-            Owner.Configurations.SendStandardConfiguration(1584, (int)book);
+            Owner.Configurations.SendStandardConfiguration(1584, book.ClientConfigValue);
         }
     }
 }

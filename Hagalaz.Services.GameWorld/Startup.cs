@@ -427,6 +427,9 @@ namespace Hagalaz.Services.GameWorld
             services.AddSingleton<IThievingService>(provider => provider.GetRequiredService<ThievingService>());
             services.AddScoped<IPrayerService, PrayerService>();
             services.AddScoped<IPrayerRepository, PrayerRepository>();
+            services.AddScoped<IActivePrayerDefinitionRepository, ActivePrayerDefinitionRepository>();
+            services.AddSingleton<ActivePrayerCatalog>();
+            services.AddSingleton<IActivePrayerCatalog>(provider => provider.GetRequiredService<ActivePrayerCatalog>());
             services.AddScoped<IRunecraftingService, RunecraftingService>();
             services.AddScoped<IRunecraftingRepository, RunecraftingRepository>();
             services.AddScoped<ISummoningDefinitionRepository, SummoningDefinitionRepository>();
@@ -785,6 +788,7 @@ namespace Hagalaz.Services.GameWorld
                 // character
                 options.AddConsumer<ProfileSetObjectActionConsumer>();
                 options.AddConsumer<ProfileSetEnumActionConsumer>();
+                options.AddConsumer<ProfileSetValueActionConsumer<Hagalaz.Game.Abstractions.Model.Creatures.Characters.PrayerBook>>();
                 options.AddConsumer<ProfileSetBoolActionConsumer>();
                 options.AddConsumer<ProfileToggleBoolActionConsumer>();
                 options.AddConsumer<ProfileSetIntActionConsumer>();
@@ -798,6 +802,7 @@ namespace Hagalaz.Services.GameWorld
             services.AddStartupTaskLoader();
 
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<AgilityService>());
+            services.AddTransient<IStartupService>(provider => provider.GetRequiredService<ActivePrayerCatalog>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<TzHaarCaveService>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<CombatSpellCatalog>());
             services.AddTransient<IStartupService>(provider => provider.GetRequiredService<MagicMiscSpellCatalog>());

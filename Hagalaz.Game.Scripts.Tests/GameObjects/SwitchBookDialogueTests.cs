@@ -53,17 +53,19 @@ public sealed class SwitchBookDialogueTests
     }
 
     [TestMethod]
-    [DataRow(PrayerBook.StandardBook, PrayerBook.CursesBook)]
-    [DataRow(PrayerBook.CursesBook, PrayerBook.StandardBook)]
-    public void AltarOfZaros_SwitchesBetweenStandardPrayersAndCurses(PrayerBook current, PrayerBook expected)
+    [DataRow(nameof(PrayerBook.StandardBook), nameof(PrayerBook.CursesBook))]
+    [DataRow(nameof(PrayerBook.CursesBook), nameof(PrayerBook.StandardBook))]
+    public void AltarOfZaros_SwitchesBetweenStandardPrayersAndCurses(string currentKey, string expectedKey)
     {
+        Assert.IsTrue(PrayerBook.TryParse(currentKey, out var current));
+        Assert.IsTrue(PrayerBook.TryParse(expectedKey, out var expected));
         var world = new World();
         world.Character.Profile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook).Returns(current);
         var dialogue = world.Open((context, mediator) => new SwitchPrayerBookDialogue(context, mediator));
 
         dialogue.OnDialogueOptionClick(PrayerOption, -1, -1);
 
-        world.AssertPublished(ProfileConstants.PrayerSettingsBook, expected);
+        world.AssertPublishedValue(ProfileConstants.PrayerSettingsBook, expected);
     }
 
     [TestMethod]
@@ -84,6 +86,7 @@ public sealed class SwitchBookDialogueTests
 
         world.Character.Widgets.Received(1).CloseChatboxOverlay();
         world.Mediator.DidNotReceiveWithAnyArgs().Publish(Arg.Any<ProfileSetEnumAction>());
+        world.Mediator.DidNotReceiveWithAnyArgs().Publish(Arg.Any<ProfileSetValueAction<PrayerBook>>());
     }
 
     [TestMethod]
@@ -168,5 +171,8 @@ public sealed class SwitchBookDialogueTests
 
         public void AssertPublished(string key, Enum value) =>
             Mediator.Received(1).Publish(Arg.Is<ProfileSetEnumAction>(a => a.Key == key && a.Value.Equals(value)));
+
+        public void AssertPublishedValue<T>(string key, T value) where T : struct =>
+            Mediator.Received(1).Publish(Arg.Is<ProfileSetValueAction<T>>(a => a != null && a.Key == key && EqualityComparer<T>.Default.Equals(a.Value, value)));
     }
 }

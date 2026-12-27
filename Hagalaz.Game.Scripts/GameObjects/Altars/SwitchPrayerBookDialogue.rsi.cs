@@ -20,11 +20,11 @@ namespace Hagalaz.Game.Scripts.GameObjects.Altars
             var book = Owner.Profile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook);
             if (book == PrayerBook.StandardBook)
             {
-                SwitchTo(ProfileConstants.PrayerSettingsBook, PrayerBook.CursesBook, "Your prayers are heard by Zaros and you switched to the ancient curses.");
+                SwitchToValue(ProfileConstants.PrayerSettingsBook, PrayerBook.CursesBook, "Your prayers are heard by Zaros and you switched to the ancient curses.");
             }
             else
             {
-                SwitchTo(ProfileConstants.PrayerSettingsBook, PrayerBook.StandardBook, "Your prayers are heard by the gods and you switched to the normal prayers.");
+                SwitchToValue(ProfileConstants.PrayerSettingsBook, PrayerBook.StandardBook, "Your prayers are heard by the gods and you switched to the normal prayers.");
             }
         }
     }
