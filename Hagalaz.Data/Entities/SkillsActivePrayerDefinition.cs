@@ -10,5 +10,5 @@ public class SkillsActivePrayerDefinition
     public byte RequiredLevel { get; set; }
     public int BaseDrainIntervalMs { get; set; }
     public byte ActivationBit { get; set; }
-    public ICollection<SkillsActivePrayerDeactivation> Deactivations { get; set; } = new List<SkillsActivePrayerDeactivation>();
+    public virtual ICollection<SkillsActivePrayerDeactivation> Deactivations { get; set; } = new List<SkillsActivePrayerDeactivation>();
 }

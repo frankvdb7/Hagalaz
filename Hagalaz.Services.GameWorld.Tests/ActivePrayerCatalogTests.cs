@@ -282,6 +282,8 @@ public sealed class ActivePrayerCatalogTests
         // Warm up JIT.
         _ = catalog.GetDefinition(NormalPrayer.ThickSkin);
         _ = catalog.GetDefinition(AncientCurses.Turmoil);
+        _ = catalog.StandardPrayers[0];
+        _ = catalog.AncientCurses[19];
         _ = catalog.TryGetStandardPrayer(0, out _);
         _ = catalog.TryGetAncientCurse(19, out _);
 
@@ -291,6 +293,10 @@ public sealed class ActivePrayerCatalogTests
         {
             levelSum += catalog.GetDefinition(NormalPrayer.ThickSkin).RequiredLevel;
             levelSum += catalog.GetDefinition(AncientCurses.Turmoil).RequiredLevel;
+            var standardPrayers = catalog.StandardPrayers;
+            var ancientCurses = catalog.AncientCurses;
+            levelSum += standardPrayers[0].RequiredLevel;
+            levelSum += ancientCurses[19].RequiredLevel;
             if (catalog.TryGetStandardPrayer(0, out var std) && catalog.TryGetAncientCurse(19, out var curse))
             {
                 levelSum += std.SlotIndex;
@@ -299,7 +305,7 @@ public sealed class ActivePrayerCatalogTests
         }
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        Assert.AreEqual(10_000 * (1 + 95 + 0 + 19), levelSum);
+        Assert.AreEqual(10_000 * (1 + 95 + 1 + 95 + 0 + 19), levelSum);
         Assert.AreEqual(0L, allocated);
     }
 

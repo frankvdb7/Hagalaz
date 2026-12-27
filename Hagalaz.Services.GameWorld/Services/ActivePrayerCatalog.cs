@@ -27,13 +27,15 @@ public sealed class ActivePrayerCatalog(IServiceProvider serviceProvider) : IAct
 
         public ImmutableArray<ActivePrayerDefinitionDto> StandardBySlot { get; } = standardBySlot;
         public ImmutableArray<ActivePrayerDefinitionDto> CursesBySlot { get; } = cursesBySlot;
+        public IReadOnlyList<ActivePrayerDefinitionDto> StandardPrayersView { get; } = standardBySlot;
+        public IReadOnlyList<ActivePrayerDefinitionDto> AncientCursesView { get; } = cursesBySlot;
     }
 
     private ReadModel _readModel = ReadModel.Empty;
 
-    public IReadOnlyList<ActivePrayerDefinitionDto> StandardPrayers => _readModel.StandardBySlot;
+    public IReadOnlyList<ActivePrayerDefinitionDto> StandardPrayers => _readModel.StandardPrayersView;
 
-    public IReadOnlyList<ActivePrayerDefinitionDto> AncientCurses => _readModel.CursesBySlot;
+    public IReadOnlyList<ActivePrayerDefinitionDto> AncientCurses => _readModel.AncientCursesView;
 
     public ActivePrayerDefinitionDto GetDefinition(NormalPrayer prayer) =>
         TryGetDefinition(prayer, out var definition)
@@ -113,9 +115,8 @@ public sealed class ActivePrayerCatalog(IServiceProvider serviceProvider) : IAct
         var standardBits = new HashSet<byte>();
         var curseBits = new HashSet<byte>();
 
-        foreach (var entity in list)
+        foreach (var dto in list.Select(MapAndValidate))
         {
-            var dto = MapAndValidate(entity);
             var isStandard = dto.Book == PrayerBook.StandardBook;
             var targetSlots = isStandard ? standardSlots : curseSlots;
             var usedBits = isStandard ? standardBits : curseBits;
@@ -214,9 +215,8 @@ public sealed class ActivePrayerCatalog(IServiceProvider serviceProvider) : IAct
 
         var seen = new HashSet<int>(entity.Deactivations.Count);
         var builder = ImmutableArray.CreateBuilder<int>(entity.Deactivations.Count);
-        foreach (var deactivation in entity.Deactivations)
+        foreach (var target in entity.Deactivations.Select(static deactivation => deactivation.DeactivatesSlotIndex))
         {
-            var target = deactivation.DeactivatesSlotIndex;
             if (target >= slotCount)
             {
                 throw new InvalidOperationException(
