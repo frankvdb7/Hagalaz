@@ -103,7 +103,7 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Woodcutting
             character.Statistics.GetSkillLevel(Arg.Any<int>()).Returns(99);
 
             var hatchet = new HatchetDto { ItemId = 1, RequiredLevel = 1, Type = HatchetType.Bronze, ChopAnimationId = 1, CanoeAnimationId = 1, BaseHarvestChance = 0.1 };
-            _woodcuttingService.FindAllHatchets().Returns(Task.FromResult((IReadOnlyList<HatchetDto>)new List<HatchetDto> { hatchet }));
+            _woodcuttingService.FindAllHatchets(Arg.Any<CancellationToken>()).Returns(Task.FromResult((IReadOnlyList<HatchetDto>)new List<HatchetDto> { hatchet }));
             character.Equipment.Items.GetById(hatchet.ItemId).Returns(Substitute.For<IItem>());
 
             var tree = Substitute.For<IGameObject>();
@@ -113,9 +113,9 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Woodcutting
             tree.Definition.Returns(gameObjectDefinition);
             _lootService.FindGameObjectLootTable(Arg.Any<int>()).Returns(Task.FromResult<ILootTable?>(null));
             var log = new LogDto { ItemID = 2, RequiredLevel = 1, RespawnTime = 1, FallChance = 0.1, BaseHarvestChance = 0.1, WoodcuttingExperience = 10 };
-            _woodcuttingService.FindLogByTreeId(tree.Id).Returns(Task.FromResult<LogDto?>(log));
+            _woodcuttingService.FindLogByTreeId(tree.Id, Arg.Any<CancellationToken>()).Returns(Task.FromResult<LogDto?>(log));
             var treeDto = new TreeDto { Id = 1, StumpId = 2 };
-            _woodcuttingService.FindTreeById(tree.Id).Returns(Task.FromResult<TreeDto?>(treeDto));
+            _woodcuttingService.FindTreeById(tree.Id, Arg.Any<CancellationToken>()).Returns(Task.FromResult<TreeDto?>(treeDto));
 
             // Act
             await _woodcuttingSkillService.StartCuttingAsync(character, tree.Handle);
@@ -133,7 +133,7 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Woodcutting
             ConfigureTarget(character, tree, new EntityHandle<IGameObject>(2, 1));
             tree.Id.Returns(1);
             var logsCompletion = new TaskCompletionSource<LogDto?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _woodcuttingService.FindLogByTreeId(tree.Id).Returns(logsCompletion.Task);
+            _woodcuttingService.FindLogByTreeId(tree.Id, Arg.Any<CancellationToken>()).Returns(logsCompletion.Task);
 
             EventHappened<CreatureInterruptedEvent>? interruptHandler = null;
             character.RegisterEventHandler(
@@ -169,9 +169,9 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Woodcutting
             tree.Definition.Returns(definition);
 
             var logsCompletion = new TaskCompletionSource<LogDto?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _woodcuttingService.FindLogByTreeId(tree.Id).Returns(logsCompletion.Task);
-            _woodcuttingService.FindTreeById(tree.Id).Returns(Task.FromResult<TreeDto?>(new TreeDto { Id = 1, StumpId = 0 }));
-            _woodcuttingService.FindAllHatchets().Returns(Task.FromResult<IReadOnlyList<HatchetDto>>([]));
+            _woodcuttingService.FindLogByTreeId(tree.Id, Arg.Any<CancellationToken>()).Returns(logsCompletion.Task);
+            _woodcuttingService.FindTreeById(tree.Id, Arg.Any<CancellationToken>()).Returns(Task.FromResult<TreeDto?>(new TreeDto { Id = 1, StumpId = 0 }));
+            _woodcuttingService.FindAllHatchets(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<HatchetDto>>([]));
             _lootService.FindGameObjectLootTable(Arg.Any<int>()).Returns(Task.FromResult<ILootTable?>(null));
 
             var targetIsLive = true;
@@ -222,16 +222,16 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Woodcutting
             character.Statistics.GetSkillLevel(Arg.Any<int>()).Returns(99);
 
             var hatchet = new HatchetDto { ItemId = 1, RequiredLevel = 1, Type = HatchetType.Bronze, ChopAnimationId = 1, CanoeAnimationId = 1, BaseHarvestChance = 0.1 };
-            _woodcuttingService.FindAllHatchets().Returns(Task.FromResult((IReadOnlyList<HatchetDto>)new List<HatchetDto> { hatchet }));
+            _woodcuttingService.FindAllHatchets(Arg.Any<CancellationToken>()).Returns(Task.FromResult((IReadOnlyList<HatchetDto>)new List<HatchetDto> { hatchet }));
             character.Equipment.Items.GetById(hatchet.ItemId).Returns(Substitute.For<IItem>());
 
             var tree = Substitute.For<IGameObject>();
             ConfigureTarget(character, tree, new EntityHandle<IGameObject>(3, 1));
             tree.Id.Returns(1);
             var log = new LogDto { ItemID = 2, RequiredLevel = 1, RespawnTime = 1, FallChance = 1.0, BaseHarvestChance = 1.0, WoodcuttingExperience = 10 };
-            _woodcuttingService.FindLogByTreeId(tree.Id).Returns(Task.FromResult<LogDto?>(log));
+            _woodcuttingService.FindLogByTreeId(tree.Id, Arg.Any<CancellationToken>()).Returns(Task.FromResult<LogDto?>(log));
             var treeDto = new TreeDto { Id = 1, StumpId = 2 };
-            _woodcuttingService.FindTreeById(tree.Id).Returns(Task.FromResult<TreeDto?>(treeDto));
+            _woodcuttingService.FindTreeById(tree.Id, Arg.Any<CancellationToken>()).Returns(Task.FromResult<TreeDto?>(treeDto));
 
             var gameObjectDefinition = Substitute.For<IGameObjectDefinition>();
             gameObjectDefinition.LootTableId.Returns(1);
@@ -239,7 +239,9 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Woodcutting
 
             var lootTable = Substitute.For<ILootTable>();
             _lootService.FindGameObjectLootTable(gameObjectDefinition.LootTableId).Returns(Task.FromResult<ILootTable?>(lootTable));
-            _characterStore.CountAsync().Returns(ValueTask.FromResult(7));
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+            _characterStore.CountAsync(Arg.Any<CancellationToken>()).Returns(ValueTask.FromResult(7));
+#pragma warning restore CA2012
 
             WoodcuttingTask? woodcuttingTask = null;
             character.When(x => x.QueueTask(Arg.Any<WoodcuttingTask>())).Do(x => {
@@ -251,14 +253,14 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Woodcutting
 
             Assert.IsNotNull(woodcuttingTask);
             await _lootService.Received(1).FindGameObjectLootTable(gameObjectDefinition.LootTableId);
-            await _characterStore.Received(1).CountAsync();
+            await _characterStore.Received(1).CountAsync(Arg.Any<CancellationToken>());
 
             // Invoke the callback directly
             _characterStore.ClearReceivedCalls();
             woodcuttingTask._finishCallback(tree);
 
             await _lootService.Received(1).FindGameObjectLootTable(gameObjectDefinition.LootTableId);
-            await _characterStore.DidNotReceive().CountAsync();
+            await _characterStore.DidNotReceive().CountAsync(Arg.Any<CancellationToken>());
 
             // Assert
             character.DidNotReceive().SendChatMessage(WoodcuttingSkillService.LogsReceived, Arg.Any<ChatMessageType>());
@@ -285,7 +287,7 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Woodcutting
                 CanoeAnimationId = 1,
                 BaseHarvestChance = 0.1,
             };
-            _woodcuttingService.FindAllHatchets().Returns(Task.FromResult<IReadOnlyList<HatchetDto>>([hatchet]));
+            _woodcuttingService.FindAllHatchets(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<HatchetDto>>([hatchet]));
             character.Equipment.Items.GetById(hatchet.ItemId).Returns(Substitute.For<IItem>());
 
             var tree = Substitute.For<IGameObject>();
@@ -307,11 +309,13 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Woodcutting
                 BaseHarvestChance = 1.0,
                 WoodcuttingExperience = 10,
             };
-            _woodcuttingService.FindLogByTreeId(tree.Id).Returns(Task.FromResult<LogDto?>(log));
-            _woodcuttingService.FindTreeById(tree.Id).Returns(Task.FromResult<TreeDto?>(new TreeDto { Id = 1, StumpId = 0 }));
+            _woodcuttingService.FindLogByTreeId(tree.Id, Arg.Any<CancellationToken>()).Returns(Task.FromResult<LogDto?>(log));
+            _woodcuttingService.FindTreeById(tree.Id, Arg.Any<CancellationToken>()).Returns(Task.FromResult<TreeDto?>(new TreeDto { Id = 1, StumpId = 0 }));
             var lootTable = Substitute.For<ILootTable>();
             _lootService.FindGameObjectLootTable(definition.LootTableId).Returns(Task.FromResult<ILootTable?>(lootTable));
-            _characterStore.CountAsync().Returns(ValueTask.FromResult(0));
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+            _characterStore.CountAsync(Arg.Any<CancellationToken>()).Returns(ValueTask.FromResult(0));
+#pragma warning restore CA2012
 
             ITaskItem? scheduled = null;
             _rsTaskService.Schedule(Arg.Do<ITaskItem>(task => scheduled = task));
@@ -328,6 +332,51 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Woodcutting
             scheduled!.Tick();
 
             _mapRegionService.DidNotReceive().AddGameObject(Arg.Any<IGameObject>());
+        }
+
+        [TestMethod]
+        public async Task StartCuttingAsync_PropagatesCancellationTokenToServicesAndStore()
+        {
+            var character = Substitute.For<ICharacter>();
+            var tree = Substitute.For<IGameObject>();
+            ConfigureTarget(character, tree, new EntityHandle<IGameObject>(23, 1));
+            tree.Id.Returns(1);
+            var definition = Substitute.For<IGameObjectDefinition>();
+            definition.LootTableId.Returns(5);
+            tree.Definition.Returns(definition);
+
+            using var cts = new CancellationTokenSource();
+            var token = cts.Token;
+            _woodcuttingService.FindLogByTreeId(1, token).Returns(Task.FromResult<LogDto?>(new LogDto
+            {
+                ItemID = 2,
+                RequiredLevel = 1,
+                RespawnTime = 10,
+                FallChance = 0.1,
+                BaseHarvestChance = 0.5,
+                WoodcuttingExperience = 25
+            }));
+            _woodcuttingService.FindTreeById(1, token).Returns(Task.FromResult<TreeDto?>(new TreeDto { Id = 1, StumpId = 0 }));
+            _woodcuttingService.FindAllHatchets(token).Returns(Task.FromResult<IReadOnlyList<HatchetDto>>([]));
+            _lootService.FindGameObjectLootTable(5).Returns(Task.FromResult<ILootTable?>(null));
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+            _characterStore.CountAsync(token).Returns(_ =>
+            {
+                cts.Cancel();
+                return ValueTask.FromCanceled<int>(token);
+            });
+#pragma warning restore CA2012
+
+            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() =>
+                _woodcuttingSkillService.StartCuttingAsync(character, tree.Handle, token));
+
+            await _woodcuttingService.Received(1).FindLogByTreeId(1, token);
+            await _woodcuttingService.Received(1).FindTreeById(1, token);
+            await _woodcuttingService.Received(1).FindAllHatchets(token);
+#pragma warning disable CA2012 // NSubstitute verifies ValueTask-returning members through the call specification.
+            await _characterStore.Received(1).CountAsync(token);
+#pragma warning restore CA2012
+            character.DidNotReceive().QueueTask(Arg.Any<WoodcuttingTask>());
         }
 
         private void ConfigureTarget(ICharacter character, IGameObject target, EntityHandle<IGameObject> handle)

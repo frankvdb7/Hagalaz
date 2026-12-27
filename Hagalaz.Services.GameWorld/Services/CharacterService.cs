@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System.Threading;
+using System.Threading.Tasks;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Store;
@@ -16,9 +17,9 @@ namespace Hagalaz.Services.GameWorld.Services
             _entityStore = entityStore;
         }
 
-        public async ValueTask<bool> AddAsync(ICharacter character)
+        public async ValueTask<bool> AddAsync(ICharacter character, CancellationToken cancellationToken = default)
         {
-            if (!await _characterStore.AddAsync(character))
+            if (!await _characterStore.AddAsync(character, cancellationToken))
             {
                 return false;
             }
@@ -35,9 +36,9 @@ namespace Hagalaz.Services.GameWorld.Services
             }
         }
 
-        public async ValueTask<bool> RemoveAsync(ICharacter character)
+        public async ValueTask<bool> RemoveAsync(ICharacter character, CancellationToken cancellationToken = default)
         {
-            if (!await _characterStore.RemoveAsync(character))
+            if (!await _characterStore.RemoveAsync(character, cancellationToken))
             {
                 return false;
             }
@@ -66,8 +67,8 @@ namespace Hagalaz.Services.GameWorld.Services
 
             return true;
         }
-        public ValueTask<int> CountAsync() => _characterStore.CountAsync();
-        public ValueTask<ICharacter?> FindByIndex(int index) => _characterStore.FindByIndexAsync(index);
-        public ValueTask<ICharacter?> FindByMasterId(uint masterId) => _characterStore.FindByIdAsync(masterId);
+        public ValueTask<int> CountAsync(CancellationToken cancellationToken = default) => _characterStore.CountAsync(cancellationToken);
+        public ValueTask<ICharacter?> FindByIndex(int index, CancellationToken cancellationToken = default) => _characterStore.FindByIndexAsync(index, cancellationToken);
+        public ValueTask<ICharacter?> FindByMasterId(uint masterId, CancellationToken cancellationToken = default) => _characterStore.FindByIdAsync(masterId, cancellationToken);
     }
 }

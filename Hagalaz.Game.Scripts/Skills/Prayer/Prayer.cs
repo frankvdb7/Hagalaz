@@ -18,7 +18,7 @@ namespace Hagalaz.Game.Scripts.Skills.Prayer
             IPrayerService prayerService,
             CancellationToken cancellationToken)
         {
-            var definition = await prayerService.FindById(item.Id);
+            var definition = await prayerService.FindById(item.Id, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (definition == null)
             {

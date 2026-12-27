@@ -33,7 +33,7 @@ namespace Hagalaz.Services.GameWorld.Hubs
             {
                 return;
             }
-            var npc = await _npcService.FindByIndexAsync(message.Index);
+            var npc = await _npcService.FindByIndexAsync(message.Index, Context.ConnectionAborted);
             if (npc == null)
             {
                 return;

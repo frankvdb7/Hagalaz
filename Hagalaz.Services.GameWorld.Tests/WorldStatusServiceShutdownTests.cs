@@ -34,7 +34,7 @@ public sealed class WorldStatusServiceShutdownTests
         var onlineMessage = CreateOnlineMessage(identity);
 
 #pragma warning disable CA2012
-        mediator.GetResponseAsync<WorldStatusRequest, WorldOnlineMessage>(Arg.Any<WorldStatusRequest>())
+        mediator.GetResponseAsync<WorldStatusRequest, WorldOnlineMessage>(Arg.Any<WorldStatusRequest>(), Arg.Any<CancellationToken>())
             .Returns(new ValueTask<WorldOnlineMessage>(onlineMessage));
 #pragma warning restore CA2012
         bus.Publish(Arg.Any<WorldOnlineMessage>(), Arg.Any<CancellationToken>())
@@ -128,7 +128,7 @@ public sealed class WorldStatusServiceShutdownTests
         var onlineMessage = CreateOnlineMessage(identity);
 
 #pragma warning disable CA2012
-        mediator.GetResponseAsync<WorldStatusRequest, WorldOnlineMessage>(Arg.Any<WorldStatusRequest>())
+        mediator.GetResponseAsync<WorldStatusRequest, WorldOnlineMessage>(Arg.Any<WorldStatusRequest>(), Arg.Any<CancellationToken>())
             .Returns(new ValueTask<WorldOnlineMessage>(onlineMessage));
 #pragma warning restore CA2012
         bus.Publish(Arg.Any<WorldOnlineMessage>(), Arg.Any<CancellationToken>())
@@ -227,11 +227,11 @@ public sealed class WorldStatusServiceShutdownTests
         public ValueTask<IReadOnlyDictionary<int, ICharacter>> GetSnapshotAsync(CancellationToken cancellationToken = default) =>
             new(new Dictionary<int, ICharacter> { [_character.Index] = _character });
 
-        public ValueTask<int> CountAsync() => throw new NotSupportedException();
-        public ValueTask<bool> AddAsync(ICharacter character) => throw new NotSupportedException();
-        public ValueTask<bool> RemoveAsync(ICharacter character) => throw new NotSupportedException();
-        public ValueTask<ICharacter?> FindByIdAsync(uint id) => throw new NotSupportedException();
-        public ValueTask<ICharacter?> FindByIndexAsync(int index) => throw new NotSupportedException();
+        public ValueTask<int> CountAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<bool> AddAsync(ICharacter character, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<bool> RemoveAsync(ICharacter character, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<ICharacter?> FindByIdAsync(uint id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<ICharacter?> FindByIndexAsync(int index, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ICharacter? FindByMasterId(uint id) => id == _character.MasterId ? _character : null;
         public bool Remove(ICharacter character) => false;
     }

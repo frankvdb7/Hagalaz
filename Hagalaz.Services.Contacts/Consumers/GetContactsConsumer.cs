@@ -13,8 +13,8 @@ namespace Hagalaz.Services.Contacts.Consumers
         public async Task Consume(ConsumeContext<GetContactsRequest> context)
         {
             var message = context.Message;
-            var friends = await _contactService.FindFriendsByIdAsync(message.MasterId);
-            var ignores = await _contactService.FindIgnoresByIdAsync(message.MasterId);
+            var friends = await _contactService.FindFriendsByIdAsync(message.MasterId, context.CancellationToken);
+            var ignores = await _contactService.FindIgnoresByIdAsync(message.MasterId, context.CancellationToken);
 
             await context.RespondAsync(new GetContactsResponse()
             {

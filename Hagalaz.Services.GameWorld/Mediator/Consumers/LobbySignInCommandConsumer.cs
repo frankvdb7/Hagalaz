@@ -82,14 +82,14 @@ namespace Hagalaz.Services.GameWorld.Mediator.Consumers
                 observationWindow,
                 _logger,
                 context.CancellationToken);
-            await Task.WhenAll(_gameMediator.SendAsync(new SendWorldInfoCommand(session)), contactsTask,
+            await Task.WhenAll(_gameMediator.SendAsync(new SendWorldInfoCommand(session), context.CancellationToken), contactsTask,
                 _publishEndpoint.Publish(new LobbyUserSignInMessage(
                     command.MasterId,
                     options.Id,
                     _identity.InstanceId,
                     _identity.Generation,
                     session.SessionGeneration,
-                    session.ConnectionId)));
+                    session.ConnectionId), context.CancellationToken));
         }
     }
 }

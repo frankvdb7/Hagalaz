@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace Hagalaz.Game.Scripts.Skills.Herblore.Herbs
 {
@@ -8,10 +10,10 @@ namespace Hagalaz.Game.Scripts.Skills.Herblore.Herbs
 
         public GrimyHerbItemScriptFactory(IHerbloreService herbloreService) => _herbloreService = herbloreService;
 
-        public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts()
+        public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts([EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             var herbType = typeof(GrimyHerbItemScript);
-            foreach (var herb in await _herbloreService.FindAllHerbs())
+            foreach (var herb in await _herbloreService.FindAllHerbs(cancellationToken))
             {
                 yield return (herb.GrimyHerbId, herbType);
             }

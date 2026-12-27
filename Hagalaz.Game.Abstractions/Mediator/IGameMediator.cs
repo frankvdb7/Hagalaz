@@ -16,8 +16,9 @@ namespace Hagalaz.Game.Abstractions.Mediator
         /// <typeparam name="TRequest">The type of the request message.</typeparam>
         /// <typeparam name="TResponse">The expected type of the response message.</typeparam>
         /// <param name="request">The request message object.</param>
+        /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
         /// <returns>A <see cref="ValueTask{TResult}"/> that resolves to the response message.</returns>
-        public ValueTask<TResponse> GetResponseAsync<TRequest, TResponse>(TRequest request) 
+        public ValueTask<TResponse> GetResponseAsync<TRequest, TResponse>(TRequest request, CancellationToken cancellationToken = default) 
             where TRequest : class                                                                                    
             where TResponse : class;
 

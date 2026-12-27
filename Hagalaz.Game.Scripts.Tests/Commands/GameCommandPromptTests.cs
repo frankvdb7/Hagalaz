@@ -156,15 +156,15 @@ public sealed class GameCommandPromptTests
         public ValueTask<IReadOnlyDictionary<int, ICharacter>> GetSnapshotAsync(CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public ValueTask<int> CountAsync() => new(countRead.Task);
+        public ValueTask<int> CountAsync(CancellationToken cancellationToken = default) => new(countRead.Task);
 
-        public ValueTask<bool> AddAsync(ICharacter character) => throw new NotSupportedException();
+        public ValueTask<bool> AddAsync(ICharacter character, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public ValueTask<bool> RemoveAsync(ICharacter character) => throw new NotSupportedException();
+        public ValueTask<bool> RemoveAsync(ICharacter character, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public ValueTask<ICharacter?> FindByIdAsync(uint id) => throw new NotSupportedException();
+        public ValueTask<ICharacter?> FindByIdAsync(uint id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public ValueTask<ICharacter?> FindByIndexAsync(int index) => throw new NotSupportedException();
+        public ValueTask<ICharacter?> FindByIndexAsync(int index, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ICharacter? FindByMasterId(uint id) => null;
         public bool Remove(ICharacter character) => false;
     }

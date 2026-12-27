@@ -130,7 +130,8 @@ namespace Hagalaz.Services.Contacts.Services
                 await contactSessionService.RemoveWorldSessions(
                     world.WorldId,
                     world.InstanceId,
-                    world.Generation);
+                    world.Generation,
+                    cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

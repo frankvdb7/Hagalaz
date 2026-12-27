@@ -50,7 +50,7 @@ namespace Hagalaz.Services.Authorization.Consumers
             {
                 Tokens = await tokens.Select(token =>
                         new GetTokensResponseMessage.TokenDto(token.Id!, token.Subject!, token.Type!, token.Status!, token.CreationDate, token.ExpirationDate))
-                    .ToListAsync()
+                    .ToListAsync(context.CancellationToken)
             });
         }
     }

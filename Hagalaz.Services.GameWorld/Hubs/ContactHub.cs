@@ -45,13 +45,17 @@ namespace Hagalaz.Services.GameWorld.Hubs
                     ContactDisplayName = addContactMessage.ContactDisplayName,
                     MessageLength = addContactMessage.MessageLength,
                     MessagePayload = addContactMessage.MessagePayload.ToArray()
-                });
+                }, Context.ConnectionAborted);
                 character.Session.SendMessage(new AddContactSenderMessage()
                 {
                     ContactDisplayName = addContactMessage.ContactDisplayName,
                     MessageLength = addContactMessage.MessageLength,
                     MessagePayload = addContactMessage.MessagePayload
                 });
+            }
+            catch (OperationCanceledException) when (Context.ConnectionAborted.IsCancellationRequested)
+            {
+                throw;
             }
             catch (NotFoundException)
             {
@@ -86,10 +90,10 @@ namespace Hagalaz.Services.GameWorld.Hubs
                 var response = await _addContactRequestClient.GetResponse<AddContactResponse, ContactMutationFailedResponse>(new AddContactRequest
                 {
                     MasterId = masterId.Value, ContactDisplayName = request.DisplayName, Ignore = false
-                });
+                }, Context.ConnectionAborted);
                 if (!response.Is(out Response<AddContactResponse>? success))
                 {
-                    await Clients.Caller.SendAsync(new ChatMessage { Text = GameStrings.SomethingWentWrong, Type = ChatMessageType.ChatboxText });
+                    await Clients.Caller.SendAsync(new ChatMessage { Text = GameStrings.SomethingWentWrong, Type = ChatMessageType.ChatboxText }, Context.ConnectionAborted);
                     return;
                 }
                 var message = success.Message;
@@ -116,7 +120,11 @@ namespace Hagalaz.Services.GameWorld.Hubs
                             contacts.GetPresence(message.Contact.MasterId))
                     }
                 };
-                await Clients.Caller.SendAsync(friendMessage);
+                await Clients.Caller.SendAsync(friendMessage, Context.ConnectionAborted);
+            }
+            catch (OperationCanceledException) when (Context.ConnectionAborted.IsCancellationRequested)
+            {
+                throw;
             }
             catch (NotFoundException)
             {
@@ -158,10 +166,10 @@ namespace Hagalaz.Services.GameWorld.Hubs
                 var response = await _addContactRequestClient.GetResponse<AddContactResponse, ContactMutationFailedResponse>(new AddContactRequest
                 {
                     MasterId = masterId.Value, ContactDisplayName = request.DisplayName, Ignore = true
-                });
+                }, Context.ConnectionAborted);
                 if (!response.Is(out Response<AddContactResponse>? success))
                 {
-                    await Clients.Caller.SendAsync(new ChatMessage { Text = GameStrings.SomethingWentWrong, Type = ChatMessageType.ChatboxText });
+                    await Clients.Caller.SendAsync(new ChatMessage { Text = GameStrings.SomethingWentWrong, Type = ChatMessageType.ChatboxText }, Context.ConnectionAborted);
                     return;
                 }
                 var message = success.Message;
@@ -176,7 +184,11 @@ namespace Hagalaz.Services.GameWorld.Hubs
                         ignoreContact
                     }
                 };
-                await Clients.Caller.SendAsync(ignoreMessage);
+                await Clients.Caller.SendAsync(ignoreMessage, Context.ConnectionAborted);
+            }
+            catch (OperationCanceledException) when (Context.ConnectionAborted.IsCancellationRequested)
+            {
+                throw;
             }
             catch (NotFoundException)
             {
@@ -213,13 +225,17 @@ namespace Hagalaz.Services.GameWorld.Hubs
                 var response = await _removeContactRequestClient.GetResponse<RemoveContactResponse, ContactMutationFailedResponse>(new RemoveContactRequest
                 {
                     MasterId = masterId.Value, ContactDisplayName = displayName, Ignore = ignore
-                });
+                }, Context.ConnectionAborted);
                 if (!response.Is(out Response<RemoveContactResponse>? success))
                 {
-                    await Clients.Caller.SendAsync(new ChatMessage { Text = GameStrings.SomethingWentWrong, Type = ChatMessageType.ChatboxText });
+                    await Clients.Caller.SendAsync(new ChatMessage { Text = GameStrings.SomethingWentWrong, Type = ChatMessageType.ChatboxText }, Context.ConnectionAborted);
                     return;
                 }
                 removeLocal(contacts, success.Message.Contact.MasterId);
+            }
+            catch (OperationCanceledException) when (Context.ConnectionAborted.IsCancellationRequested)
+            {
+                throw;
             }
             catch (NotFoundException)
             {

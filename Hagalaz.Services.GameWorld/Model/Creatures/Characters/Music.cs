@@ -181,7 +181,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         {
             _owner.QueueTask(async cancellationToken =>
             {
-                var music = await _musicService.FindMusicByIndex(musicIndex);
+                var music = await _musicService.FindMusicByIndex(musicIndex, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 if (music != null)
                 {

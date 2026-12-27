@@ -19,7 +19,7 @@ public sealed class SummoningSkillServiceTests
         var summoningService = Substitute.For<ISummoningService>();
         var lookupStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var definitionLookup = new TaskCompletionSource<SummoningDto?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        summoningService.FindDefinitionByPouchId(123).Returns(_ =>
+        summoningService.FindDefinitionByPouchId(123, Arg.Any<CancellationToken>()).Returns(_ =>
         {
             lookupStarted.TrySetResult(true);
             return definitionLookup.Task;

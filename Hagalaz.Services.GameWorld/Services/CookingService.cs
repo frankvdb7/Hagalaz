@@ -1,5 +1,6 @@
 ﻿using System.Linq;
 using System.Linq.Expressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services;
@@ -38,12 +39,16 @@ namespace Hagalaz.Services.GameWorld.Services
             _cookingRawFoodRepository = cookingRawFoodRepository;
         }
 
-        public async Task<IReadOnlyList<FoodDto>> FindAllFood() => await _cookingFoodRepository.FindAll().Select(ProjectFood).ToListAsync();
+        public async Task<IReadOnlyList<FoodDto>> FindAllFood(CancellationToken cancellationToken = default) =>
+            await _cookingFoodRepository.FindAll().Select(ProjectFood).ToListAsync(cancellationToken);
 
-        public async Task<IReadOnlyList<RawFoodDto>> FindAllRawFood() => await _cookingRawFoodRepository.FindAll().Select(ProjectRawFood).ToListAsync();
+        public async Task<IReadOnlyList<RawFoodDto>> FindAllRawFood(CancellationToken cancellationToken = default) =>
+            await _cookingRawFoodRepository.FindAll().Select(ProjectRawFood).ToListAsync(cancellationToken);
 
-        public Task<FoodDto?> FindFoodById(int itemId) => _cookingFoodRepository.FindAll().Where(d => d.ItemId == itemId).Select(ProjectFood).FirstOrDefaultAsync();
+        public Task<FoodDto?> FindFoodById(int itemId, CancellationToken cancellationToken = default) =>
+            _cookingFoodRepository.FindAll().Where(d => d.ItemId == itemId).Select(ProjectFood).FirstOrDefaultAsync(cancellationToken);
 
-        public Task<RawFoodDto?> FindRawFoodById(int itemId) => _cookingRawFoodRepository.FindAll().Where(d => d.ItemId == itemId).Select(ProjectRawFood).FirstOrDefaultAsync();
+        public Task<RawFoodDto?> FindRawFoodById(int itemId, CancellationToken cancellationToken = default) =>
+            _cookingRawFoodRepository.FindAll().Where(d => d.ItemId == itemId).Select(ProjectRawFood).FirstOrDefaultAsync(cancellationToken);
     }
 }

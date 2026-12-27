@@ -42,9 +42,9 @@ namespace Hagalaz.Services.Contacts.Tests
             var masterCharacter = new Services.Model.CharacterDto { MasterId = masterId, DisplayName = "Master" };
             var contactCharacter = new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName };
 
-            _characterService.FindCharacterByIdAsync(masterId).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(masterCharacter));
-            _characterService.FindCharacterByDisplayName(contactName).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(contactCharacter));
-            _contactService.AddContactAsync(masterId, contactId, false).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
+            _characterService.FindCharacterByIdAsync(masterId, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(masterCharacter));
+            _characterService.FindCharacterByDisplayName(contactName, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(contactCharacter));
+            _contactService.AddContactAsync(masterId, contactId, false, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
 
             _contactSessions.TrySetNewerSession(new ContactSessionContext(masterId, masterWorldId, "World 1", 1, "master"));
             _contactSessions.TrySetNewerSession(new ContactSessionContext(contactId, contactWorldId, "World 2", 1, "contact"));
@@ -89,8 +89,8 @@ namespace Hagalaz.Services.Contacts.Tests
             uint contactId = 200;
             string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactService.AddContactAsync(masterId, contactId, false).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
-            _contactService.FindFriendByIdAsync(contactId, masterId)
+            _contactService.AddContactAsync(masterId, contactId, false, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
+            _contactService.FindFriendByIdAsync(contactId, masterId, Arg.Any<CancellationToken>())
                 .Returns(_ => ValueTask.FromResult(reciprocal ? new ContactDto { MasterId = contactId, DisplayName = contactName } : null));
 
             var context = CreateAddContactRequestContext(masterId, contactName);
@@ -110,8 +110,8 @@ namespace Hagalaz.Services.Contacts.Tests
             uint contactId = 200;
             string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactService.AddContactAsync(masterId, contactId, true).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
-            _contactService.FindFriendByIdAsync(contactId, masterId)
+            _contactService.AddContactAsync(masterId, contactId, true, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
+            _contactService.FindFriendByIdAsync(contactId, masterId, Arg.Any<CancellationToken>())
                 .Returns(_ => ValueTask.FromResult<ContactDto?>(new ContactDto { MasterId = contactId, DisplayName = contactName }));
 
             var context = Substitute.For<ConsumeContext<AddContactRequest>>();
@@ -129,11 +129,11 @@ namespace Hagalaz.Services.Contacts.Tests
             uint masterId = 100;
             uint contactId = 200;
             string contactName = "ContactUser";
-            _characterService.FindCharacterByIdAsync(masterId)
+            _characterService.FindCharacterByIdAsync(masterId, Arg.Any<CancellationToken>())
                 .Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(new Services.Model.CharacterDto { MasterId = masterId, DisplayName = "Master" }));
-            _characterService.FindCharacterByDisplayName(contactName)
+            _characterService.FindCharacterByDisplayName(contactName, Arg.Any<CancellationToken>())
                 .Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName }));
-            _contactService.AddContactAsync(masterId, contactId, false).Returns(_ => ValueTask.FromResult(Common.Model.Result.Fail));
+            _contactService.AddContactAsync(masterId, contactId, false, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult(Common.Model.Result.Fail));
 
             var context = Substitute.For<ConsumeContext<AddContactRequest>>();
             context.Message.Returns(new AddContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
@@ -151,11 +151,11 @@ namespace Hagalaz.Services.Contacts.Tests
             uint masterId = 100;
             uint contactId = 200;
             string contactName = "ContactUser";
-            _characterService.FindCharacterByIdAsync(masterId)
+            _characterService.FindCharacterByIdAsync(masterId, Arg.Any<CancellationToken>())
                 .Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(new Services.Model.CharacterDto { MasterId = masterId, DisplayName = "Master" }));
-            _characterService.FindCharacterByDisplayName(contactName)
+            _characterService.FindCharacterByDisplayName(contactName, Arg.Any<CancellationToken>())
                 .Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName }));
-            _contactService.RemoveContactAsync(masterId, contactId).Returns(_ => ValueTask.FromResult(Common.Model.Result.Fail));
+            _contactService.RemoveContactAsync(masterId, contactId, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult(Common.Model.Result.Fail));
 
             var context = Substitute.For<ConsumeContext<RemoveContactRequest>>();
             context.Message.Returns(new RemoveContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
@@ -171,8 +171,8 @@ namespace Hagalaz.Services.Contacts.Tests
         {
             var master = new Services.Model.CharacterDto { MasterId = masterId, DisplayName = "Master" };
             var contact = new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName };
-            _characterService.FindCharacterByIdAsync(masterId).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(master));
-            _characterService.FindCharacterByDisplayName(contactName).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(contact));
+            _characterService.FindCharacterByIdAsync(masterId, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(master));
+            _characterService.FindCharacterByDisplayName(contactName, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(contact));
         }
 
         private static ConsumeContext<AddContactRequest> CreateAddContactRequestContext(uint masterId, string contactName)
@@ -194,7 +194,7 @@ namespace Hagalaz.Services.Contacts.Tests
             uint contactId = 200;
             string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactService.RemoveContactAsync(masterId, contactId).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
+            _contactService.RemoveContactAsync(masterId, contactId, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
 
             var context = Substitute.For<ConsumeContext<RemoveContactRequest>>();
             context.Message.Returns(new RemoveContactRequest { MasterId = masterId, ContactDisplayName = contactName, Ignore = false });
@@ -214,7 +214,7 @@ namespace Hagalaz.Services.Contacts.Tests
             uint contactId = 200;
             string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactService.RemoveContactAsync(masterId, contactId)
+            _contactService.RemoveContactAsync(masterId, contactId, Arg.Any<CancellationToken>())
                 .Returns(Common.Model.Result.Success, Common.Model.Result.NotFound);
 
             var context = Substitute.For<ConsumeContext<RemoveContactRequest>>();
@@ -223,7 +223,7 @@ namespace Hagalaz.Services.Contacts.Tests
             await _consumer.Consume(context);
             await Assert.ThrowsExactlyAsync<Exceptions.NotFoundException>(() => _consumer.Consume(context));
 
-            await _contactService.Received(2).RemoveContactAsync(masterId, contactId);
+            await _contactService.Received(2).RemoveContactAsync(masterId, contactId, Arg.Any<CancellationToken>());
             await context.Received(1).Publish(Arg.Any<ContactRemovedMessage>(), Arg.Any<CancellationToken>());
             await context.Received(1).RespondAsync(Arg.Any<RemoveContactResponse>());
         }
@@ -235,7 +235,7 @@ namespace Hagalaz.Services.Contacts.Tests
             uint contactId = 200;
             string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactService.AddContactAsync(masterId, contactId, false)
+            _contactService.AddContactAsync(masterId, contactId, false, Arg.Any<CancellationToken>())
                 .Returns(Common.Model.Result.Success, Common.Model.Result.Fail);
 
             var context = Substitute.For<ConsumeContext<AddContactRequest>>();
@@ -244,7 +244,7 @@ namespace Hagalaz.Services.Contacts.Tests
             await _consumer.Consume(context);
             await _consumer.Consume(context);
 
-            await _contactService.Received(2).AddContactAsync(masterId, contactId, false);
+            await _contactService.Received(2).AddContactAsync(masterId, contactId, false, Arg.Any<CancellationToken>());
             await context.Received(1).Publish(Arg.Any<ContactAddedMessage>(), Arg.Any<CancellationToken>());
             await context.Received(1).RespondAsync(Arg.Any<AddContactResponse>());
             await context.Received(1).RespondAsync(Arg.Any<ContactMutationFailedResponse>());
@@ -256,11 +256,11 @@ namespace Hagalaz.Services.Contacts.Tests
             uint masterId = 100;
             uint contactId = 200;
             string contactName = "ContactUser";
-            _characterService.FindCharacterByIdAsync(masterId)
+            _characterService.FindCharacterByIdAsync(masterId, Arg.Any<CancellationToken>())
                 .Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(new Services.Model.CharacterDto { MasterId = masterId, DisplayName = "Master" }));
-            _characterService.FindCharacterByDisplayName(contactName)
+            _characterService.FindCharacterByDisplayName(contactName, Arg.Any<CancellationToken>())
                 .Returns(_ => ValueTask.FromResult<Services.Model.CharacterDto?>(new Services.Model.CharacterDto { MasterId = contactId, DisplayName = contactName }));
-            _contactService.AddContactAsync(masterId, contactId, false)
+            _contactService.AddContactAsync(masterId, contactId, false, Arg.Any<CancellationToken>())
                 .Returns(_ => ValueTask.FromException<Common.Model.Result>(new InvalidOperationException("db down")));
 
             var context = Substitute.For<ConsumeContext<AddContactRequest>>();
@@ -278,7 +278,7 @@ namespace Hagalaz.Services.Contacts.Tests
             const uint contactId = 200;
             const string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactService.AddContactAsync(masterId, contactId, false).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
+            _contactService.AddContactAsync(masterId, contactId, false, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
 
             // Contact has Friends-only availability
             var contactFriendOfMaster = new ContactDto
@@ -287,7 +287,7 @@ namespace Hagalaz.Services.Contacts.Tests
                 DisplayName = contactName,
                 Settings = new ContactSettingsDto { Availability = new ContactSettingsDto.AvailabilitySettingsDto { Friends = true, Everyone = false, Off = false } }
             };
-            _contactService.FindFriendByIdAsync(contactId, masterId).Returns(_ => ValueTask.FromResult<ContactDto?>(contactFriendOfMaster));
+            _contactService.FindFriendByIdAsync(contactId, masterId, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult<ContactDto?>(contactFriendOfMaster));
 
             var context = CreateAddContactRequestContext(masterId, contactName);
 
@@ -308,11 +308,11 @@ namespace Hagalaz.Services.Contacts.Tests
             const uint contactId = 200;
             const string contactName = "ContactUser";
             SetupCharacters(masterId, contactId, contactName);
-            _contactService.AddContactAsync(masterId, contactId, false).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
+            _contactService.AddContactAsync(masterId, contactId, false, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult(Common.Model.Result.Success));
 
             // contactSettings is NOT null, but Availability IS null
             var contactSettings = new ContactSettingsDto { Availability = null! };
-            _contactService.FindContactSettingsAsync(contactId).Returns(_ => ValueTask.FromResult<ContactSettingsDto?>(contactSettings));
+            _contactService.FindContactSettingsAsync(contactId, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult<ContactSettingsDto?>(contactSettings));
 
             var context = CreateAddContactRequestContext(masterId, contactName);
 

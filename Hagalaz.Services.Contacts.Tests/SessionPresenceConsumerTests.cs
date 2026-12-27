@@ -14,14 +14,14 @@ public sealed class SessionPresenceConsumerTests
     {
         var service = Substitute.For<IContactSessionService>();
         service
-            .AddWorldSession(1, "instance-a", 1, 42, 2, "world-b")
+            .AddWorldSession(1, "instance-a", 1, 42, 2, "world-b", Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
         var consumer = new WorldUserSignInOutConsumer(service);
         var context = CreateContext(new WorldUserSignInMessage(42, 1, "instance-a", 1, 2, "world-b"));
 
         await consumer.Consume(context);
 
-        await service.Received(1).AddWorldSession(1, "instance-a", 1, 42, 2, "world-b");
+        await service.Received(1).AddWorldSession(1, "instance-a", 1, 42, 2, "world-b", Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -29,14 +29,14 @@ public sealed class SessionPresenceConsumerTests
     {
         var service = Substitute.For<IContactSessionService>();
         service
-            .RemoveSession(42, 1, "world-a")
+            .RemoveSession(42, 1, "world-a", Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
         var consumer = new WorldUserSignInOutConsumer(service);
         var context = CreateContext(new WorldUserSignOutMessage(42, 1, 1, "world-a"));
 
         await consumer.Consume(context);
 
-        await service.Received(1).RemoveSession(42, 1, "world-a");
+        await service.Received(1).RemoveSession(42, 1, "world-a", Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -44,14 +44,14 @@ public sealed class SessionPresenceConsumerTests
     {
         var service = Substitute.For<IContactSessionService>();
         service
-            .AddLobbySession(1, "instance-a", 1, 42, 1, "lobby-a")
+            .AddLobbySession(1, "instance-a", 1, 42, 1, "lobby-a", Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
         var consumer = new LobbyUserSignInOutConsumer(service);
         var context = CreateContext(new LobbyUserSignInMessage(42, 1, "instance-a", 1, 1, "lobby-a"));
 
         await consumer.Consume(context);
 
-        await service.Received(1).AddLobbySession(1, "instance-a", 1, 42, 1, "lobby-a");
+        await service.Received(1).AddLobbySession(1, "instance-a", 1, 42, 1, "lobby-a", Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -59,14 +59,14 @@ public sealed class SessionPresenceConsumerTests
     {
         var service = Substitute.For<IContactSessionService>();
         service
-            .RemoveSession(42, 1, "lobby-a")
+            .RemoveSession(42, 1, "lobby-a", Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
         var consumer = new LobbyUserSignInOutConsumer(service);
         var context = CreateContext(new LobbyUserSignOutMessage(42, 1, 1, "lobby-a"));
 
         await consumer.Consume(context);
 
-        await service.Received(1).RemoveSession(42, 1, "lobby-a");
+        await service.Received(1).RemoveSession(42, 1, "lobby-a", Arg.Any<CancellationToken>());
     }
 
     private static ConsumeContext<TMessage> CreateContext<TMessage>(TMessage message)

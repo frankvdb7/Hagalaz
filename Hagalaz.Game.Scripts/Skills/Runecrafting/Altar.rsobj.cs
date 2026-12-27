@@ -49,7 +49,7 @@ namespace Hagalaz.Game.Scripts.Skills.Runecrafting
         public async Task CraftRunes(ICharacter character, System.Threading.CancellationToken cancellationToken = default)
         {
             var altarId = Owner.Id;
-            var definition = await _runecraftingService.FindAltarById(altarId);
+            var definition = await _runecraftingService.FindAltarById(altarId, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (definition == null)
             {

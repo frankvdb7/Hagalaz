@@ -43,9 +43,9 @@ namespace Hagalaz.Services.GameWorld.Store
             }
         }
 
-        public async ValueTask<int> CountAsync()
+        public async ValueTask<int> CountAsync(CancellationToken cancellationToken = default)
         {
-            using (await _lock.ReaderLockAsync())
+            using (await _lock.ReaderLockAsync(cancellationToken))
             {
                 return _characters.Count;
             }
@@ -55,9 +55,10 @@ namespace Hagalaz.Services.GameWorld.Store
         /// Registers the specified character.
         /// </summary>
         /// <param name="character">The character.</param>
-        public async ValueTask<bool> AddAsync(ICharacter character)
+        /// <param name="cancellationToken">Token used to cancel waiting for the store write lock.</param>
+        public async ValueTask<bool> AddAsync(ICharacter character, CancellationToken cancellationToken = default)
         {
-            using (await _lock.WriterLockAsync())
+            using (await _lock.WriterLockAsync(cancellationToken))
             {
                 if (_characters.Any(existing => existing.MasterId == character.MasterId))
                 {
@@ -78,9 +79,10 @@ namespace Hagalaz.Services.GameWorld.Store
         /// Unregisters the specified character.
         /// </summary>
         /// <param name="character">The character.</param>
-        public async ValueTask<bool> RemoveAsync(ICharacter character)
+        /// <param name="cancellationToken">Token used to cancel waiting for the store write lock.</param>
+        public async ValueTask<bool> RemoveAsync(ICharacter character, CancellationToken cancellationToken = default)
         {
-            using (await _lock.WriterLockAsync())
+            using (await _lock.WriterLockAsync(cancellationToken))
             {
                 if (!_characters.Remove(character))
                 {
@@ -106,9 +108,9 @@ namespace Hagalaz.Services.GameWorld.Store
             }
         }
 
-        public async ValueTask<ICharacter?> FindByIdAsync(uint id)
+        public async ValueTask<ICharacter?> FindByIdAsync(uint id, CancellationToken cancellationToken = default)
         {
-            using (await _lock.ReaderLockAsync())
+            using (await _lock.ReaderLockAsync(cancellationToken))
             {
                 return _characters.FirstOrDefault(character => character.MasterId == id);
             }
@@ -122,9 +124,9 @@ namespace Hagalaz.Services.GameWorld.Store
             }
         }
 
-        public async ValueTask<ICharacter?> FindByIndexAsync(int index)
+        public async ValueTask<ICharacter?> FindByIndexAsync(int index, CancellationToken cancellationToken = default)
         {
-            using (await _lock.ReaderLockAsync())
+            using (await _lock.ReaderLockAsync(cancellationToken))
             {
                 if (index < 1 || index > _characters.Capacity)
                 {

@@ -16,7 +16,7 @@ public sealed class GetContactsConsumerTests
     {
         var contactService = Substitute.For<IContactService>();
         contactService
-            .FindFriendsByIdAsync(42)
+            .FindFriendsByIdAsync(42, Arg.Any<CancellationToken>())
             .Returns(_ => new ValueTask<IReadOnlyList<ContactDto>>(
                 new List<ContactDto>
                 {
@@ -36,7 +36,7 @@ public sealed class GetContactsConsumerTests
                     }
                 }));
         contactService
-            .FindIgnoresByIdAsync(42)
+            .FindIgnoresByIdAsync(42, Arg.Any<CancellationToken>())
             .Returns(_ => new ValueTask<IReadOnlyList<ContactDto>>(Array.Empty<ContactDto>()));
 
         GetContactsResponse? response = null;

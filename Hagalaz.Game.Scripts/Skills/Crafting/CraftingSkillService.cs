@@ -168,7 +168,7 @@ namespace Hagalaz.Game.Scripts.Skills.Crafting
         {
             var craftingManager = character.ServiceProvider.GetRequiredService<ICraftingService>();
             var itemManager = character.ServiceProvider.GetRequiredService<IItemService>();
-            var productIDs = (await craftingManager.FindAllPottery()).Select(p => p.BakedProductID).ToArray();
+            var productIDs = (await craftingManager.FindAllPottery(cancellationToken)).Select(p => p.BakedProductID).ToArray();
             cancellationToken.ThrowIfCancellationRequested();
 
             var dialogue = character.ServiceProvider.GetRequiredService<InteractiveDialogueScript>();
@@ -285,7 +285,7 @@ namespace Hagalaz.Game.Scripts.Skills.Crafting
         {
             var craftingManager = character.ServiceProvider.GetRequiredService<ICraftingService>();
             var itemManager = character.ServiceProvider.GetRequiredService<IItemService>();
-            var productIDs = (await craftingManager.FindAllPottery()).Select(p => p.FormedProductID).ToArray();
+            var productIDs = (await craftingManager.FindAllPottery(cancellationToken)).Select(p => p.FormedProductID).ToArray();
             cancellationToken.ThrowIfCancellationRequested();
 
             var dialogue = character.ServiceProvider.GetRequiredService<InteractiveDialogueScript>();
@@ -388,10 +388,11 @@ namespace Hagalaz.Game.Scripts.Skills.Crafting
         /// </summary>
         /// <param name="character">The character.</param>
         /// <param name="uncut">The uncut.</param>
-        public async Task<bool> TryCutGem(ICharacter character, IItem uncut)
+        /// <param name="cancellationToken">Cancels the action.</param>
+        public async Task<bool> TryCutGem(ICharacter character, IItem uncut, System.Threading.CancellationToken cancellationToken = default)
         {
             var craftingManager = character.ServiceProvider.GetRequiredService<ICraftingService>();
-            var definition = await craftingManager.FindGemByResourceID(uncut.Id);
+            var definition = await craftingManager.FindGemByResourceID(uncut.Id, cancellationToken);
             if (definition == null)
             {
                 return false;
@@ -445,7 +446,7 @@ namespace Hagalaz.Game.Scripts.Skills.Crafting
         public async Task TrySpin(ICharacter character, System.Threading.CancellationToken cancellationToken = default)
         {
             var craftingManager = character.ServiceProvider.GetRequiredService<ICraftingService>();
-            var productIDs = (await craftingManager.FindAllSpin()).Select(s => s.ProductID).ToArray();
+            var productIDs = (await craftingManager.FindAllSpin(cancellationToken)).Select(s => s.ProductID).ToArray();
             cancellationToken.ThrowIfCancellationRequested();
             var itemManager = character.ServiceProvider.GetRequiredService<IItemService>();
             var dialogue = character.ServiceProvider.GetRequiredService<InteractiveDialogueScript>();
@@ -515,11 +516,12 @@ namespace Hagalaz.Game.Scripts.Skills.Crafting
         /// </summary>
         /// <param name="character">The character.</param>
         /// <param name="resource">The resource.</param>
+        /// <param name="cancellationToken">Cancels the action.</param>
         /// <returns></returns>
-        public async Task<bool> TryCraftLeather(ICharacter character, IItem resource)
+        public async Task<bool> TryCraftLeather(ICharacter character, IItem resource, System.Threading.CancellationToken cancellationToken = default)
         {
             var craftingManager = character.ServiceProvider.GetRequiredService<ICraftingService>();
-            var productIds = (await craftingManager.FindAllLeather()).Where(e => e.ResourceID == resource.Id).Select(e => e.ProductId).ToHashSet().ToArray();
+            var productIds = (await craftingManager.FindAllLeather(cancellationToken)).Where(e => e.ResourceID == resource.Id).Select(e => e.ProductId).ToHashSet().ToArray();
             var itemManager = character.ServiceProvider.GetRequiredService<IItemService>();
             var dialogue = character.ServiceProvider.GetRequiredService<InteractiveDialogueScript>();
             dialogue.ProductIds = productIds;
@@ -581,7 +583,7 @@ namespace Hagalaz.Game.Scripts.Skills.Crafting
         public async Task TryTan(ICharacter character, System.Threading.CancellationToken cancellationToken = default)
         {
             var craftingManager = character.ServiceProvider.GetRequiredService<ICraftingService>();
-            var productIDs = (await craftingManager.FindAllTan()).Select(t => t.ProductID).ToArray();
+            var productIDs = (await craftingManager.FindAllTan(cancellationToken)).Select(t => t.ProductID).ToArray();
             cancellationToken.ThrowIfCancellationRequested();
             var itemManager = character.ServiceProvider.GetRequiredService<IItemService>();
             var dialogue = character.ServiceProvider.GetRequiredService<InteractiveDialogueScript>();

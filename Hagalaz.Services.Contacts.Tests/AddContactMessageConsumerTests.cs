@@ -35,8 +35,8 @@ public sealed class AddContactMessageConsumerTests
 
         var receiver = new CharacterDto { MasterId = ReceiverId, DisplayName = "Receiver" };
         var sender = new CharacterDto { MasterId = SenderId, DisplayName = "Sender" };
-        _characterService.FindCharacterByDisplayName("Receiver").Returns(_ => ValueTask.FromResult<CharacterDto?>(receiver));
-        _characterService.FindCharacterByIdAsync(SenderId).Returns(_ => ValueTask.FromResult<CharacterDto?>(sender));
+        _characterService.FindCharacterByDisplayName("Receiver", Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult<CharacterDto?>(receiver));
+        _characterService.FindCharacterByIdAsync(SenderId, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult<CharacterDto?>(sender));
 
         _context = Substitute.For<ConsumeContext<AddContactMessageRequest>>();
         _context.Message.Returns(new AddContactMessageRequest
@@ -63,7 +63,7 @@ public sealed class AddContactMessageConsumerTests
         SetSettings(friends: true);
         SetRecipientFriendOfSender(false);
         // Reverse-only friendship: sender has friended receiver, receiver has not friended sender.
-        _contactService.FindFriendByIdAsync(SenderId, ReceiverId)
+        _contactService.FindFriendByIdAsync(SenderId, ReceiverId, Arg.Any<CancellationToken>())
             .Returns(_ => ValueTask.FromResult<ContactDto?>(new ContactDto { MasterId = ReceiverId, DisplayName = "Receiver" }));
 
         await Assert.ThrowsExactlyAsync<NotFoundException>(() => _consumer.Consume(_context));
@@ -95,7 +95,7 @@ public sealed class AddContactMessageConsumerTests
     public async Task Consume_IgnoredSender_BlocksEvenWhenEveryone()
     {
         SetSettings(everyone: true);
-        _contactService.FindIgnoreByIdAsync(ReceiverId, SenderId)
+        _contactService.FindIgnoreByIdAsync(ReceiverId, SenderId, Arg.Any<CancellationToken>())
             .Returns(_ => ValueTask.FromResult<ContactDto?>(new ContactDto { MasterId = SenderId, DisplayName = "Sender" }));
 
         await Assert.ThrowsExactlyAsync<NotAllowedException>(() => _consumer.Consume(_context));
@@ -103,13 +103,13 @@ public sealed class AddContactMessageConsumerTests
     }
 
     private void SetSettings(bool off = false, bool friends = false, bool everyone = false) =>
-        _contactService.FindContactSettingsAsync(ReceiverId).Returns(_ => ValueTask.FromResult<ContactSettingsDto?>(new ContactSettingsDto
+        _contactService.FindContactSettingsAsync(ReceiverId, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult<ContactSettingsDto?>(new ContactSettingsDto
         {
             Availability = new ContactSettingsDto.AvailabilitySettingsDto { Off = off, Friends = friends, Everyone = everyone }
         }));
 
     private void SetRecipientFriendOfSender(bool isFriend) =>
-        _contactService.FindFriendByIdAsync(ReceiverId, SenderId)
+        _contactService.FindFriendByIdAsync(ReceiverId, SenderId, Arg.Any<CancellationToken>())
             .Returns(_ => ValueTask.FromResult(isFriend ? new ContactDto { MasterId = SenderId, DisplayName = "Sender" } : null));
 
     private Task VerifyDelivered() =>

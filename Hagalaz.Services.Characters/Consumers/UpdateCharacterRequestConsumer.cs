@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Characters.Messages;
 using Hagalaz.Characters.Messages.Model;
@@ -37,7 +38,8 @@ namespace Hagalaz.Services.Characters.Consumers
                 var message = context.Message;
                 Validate(message);
 
-                var character = await _unitOfWork.CharacterRepository.FindById(message.MasterId).SingleOrDefaultAsync();
+                var cancellationToken = context.CancellationToken;
+                var character = await _unitOfWork.CharacterRepository.FindById(message.MasterId).SingleOrDefaultAsync(cancellationToken);
                 if (character == null)
                 {
                     _metrics.RecordUnknownCharacter();
@@ -59,8 +61,8 @@ namespace Hagalaz.Services.Characters.Consumers
                     return;
                 }
 
-                await ApplySnapshotAsync(message, character, snapshotFingerprint);
-                await _unitOfWork.CommitAsync();
+                await ApplySnapshotAsync(message, character, snapshotFingerprint, cancellationToken);
+                await _unitOfWork.CommitAsync(cancellationToken);
                 _metrics.RecordApplied();
                 await context.RespondAsync(new UpdateCharacterResponse(message.CorrelationId, message.MasterId, CharacterPersistenceOutcome.Committed));
             }
@@ -80,7 +82,8 @@ namespace Hagalaz.Services.Characters.Consumers
                 var message = context.Message;
                 Validate(message);
 
-                var character = await _unitOfWork.CharacterRepository.FindById(message.MasterId).SingleOrDefaultAsync();
+                var cancellationToken = context.CancellationToken;
+                var character = await _unitOfWork.CharacterRepository.FindById(message.MasterId).SingleOrDefaultAsync(cancellationToken);
                 if (character == null)
                 {
                     _metrics.RecordUnknownCharacter();
@@ -97,17 +100,17 @@ namespace Hagalaz.Services.Characters.Consumers
                         _metrics.RecordConflict();
                     }
 
-                    await PublishAcknowledgementAsync(context, message, outcome);
-                    await _unitOfWork.CommitAsync();
+                    await PublishAcknowledgementAsync(context, message, outcome, cancellationToken);
+                    await _unitOfWork.CommitAsync(cancellationToken);
                     return;
                 }
 
                 // SnapshotRevision is configured as an EF concurrency token. The
                 // acknowledgement is added to the EF bus outbox before this commit,
                 // making the state change and durable acknowledgement one transaction.
-                await ApplySnapshotAsync(message, character, snapshotFingerprint);
-                await PublishAcknowledgementAsync(context, message, CharacterPersistenceOutcome.Committed);
-                await _unitOfWork.CommitAsync();
+                await ApplySnapshotAsync(message, character, snapshotFingerprint, cancellationToken);
+                await PublishAcknowledgementAsync(context, message, CharacterPersistenceOutcome.Committed, cancellationToken);
+                await _unitOfWork.CommitAsync(cancellationToken);
                 _metrics.RecordApplied();
             }
             catch
@@ -122,7 +125,8 @@ namespace Hagalaz.Services.Characters.Consumers
         private Task PublishAcknowledgementAsync(
             ConsumeContext<PersistCharacterCommand> context,
             PersistCharacterCommand message,
-            CharacterPersistenceOutcome outcome)
+            CharacterPersistenceOutcome outcome,
+            CancellationToken cancellationToken)
         {
             var acknowledgement = new PersistCharacterAcknowledged(
                 message.CorrelationId,
@@ -134,8 +138,8 @@ namespace Hagalaz.Services.Characters.Consumers
             // running service. Keep the consume-context fallback for isolated
             // unit tests and callers that construct the consumer directly.
             return _publishEndpoint == null
-                ? context.Publish(acknowledgement)
-                : _publishEndpoint.Publish(acknowledgement);
+                ? context.Publish(acknowledgement, cancellationToken)
+                : _publishEndpoint.Publish(acknowledgement, cancellationToken);
         }
 
         private static CharacterPersistenceOutcome Classify(
@@ -158,7 +162,8 @@ namespace Hagalaz.Services.Characters.Consumers
         private async Task ApplySnapshotAsync(
             ICharacterPersistenceMessage message,
             Character character,
-            string snapshotFingerprint)
+            string snapshotFingerprint,
+            CancellationToken cancellationToken)
         {
             character.SnapshotRevision = message.SnapshotRevision;
             character.SnapshotFingerprint = snapshotFingerprint;
@@ -167,7 +172,7 @@ namespace Hagalaz.Services.Characters.Consumers
             character.CoordY = checked((short)message.Details.CoordY);
             character.CoordZ = checked((byte)message.Details.CoordZ);
 
-            var appearance = await _unitOfWork.CharacterLookRepository.FindById(message.MasterId).SingleOrDefaultAsync();
+            var appearance = await _unitOfWork.CharacterLookRepository.FindById(message.MasterId).SingleOrDefaultAsync(cancellationToken);
             if (appearance == null)
             {
                 appearance = new CharactersLook { MasterId = message.MasterId };
@@ -175,7 +180,7 @@ namespace Hagalaz.Services.Characters.Consumers
             }
             CharacterMappings.ApplyAppearance(message.Appearance, appearance);
 
-            var statistics = await _unitOfWork.CharacterStatisticsRepository.FindById(message.MasterId).SingleOrDefaultAsync();
+            var statistics = await _unitOfWork.CharacterStatisticsRepository.FindById(message.MasterId).SingleOrDefaultAsync(cancellationToken);
             if (statistics == null)
             {
                 statistics = new CharactersStatistic { MasterId = message.MasterId };
@@ -183,26 +188,26 @@ namespace Hagalaz.Services.Characters.Consumers
             }
             CharacterMappings.ApplyStatistics(message.Statistics, statistics);
 
-            await ReplaceItemsAsync(message);
-            await ReplaceFarmingAsync(message);
-            await ReplaceNotesAsync(message);
-            await ReplaceItemAppearancesAsync(message);
-            await ReplaceStatesAsync(message);
+            await ReplaceItemsAsync(message, cancellationToken);
+            await ReplaceFarmingAsync(message, cancellationToken);
+            await ReplaceNotesAsync(message, cancellationToken);
+            await ReplaceItemAppearancesAsync(message, cancellationToken);
+            await ReplaceStatesAsync(message, cancellationToken);
 
-            await UpdateFamiliarAsync(message);
-            await UpdateMusicAsync(message);
-            await UpdateProfileAsync(message);
-            await UpdateHouseAsync(message);
-            await UpdateSlayerAsync(message);
+            await UpdateFamiliarAsync(message, cancellationToken);
+            await UpdateMusicAsync(message, cancellationToken);
+            await UpdateProfileAsync(message, cancellationToken);
+            await UpdateHouseAsync(message, cancellationToken);
+            await UpdateSlayerAsync(message, cancellationToken);
         }
 
-        private async Task UpdateHouseAsync(ICharacterPersistenceMessage message)
+        private async Task UpdateHouseAsync(ICharacterPersistenceMessage message, CancellationToken cancellationToken)
         {
             var plan = message.HousePlan;
             if (plan is null)
                 return;
 
-            var house = await _unitOfWork.FindHouseAsync(message.MasterId);
+            var house = await _unitOfWork.FindHouseAsync(message.MasterId, cancellationToken);
             if (plan.Entrance is null)
             {
                 if (house is not null)
@@ -217,9 +222,9 @@ namespace Hagalaz.Services.Characters.Consumers
                 house.PlotData = plotData;
         }
 
-        private async Task UpdateFamiliarAsync(ICharacterPersistenceMessage message)
+        private async Task UpdateFamiliarAsync(ICharacterPersistenceMessage message, CancellationToken cancellationToken)
         {
-            var familiar = await _unitOfWork.CharacterFamiliarRepository.FindById(message.MasterId).SingleOrDefaultAsync();
+            var familiar = await _unitOfWork.CharacterFamiliarRepository.FindById(message.MasterId).SingleOrDefaultAsync(cancellationToken);
             // Game-world dehydration returns the default DTO (FamiliarId = 0) when no familiar script is active.
             if (message.Familiar == null || message.Familiar.FamiliarId <= 0)
             {
@@ -238,9 +243,9 @@ namespace Hagalaz.Services.Characters.Consumers
             CharacterMappings.ApplyFamiliar(message.Familiar, familiar);
         }
 
-        private async Task UpdateMusicAsync(ICharacterPersistenceMessage message)
+        private async Task UpdateMusicAsync(ICharacterPersistenceMessage message, CancellationToken cancellationToken)
         {
-            var music = await _unitOfWork.CharacterMusicRepository.FindById(message.MasterId).SingleOrDefaultAsync();
+            var music = await _unitOfWork.CharacterMusicRepository.FindById(message.MasterId).SingleOrDefaultAsync(cancellationToken);
             if (music == null)
             {
                 music = new CharactersMusic { MasterId = message.MasterId };
@@ -248,7 +253,7 @@ namespace Hagalaz.Services.Characters.Consumers
             }
             CharacterMappings.ApplyMusic(message.Music, music);
 
-            var playlist = await _unitOfWork.CharacterMusicPlaylistRepository.FindById(message.MasterId).SingleOrDefaultAsync();
+            var playlist = await _unitOfWork.CharacterMusicPlaylistRepository.FindById(message.MasterId).SingleOrDefaultAsync(cancellationToken);
             if (playlist == null)
             {
                 playlist = new CharactersMusicPlaylist { MasterId = message.MasterId };
@@ -257,9 +262,9 @@ namespace Hagalaz.Services.Characters.Consumers
             CharacterMappings.ApplyMusicPlaylist(message.Music, playlist);
         }
 
-        private async Task UpdateProfileAsync(ICharacterPersistenceMessage message)
+        private async Task UpdateProfileAsync(ICharacterPersistenceMessage message, CancellationToken cancellationToken)
         {
-            var profile = await _unitOfWork.CharacterProfileRepository.FindProfileById(message.MasterId).SingleOrDefaultAsync();
+            var profile = await _unitOfWork.CharacterProfileRepository.FindProfileById(message.MasterId).SingleOrDefaultAsync(cancellationToken);
             if (profile == null)
             {
                 profile = new CharactersProfile { MasterId = message.MasterId };
@@ -268,9 +273,9 @@ namespace Hagalaz.Services.Characters.Consumers
             CharacterMappings.ApplyProfile(message.Profile, profile);
         }
 
-        private async Task UpdateSlayerAsync(ICharacterPersistenceMessage message)
+        private async Task UpdateSlayerAsync(ICharacterPersistenceMessage message, CancellationToken cancellationToken)
         {
-            var slayer = await _unitOfWork.CharacterSlayerRepository.FindById(message.MasterId).SingleOrDefaultAsync();
+            var slayer = await _unitOfWork.CharacterSlayerRepository.FindById(message.MasterId).SingleOrDefaultAsync(cancellationToken);
             // Game-world dehydration represents an inactive Slayer task as a task with Id = -1.
             if (message.Slayer.Task == null || message.Slayer.Task.Id < 0)
             {
@@ -289,9 +294,9 @@ namespace Hagalaz.Services.Characters.Consumers
             CharacterMappings.ApplySlayerTask(message.Slayer.Task, slayer);
         }
 
-        private async Task ReplaceItemsAsync(ICharacterPersistenceMessage message)
+        private async Task ReplaceItemsAsync(ICharacterPersistenceMessage message, CancellationToken cancellationToken)
         {
-            var existing = await _unitOfWork.CharacterItemRepository.FindByMasterId(message.MasterId).ToListAsync();
+            var existing = await _unitOfWork.CharacterItemRepository.FindByMasterId(message.MasterId).ToListAsync(cancellationToken);
             foreach (var item in existing)
             {
                 _unitOfWork.Remove(item);
@@ -319,11 +324,12 @@ namespace Hagalaz.Services.Characters.Consumers
             Func<TEntity, TKey> entityKeySelector,
             Func<TDto, TKey> dtoKeySelector,
             Func<TEntity> createEntity,
-            Action<TDto, TEntity> apply)
+            Action<TDto, TEntity> apply,
+            CancellationToken cancellationToken)
             where TEntity : class
             where TKey : notnull
         {
-            var existing = await existingQuery.ToListAsync();
+            var existing = await existingQuery.ToListAsync(cancellationToken);
             var incoming = incomingItems.ToDictionary(dtoKeySelector);
             foreach (var entity in existing)
             {
@@ -346,41 +352,45 @@ namespace Hagalaz.Services.Characters.Consumers
             }
         }
 
-        private Task ReplaceFarmingAsync(ICharacterPersistenceMessage message) =>
+        private Task ReplaceFarmingAsync(ICharacterPersistenceMessage message, CancellationToken cancellationToken) =>
             ReconcileCollectionAsync(
                 _unitOfWork.CharacterFarmingRepository.FindById(message.MasterId),
                 message.Farming.Patches,
                 patch => patch.PatchId,
                 patch => checked((uint)patch.Id),
                 () => new CharactersFarmingPatch { MasterId = message.MasterId },
-                CharacterMappings.ApplyFarmingPatch);
+                CharacterMappings.ApplyFarmingPatch,
+                cancellationToken);
 
-        private Task ReplaceNotesAsync(ICharacterPersistenceMessage message) =>
+        private Task ReplaceNotesAsync(ICharacterPersistenceMessage message, CancellationToken cancellationToken) =>
             ReconcileCollectionAsync(
                 _unitOfWork.CharacterNotesRepository.FindById(message.MasterId),
                 message.Notes.Notes,
                 note => note.NoteId,
                 note => checked((byte)note.Id),
                 () => new CharactersNote { MasterId = message.MasterId },
-                CharacterMappings.ApplyNote);
+                CharacterMappings.ApplyNote,
+                cancellationToken);
 
-        private Task ReplaceItemAppearancesAsync(ICharacterPersistenceMessage message) =>
+        private Task ReplaceItemAppearancesAsync(ICharacterPersistenceMessage message, CancellationToken cancellationToken) =>
             ReconcileCollectionAsync(
                 _unitOfWork.CharacterItemLookRepository.FindById(message.MasterId),
                 message.ItemAppearanceCollection.Appearances,
                 appearance => appearance.ItemId,
                 appearance => checked((ushort)appearance.Id),
                 () => new CharactersItemsLook { MasterId = message.MasterId },
-                CharacterMappings.ApplyItemAppearance);
+                CharacterMappings.ApplyItemAppearance,
+                cancellationToken);
 
-        private Task ReplaceStatesAsync(ICharacterPersistenceMessage message) =>
+        private Task ReplaceStatesAsync(ICharacterPersistenceMessage message, CancellationToken cancellationToken) =>
             ReconcileCollectionAsync(
                 _unitOfWork.CharacterStateRepository.FindAll().Where(s => s.MasterId == message.MasterId),
                 message.State.StatesEx,
                 state => state.StateId,
                 state => state.Id,
                 () => new CharactersState { MasterId = message.MasterId },
-                CharacterMappings.ApplyState);
+                CharacterMappings.ApplyState,
+                cancellationToken);
 
         private static void Validate(ICharacterPersistenceMessage message)
         {

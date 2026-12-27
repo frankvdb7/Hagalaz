@@ -36,12 +36,12 @@ namespace Hagalaz.Services.GameWorld.Mediator
         public Task SendAsync<TMessage>(TMessage message, CancellationToken cancellationToken = default) where TMessage : class =>
             _mMediator.Send(message, cancellationToken);
 
-        public async ValueTask<TResponse> GetResponseAsync<TRequest, TResponse>(TRequest request) 
+        public async ValueTask<TResponse> GetResponseAsync<TRequest, TResponse>(TRequest request, CancellationToken cancellationToken = default) 
             where TRequest : class
             where TResponse : class
         {
             var client = _mMediator.CreateRequestClient<TRequest>();
-            var response = await client.GetResponse<TResponse>(request);
+            var response = await client.GetResponse<TResponse>(request, cancellationToken);
             return response.Message;
         }
 

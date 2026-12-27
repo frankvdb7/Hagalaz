@@ -28,8 +28,9 @@ namespace Hagalaz.Services.Contacts.Consumers
         public async Task Consume(ConsumeContext<SetContactSettingsRequest> context)
         {
             var message = context.Message;
+            var cancellationToken = context.CancellationToken;
             var settings = ContactMappings.ToModelSettings(message.Settings);
-            var result = await _contactService.SetContactSettingsAsync(message.MasterId, settings);
+            var result = await _contactService.SetContactSettingsAsync(message.MasterId, settings, cancellationToken);
             if (result.IsNotFound)
             {
                 throw new NotFoundException(nameof(message.MasterId));
@@ -48,7 +49,7 @@ namespace Hagalaz.Services.Contacts.Consumers
                 return;
             }
 
-            var character = await _characterService.FindCharacterByIdAsync(message.MasterId);
+            var character = await _characterService.FindCharacterByIdAsync(message.MasterId, cancellationToken);
             if (character == null)
             {
                 return;
@@ -61,7 +62,7 @@ namespace Hagalaz.Services.Contacts.Consumers
                 WorldId = worldSession.WorldId,
                 WorldName = worldSession.WorldName,
                 Settings = message.Settings
-            }));
+            }), cancellationToken);
         }
     }
 }

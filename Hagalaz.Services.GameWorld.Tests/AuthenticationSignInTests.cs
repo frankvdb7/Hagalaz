@@ -1587,14 +1587,14 @@ public sealed partial class AuthenticationSignInTests
 
         public int AddCallCount { get; private set; }
 
-        public ValueTask<bool> AddAsync(ICharacter character)
+        public ValueTask<bool> AddAsync(ICharacter character, CancellationToken cancellationToken = default)
         {
             AddCallCount++;
             _onAdd?.Invoke();
             return ValueTask.FromResult(_addResult);
         }
 
-        public ValueTask<bool> RemoveAsync(ICharacter character)
+        public ValueTask<bool> RemoveAsync(ICharacter character, CancellationToken cancellationToken = default)
         {
             _onRemove?.Invoke();
             if (_removeFailure is not null)
@@ -1616,13 +1616,13 @@ public sealed partial class AuthenticationSignInTests
             return _removeResult;
         }
 
-        public ValueTask<int> CountAsync() => ValueTask.FromResult(0);
+        public ValueTask<int> CountAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(0);
 
-        public ValueTask<ICharacter?> FindByIndex(int index) => ValueTask.FromResult<ICharacter?>(null);
+        public ValueTask<ICharacter?> FindByIndex(int index, CancellationToken cancellationToken = default) => ValueTask.FromResult<ICharacter?>(null);
 
         public int FindByMasterIdCallCount { get; private set; }
 
-        public ValueTask<ICharacter?> FindByMasterId(uint masterId)
+        public ValueTask<ICharacter?> FindByMasterId(uint masterId, CancellationToken cancellationToken = default)
         {
             FindByMasterIdCallCount++;
             return ValueTask.FromResult(_existingCharacter);

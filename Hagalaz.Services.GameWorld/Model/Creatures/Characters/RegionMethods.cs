@@ -40,7 +40,7 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
                 {
                     return;
                 }
-                var musicIds = await _musicService.FindMusicIdsByRegionId(region.Id);
+                var musicIds = await _musicService.FindMusicIdsByRegionId(region.Id, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 if (musicIds.Any(musicId => Music.UnlockMusic(musicId)))
                 {

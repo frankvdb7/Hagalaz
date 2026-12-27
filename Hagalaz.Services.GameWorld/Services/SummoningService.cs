@@ -1,5 +1,6 @@
 ﻿using System.Linq;
 using System.Linq.Expressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services;
@@ -32,19 +33,19 @@ namespace Hagalaz.Services.GameWorld.Services
             _summoningDefinitionRepository = summoningDefinitionRepository;
         }
 
-        public async Task<SummoningDto?> FindDefinitionByNpcId(int npcId) =>
-            await _summoningDefinitionRepository.FindAll().Where(e => e.NpcId == npcId).Select(ProjectSummoning).FirstOrDefaultAsync();
+        public async Task<SummoningDto?> FindDefinitionByNpcId(int npcId, CancellationToken cancellationToken = default) =>
+            await _summoningDefinitionRepository.FindAll().Where(e => e.NpcId == npcId).Select(ProjectSummoning).FirstOrDefaultAsync(cancellationToken);
 
         public SummoningDto? FindDefinitionByNpcIdSync(int npcId) =>
             _summoningDefinitionRepository.FindAll().Where(e => e.NpcId == npcId).Select(ProjectSummoning).FirstOrDefault();
 
-        public async Task<SummoningDto?> FindDefinitionByPouchId(int pouchId) =>
-            await _summoningDefinitionRepository.FindAll().Where(e => e.PouchId == pouchId).Select(ProjectSummoning).FirstOrDefaultAsync();
+        public async Task<SummoningDto?> FindDefinitionByPouchId(int pouchId, CancellationToken cancellationToken = default) =>
+            await _summoningDefinitionRepository.FindAll().Where(e => e.PouchId == pouchId).Select(ProjectSummoning).FirstOrDefaultAsync(cancellationToken);
 
-        public async Task<SummoningDto?> FindDefinitionByScrollId(int scrollId) =>
-            await _summoningDefinitionRepository.FindAll().Where(e => e.ScrollId == scrollId).Select(ProjectSummoning).FirstOrDefaultAsync();
+        public async Task<SummoningDto?> FindDefinitionByScrollId(int scrollId, CancellationToken cancellationToken = default) =>
+            await _summoningDefinitionRepository.FindAll().Where(e => e.ScrollId == scrollId).Select(ProjectSummoning).FirstOrDefaultAsync(cancellationToken);
 
-        public async Task<IReadOnlyList<SummoningDto>> FindAllDefinitions() =>
-            await _summoningDefinitionRepository.FindAll().Select(ProjectSummoning).ToListAsync();
+        public async Task<IReadOnlyList<SummoningDto>> FindAllDefinitions(CancellationToken cancellationToken = default) =>
+            await _summoningDefinitionRepository.FindAll().Select(ProjectSummoning).ToListAsync(cancellationToken);
     }
 }

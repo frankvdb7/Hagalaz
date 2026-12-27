@@ -56,13 +56,13 @@ public sealed class GameSessionLeaseService : BackgroundService
 
     internal async Task RenewSessionsAsync(CancellationToken cancellationToken)
     {
-        var pendingCleanupSessions = await _sessions.FindSessionsPendingCleanup();
-        var deferredAbortSessions = await _abortSessions.FindSessionsPendingAbort();
-        foreach (var session in await _sessions.FindAll())
+        var pendingCleanupSessions = await _sessions.FindSessionsPendingCleanup(cancellationToken);
+        var deferredAbortSessions = await _abortSessions.FindSessionsPendingAbort(cancellationToken);
+        foreach (var session in await _sessions.FindAll(cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (session is IGameWorldSession worldSession &&
-                await _sessions.FindPendingWorldSessionPreviousClaimId(worldSession) != null)
+                await _sessions.FindPendingWorldSessionPreviousClaimId(worldSession, cancellationToken) != null)
             {
                 continue;
             }

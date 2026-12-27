@@ -45,7 +45,7 @@ namespace Hagalaz.Services.Authorization.Consumers
         public async Task Consume(ConsumeContext<SignInUserRequestMessage> context)
         {
             var message = context.Message;
-            var signInResponse = await _requestClientPasswordGrantCommand.GetResponse<PasswordGrantResult>(new PasswordGrantCommand(message.Login, message.Password, message.Scopes));
+            var signInResponse = await _requestClientPasswordGrantCommand.GetResponse<PasswordGrantResult>(new PasswordGrantCommand(message.Login, message.Password, message.Scopes), context.CancellationToken);
             var signInResult = signInResponse.Message;
             if (!signInResult.Succeeded)
             {

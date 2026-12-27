@@ -49,6 +49,52 @@ public sealed class CharacterStoreTests
         Assert.IsNull(await store.FindByIndexAsync(int.MaxValue));
     }
 
+    [TestMethod]
+    public async Task AsyncOperations_WhenWriterLockIsHeldAndTokenIsCanceled_ThrowOperationCanceledException()
+    {
+        var store = CreateStore();
+        var existing = Substitute.For<ICharacter>();
+        existing.MasterId.Returns(1u);
+        existing.Index.Returns(1);
+        Assert.IsTrue(await store.AddAsync(existing));
+
+        var enteredWriter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseWriter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocker = Substitute.For<ICharacter>();
+        blocker.MasterId.Returns(_ =>
+        {
+            enteredWriter.TrySetResult();
+            releaseWriter.Task.GetAwaiter().GetResult();
+            return 2u;
+        });
+
+        var holderTask = Task.Run(async () => await store.AddAsync(blocker));
+        try
+        {
+            await enteredWriter.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            using var cts = new CancellationTokenSource();
+            var countTask = store.CountAsync(cts.Token).AsTask();
+            var findByIdTask = store.FindByIdAsync(1u, cts.Token).AsTask();
+            var findByIndexTask = store.FindByIndexAsync(1, cts.Token).AsTask();
+            var addTask = store.AddAsync(Substitute.For<ICharacter>(), cts.Token).AsTask();
+            var removeTask = store.RemoveAsync(existing, cts.Token).AsTask();
+
+            cts.Cancel();
+
+            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => countTask.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => findByIdTask.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => findByIndexTask.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => addTask.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => removeTask.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.IsFalse(holderTask.IsCompleted);
+        }
+        finally
+        {
+            releaseWriter.TrySetResult();
+            await holderTask.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
     private static CharacterStore CreateStore() => new(Options.Create(new GameServerOptions
     {
         ClientRevision = 1,

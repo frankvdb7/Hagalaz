@@ -19,13 +19,14 @@ namespace Hagalaz.Services.Contacts.Consumers
                 message.WorldGeneration,
                 message.MasterId,
                 message.SessionGeneration,
-                message.ConnectionId);
+                message.ConnectionId,
+                context.CancellationToken);
         }
 
         public async Task Consume(ConsumeContext<WorldUserSignOutMessage> context)
         {
             var message = context.Message;
-            await _contactSessionService.RemoveSession(message.MasterId, message.SessionGeneration, message.ConnectionId);
+            await _contactSessionService.RemoveSession(message.MasterId, message.SessionGeneration, message.ConnectionId, context.CancellationToken);
         }
     }
 }

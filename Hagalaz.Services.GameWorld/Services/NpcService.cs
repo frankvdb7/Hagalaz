@@ -1,3 +1,4 @@
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Game.Abstractions.Model.Creatures.Npcs;
@@ -29,12 +30,12 @@ namespace Hagalaz.Services.GameWorld.Services
             _logger = logger;
         }
 
-        public ValueTask<INpc?> FindByIndexAsync(int index) => _npcStore.FindByIndexAsync(index);
+        public ValueTask<INpc?> FindByIndexAsync(int index, CancellationToken cancellationToken = default) => _npcStore.FindByIndexAsync(index, cancellationToken);
 
-        public async Task RegisterAsync(INpc npc)
+        public async Task RegisterAsync(INpc npc, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(npc);
-            var added = await _npcStore.AddAsync(npc);
+            var added = await _npcStore.AddAsync(npc, cancellationToken);
 
             if (!added)
             {
@@ -113,10 +114,10 @@ namespace Hagalaz.Services.GameWorld.Services
             }
         }
 
-        public async Task UnregisterAsync(INpc npc)
+        public async Task UnregisterAsync(INpc npc, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(npc);
-            if (!await _npcStore.RemoveAsync(npc))
+            if (!await _npcStore.RemoveAsync(npc, cancellationToken))
             {
                 _logger.LogDebug("NPC '{npc}' was already absent from the global store during unregister.", npc);
                 return;

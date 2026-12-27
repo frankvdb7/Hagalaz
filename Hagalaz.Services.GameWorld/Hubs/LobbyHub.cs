@@ -20,6 +20,6 @@ namespace Hagalaz.Services.GameWorld.Hubs
         public Task GetWorldInfo(GetWorldInfoRequest request) => _mediator.SendAsync(new SendWorldInfoCommand(Context.GetSession())
         {
             Checksum = request.Checksum
-        });
+        }, Context.ConnectionAborted);
     }
 }

@@ -40,7 +40,9 @@ public sealed class CreatureInteractionHubTests
         npc.Script.Returns(script);
         Assert.IsTrue(npcStore.Add(npc));
         entityStore.Add(npc);
-        npcService.FindByIndexAsync(npc.Index).Returns(new ValueTask<INpc?>(npc));
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        npcService.FindByIndexAsync(npc.Index, Arg.Any<CancellationToken>()).Returns(new ValueTask<INpc?>(npc));
+#pragma warning restore CA2012
 
         var character = CreateCharacter(out var queuedTasks, new List<ICreature> { npc });
         var connection = CreateConnection(character);
@@ -68,7 +70,9 @@ public sealed class CreatureInteractionHubTests
         npc.Script.Returns(npcScript);
         Assert.IsTrue(npcStore.Add(npc));
         entityStore.Add(npc);
-        npcService.FindByIndexAsync(npc.Index).Returns(new ValueTask<INpc?>(npc));
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        npcService.FindByIndexAsync(npc.Index, Arg.Any<CancellationToken>()).Returns(new ValueTask<INpc?>(npc));
+#pragma warning restore CA2012
 
         var character = CreateCharacter(out var queuedTasks, new List<ICreature> { npc });
         var connection = CreateConnection(character);
@@ -177,7 +181,9 @@ public sealed class CreatureInteractionHubTests
         var target = EntityTestFactory.Create<INpc>();
         Assert.IsTrue(npcStore.Add(target));
         entityStore.Add(target);
-        npcService.FindByIndexAsync(target.Index).Returns(new ValueTask<INpc?>(target));
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        npcService.FindByIndexAsync(target.Index, Arg.Any<CancellationToken>()).Returns(new ValueTask<INpc?>(target));
+#pragma warning restore CA2012
 
         var widget = CreateOpenWidget(out var widgets);
         var character = CreateCharacter(out var queuedTasks, widgets: widgets);
@@ -230,7 +236,9 @@ public sealed class CreatureInteractionHubTests
         target.MasterId.Returns(1u);
         Assert.IsTrue(await characterStore.AddAsync(target));
         entityStore.Add(target);
-        characterService.FindByIndex(target.Index).Returns(new ValueTask<ICharacter?>(target));
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        characterService.FindByIndex(target.Index, Arg.Any<CancellationToken>()).Returns(new ValueTask<ICharacter?>(target));
+#pragma warning restore CA2012
         return (characterStore, entityStore, target);
     }
 
@@ -240,7 +248,9 @@ public sealed class CreatureInteractionHubTests
         Assert.IsTrue(provider.GetRequiredService<INpcStore>().Add(target));
         provider.GetRequiredService<IEntityStore>().Add(target);
 #pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
-        npcService.FindByIndexAsync(target.Index).Returns(new ValueTask<INpc?>(target));
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        npcService.FindByIndexAsync(target.Index, Arg.Any<CancellationToken>()).Returns(new ValueTask<INpc?>(target));
+#pragma warning restore CA2012
 #pragma warning restore CA2012
         return target;
     }

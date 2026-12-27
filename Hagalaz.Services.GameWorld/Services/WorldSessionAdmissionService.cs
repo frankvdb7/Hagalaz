@@ -104,7 +104,7 @@ public sealed class WorldSessionAdmissionService : IWorldSessionAdmissionService
                 return SignInResult.Fail;
             }
 
-            if (!await _characterService.AddAsync(character))
+            if (!await _characterService.AddAsync(character, cancellationToken))
             {
                 _logger.LogWarning("Unable to add character '{character}'", character);
                 return SignInResult.Fail;

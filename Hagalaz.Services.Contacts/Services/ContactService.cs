@@ -1,4 +1,5 @@
-﻿using Hagalaz.Configuration;
+﻿using System.Runtime.CompilerServices;
+using Hagalaz.Configuration;
 using Hagalaz.Contacts.Messages.Model;
 using Microsoft.EntityFrameworkCore;
 using Hagalaz.Data.Entities;
@@ -25,29 +26,29 @@ namespace Hagalaz.Services.Contacts.Services
             _logger = logger;
         }
 
-        public async ValueTask<IReadOnlyList<ContactDto>> FindFriendsByIdAsync(uint masterId) =>
-            await MapContactsAsync(_unitOfWork.CharacterContactsRepository.FindFriendsByMasterId(masterId), masterId).ToListAsync();
+        public async ValueTask<IReadOnlyList<ContactDto>> FindFriendsByIdAsync(uint masterId, CancellationToken cancellationToken = default) =>
+            await MapContactsAsync(_unitOfWork.CharacterContactsRepository.FindFriendsByMasterId(masterId), masterId, cancellationToken).ToListAsync(cancellationToken);
 
-        public async ValueTask<ContactDto?> FindFriendByIdAsync(uint masterId, uint contactId) =>
+        public async ValueTask<ContactDto?> FindFriendByIdAsync(uint masterId, uint contactId, CancellationToken cancellationToken = default) =>
             await _unitOfWork.CharacterContactsRepository.FindFriendsByMasterId(masterId)
                 .Where(c => c.ContactId == contactId)
                 .Select(ContactMappings.ProjectContact)
                 .AsNoTracking()
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(cancellationToken);
 
-        public async ValueTask<IReadOnlyList<ContactDto>> FindIgnoresByIdAsync(uint masterId) =>
+        public async ValueTask<IReadOnlyList<ContactDto>> FindIgnoresByIdAsync(uint masterId, CancellationToken cancellationToken = default) =>
             await _unitOfWork.CharacterContactsRepository.FindIgnoresByMasterId(masterId)
                 .Select(ContactMappings.ProjectContact)
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
 
-        public async ValueTask<ContactDto?> FindIgnoreByIdAsync(uint masterId, uint contactId) =>
+        public async ValueTask<ContactDto?> FindIgnoreByIdAsync(uint masterId, uint contactId, CancellationToken cancellationToken = default) =>
             await _unitOfWork.CharacterContactsRepository.FindIgnoresByMasterId(masterId)
                 .Where(c => c.ContactId == contactId)
                 .Select(ContactMappings.ProjectContact)
                 .AsNoTracking()
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(cancellationToken);
 
-        public async ValueTask<Result> AddContactAsync(uint masterId, uint contactId, bool ignore)
+        public async ValueTask<Result> AddContactAsync(uint masterId, uint contactId, bool ignore, CancellationToken cancellationToken = default)
         {
             // can't add yourself to the contacts
             if (masterId == contactId)
@@ -65,7 +66,12 @@ namespace Hagalaz.Services.Contacts.Services
                     Type = ignore ? (byte)1 : (byte)0,
                     FcRank = (sbyte)FriendsChatRank.Friend
                 });
-                await _unitOfWork.CommitAsync();
+                await _unitOfWork.CommitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                await _unitOfWork.RollbackAsync();
+                throw;
             }
             catch (Exception ex)
             {
@@ -77,7 +83,7 @@ namespace Hagalaz.Services.Contacts.Services
             return result;
         }
 
-        public async ValueTask<Result> RemoveContactAsync(uint masterId, uint contactId)
+        public async ValueTask<Result> RemoveContactAsync(uint masterId, uint contactId, CancellationToken cancellationToken = default)
         {
             // can't remove yourself from the contacts
             if (masterId == contactId)
@@ -85,7 +91,7 @@ namespace Hagalaz.Services.Contacts.Services
                 return Result.Fail;
             }
 
-            var contact = await _unitOfWork.CharacterContactsRepository.FindContactByIdAsync(masterId, contactId).FirstOrDefaultAsync();
+            var contact = await _unitOfWork.CharacterContactsRepository.FindContactByIdAsync(masterId, contactId).FirstOrDefaultAsync(cancellationToken);
             if (contact == null)
             {
                 return Result.NotFound;
@@ -95,7 +101,12 @@ namespace Hagalaz.Services.Contacts.Services
             try
             {
                 _unitOfWork.CharacterContactsRepository.RemoveContact(contact);
-                await _unitOfWork.CommitAsync();
+                await _unitOfWork.CommitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                await _unitOfWork.RollbackAsync();
+                throw;
             }
             catch (Exception ex)
             {
@@ -107,9 +118,9 @@ namespace Hagalaz.Services.Contacts.Services
             return result;
         }
 
-        public async ValueTask<Result> SetContactSettingsAsync(uint masterId, ContactSettingsDto settings)
+        public async ValueTask<Result> SetContactSettingsAsync(uint masterId, ContactSettingsDto settings, CancellationToken cancellationToken = default)
         {
-            var profile = await _unitOfWork.CharacterProfilesRepository.FindById(masterId).FirstOrDefaultAsync();
+            var profile = await _unitOfWork.CharacterProfilesRepository.FindById(masterId).FirstOrDefaultAsync(cancellationToken);
             if (profile == null)
             {
                 return Result.NotFound;
@@ -122,8 +133,13 @@ namespace Hagalaz.Services.Contacts.Services
                 dictionary.FromJson(profile.Data);
                 dictionary.SetValue(ProfileConstants.ChatSettingsFriendsFilter, availability);
                 profile.Data = dictionary.ToJson();
-                await _unitOfWork.CommitAsync();
+                await _unitOfWork.CommitAsync(cancellationToken);
                 return Result.Success;
+            }
+            catch (OperationCanceledException)
+            {
+                await _unitOfWork.RollbackAsync();
+                throw;
             }
             catch (Exception ex)
             {
@@ -133,22 +149,25 @@ namespace Hagalaz.Services.Contacts.Services
             }
         }
 
-        public async ValueTask<ContactSettingsDto?> FindContactSettingsAsync(uint masterId)
+        public async ValueTask<ContactSettingsDto?> FindContactSettingsAsync(uint masterId, CancellationToken cancellationToken = default)
         {
             var data = await _unitOfWork.CharacterProfilesRepository.FindById(masterId)
                 .Select(profile => profile.Data)
                 .AsNoTracking()
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(cancellationToken);
             return data == null ? null : ContactMappings.ToContactSettings(data);
         }
 
 
-        private async IAsyncEnumerable<ContactDto> MapContactsAsync(IQueryable<CharactersContact> contacts, uint masterId)
+        private async IAsyncEnumerable<ContactDto> MapContactsAsync(
+            IQueryable<CharactersContact> contacts,
+            uint masterId,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            foreach (var contact in await contacts.Select(ContactMappings.ProjectContact).ToListAsync())
+            foreach (var contact in await contacts.Select(ContactMappings.ProjectContact).ToListAsync(cancellationToken))
             {
-                var mutualFriend = await FindFriendByIdAsync(contact.MasterId, masterId);
-                var settings = await FindContactSettingsAsync(contact.MasterId);
+                var mutualFriend = await FindFriendByIdAsync(contact.MasterId, masterId, cancellationToken);
+                var settings = await FindContactSettingsAsync(contact.MasterId, cancellationToken);
 
                 if (settings != null)
                 {

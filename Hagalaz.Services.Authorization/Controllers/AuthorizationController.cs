@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using MassTransit;
 using MassTransit.Mediator;
@@ -33,7 +34,7 @@ namespace Hagalaz.Services.Authorization.Controllers
         }
 
         [HttpPost("~/connect/token"), Produces("application/json"), IgnoreAntiforgeryToken]
-        public async Task<IActionResult> Exchange()
+        public async Task<IActionResult> Exchange(CancellationToken cancellationToken)
         {
             var request = HttpContext.GetOpenIddictServerRequest() ?? throw new InvalidOperationException("The OpenID Connect request cannot be retrieved.");
             if (request.IsPasswordGrantType())
@@ -42,7 +43,7 @@ namespace Hagalaz.Services.Authorization.Controllers
                 {
                     throw new InvalidOperationException("The OpenID Connect request cannot be retrieved.");
                 }
-                var passwordGrantResponse = await _requestClientPasswordGrantCommand.GetResponse<PasswordGrantResult>(new PasswordGrantCommand(request.Username, request.Password, request.GetScopes()));
+                var passwordGrantResponse = await _requestClientPasswordGrantCommand.GetResponse<PasswordGrantResult>(new PasswordGrantCommand(request.Username, request.Password, request.GetScopes()), cancellationToken);
                 var passwordGrantResult = passwordGrantResponse.Message;
                 if (passwordGrantResult.Succeeded)
                 {
@@ -63,7 +64,7 @@ namespace Hagalaz.Services.Authorization.Controllers
             }
             else if (request.IsRefreshTokenGrantType()) 
             { 
-                var refreshTokenGrantResponse = await _requestClientRefreshTokenGrantCommand.GetResponse<RefreshTokenGrantResult>(new RefreshTokenGrantCommand());
+                var refreshTokenGrantResponse = await _requestClientRefreshTokenGrantCommand.GetResponse<RefreshTokenGrantResult>(new RefreshTokenGrantCommand(), cancellationToken);
                 var refreshTokenGrantResult = refreshTokenGrantResponse.Message;
 
                 if (refreshTokenGrantResult.Succeeded)

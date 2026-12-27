@@ -45,7 +45,7 @@ public sealed class EnchantJewelleryTablet(IItemBuilder items, IServiceScopeFact
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var magicService = scope.ServiceProvider.GetRequiredService<IMagicService>();
-        var products = await magicService.FindEnchantingSpellProductsByButtonId(buttonId);
+        var products = await magicService.FindEnchantingSpellProductsByButtonId(buttonId, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
 
         foreach (var candidate in character.Inventory.Items)
@@ -68,7 +68,7 @@ public sealed class EnchantJewelleryTablet(IItemBuilder items, IServiceScopeFact
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var magicService = scope.ServiceProvider.GetRequiredService<IMagicService>();
-        var match = await magicService.FindEnchantingSpellProductByButtonId(buttonId, target.Id);
+        var match = await magicService.FindEnchantingSpellProductByButtonId(buttonId, target.Id, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
 
         if (match is null)

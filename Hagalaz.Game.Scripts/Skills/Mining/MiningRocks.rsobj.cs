@@ -74,21 +74,21 @@ namespace Hagalaz.Game.Scripts.Skills.Mining
 
             try
             {
-                var rock = await _miningService.FindRockById(rocksId);
+                var rock = await _miningService.FindRockById(rocksId, cancellationToken);
                 if (rock is null)
                 {
                     return;
                 }
 
-                var ore = await _miningService.FindOreByRockId(rocksId);
+                var ore = await _miningService.FindOreByRockId(rocksId, cancellationToken);
                 if (ore is null)
                 {
                     return;
                 }
 
-                var pickaxes = await _miningService.FindAllPickaxes();
-                var lootTable = await _miningService.FindRockLootById(rocksId);
-                var characterCount = await _characterStore.CountAsync();
+                var pickaxes = await _miningService.FindAllPickaxes(cancellationToken);
+                var lootTable = await _miningService.FindRockLootById(rocksId, cancellationToken);
+                var characterCount = await _characterStore.CountAsync(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
 
                 if (!interrupted

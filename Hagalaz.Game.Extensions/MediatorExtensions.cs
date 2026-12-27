@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System.Threading;
+using System.Threading.Tasks;
 using Hagalaz.Game.Abstractions.Mediator;
 
 namespace Hagalaz.Game.Extensions
@@ -15,8 +16,9 @@ namespace Hagalaz.Game.Extensions
         /// <typeparam name="TResponse">The type of the expected response.</typeparam>
         /// <param name="mediator">The game mediator instance that will handle the request.</param>
         /// <param name="request">The request object to be sent.</param>
+        /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
         /// <returns>A task that represents the asynchronous operation. The task result contains the response.</returns>
-        public static ValueTask<TResponse> GetResponseAsync<TResponse>(this IGameMediator mediator, IGameRequest<TResponse> request)
-            where TResponse : class => mediator.GetResponseAsync<IGameRequest<TResponse>, TResponse>(request);
+        public static ValueTask<TResponse> GetResponseAsync<TResponse>(this IGameMediator mediator, IGameRequest<TResponse> request, CancellationToken cancellationToken = default)
+            where TResponse : class => mediator.GetResponseAsync<IGameRequest<TResponse>, TResponse>(request, cancellationToken);
     }
 }

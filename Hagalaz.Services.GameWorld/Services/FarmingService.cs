@@ -1,5 +1,6 @@
 ﻿using System.Linq;
 using System.Linq.Expressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -27,9 +28,10 @@ namespace Hagalaz.Services.GameWorld.Services
             _seedDefinitionRepository = seedDefinitionRepository;
         }
 
-        public async Task<IReadOnlyList<PatchDto>> FindAllPatches() => await _farmingPatchDefinitionRepository.FindAll().Select(ProjectPatch).ToListAsync();
+        public async Task<IReadOnlyList<PatchDto>> FindAllPatches(CancellationToken cancellationToken = default) =>
+            await _farmingPatchDefinitionRepository.FindAll().Select(ProjectPatch).ToListAsync(cancellationToken);
 
-        public Task<SeedDto?> FindSeedById(int itemId) => _seedDefinitionRepository.FindAll()
+        public Task<SeedDto?> FindSeedById(int itemId, CancellationToken cancellationToken = default) => _seedDefinitionRepository.FindAll()
             .Where(s => s.ItemId == itemId)
             .Select(src => new SeedDto
             {
@@ -47,8 +49,9 @@ namespace Hagalaz.Services.GameWorld.Services
                 CycleTicks = (int)src.CycleTicks,
                 Type = Enum.Parse<PatchType>(src.Type)
             })
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken);
 
-        public Task<PatchDto?> FindPatchById(int objectId) => _farmingPatchDefinitionRepository.FindAll().Where(p => p.ObjectId == objectId).Select(ProjectPatch).FirstOrDefaultAsync();
+        public Task<PatchDto?> FindPatchById(int objectId, CancellationToken cancellationToken = default) =>
+            _farmingPatchDefinitionRepository.FindAll().Where(p => p.ObjectId == objectId).Select(ProjectPatch).FirstOrDefaultAsync(cancellationToken);
     }
 }

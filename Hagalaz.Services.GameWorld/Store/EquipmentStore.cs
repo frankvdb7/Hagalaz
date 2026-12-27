@@ -125,7 +125,7 @@ namespace Hagalaz.Services.GameWorld.Store
         public async Task LoadAsync(CancellationToken cancellationToken = default)
         {
             using var scope = _serviceProvider.CreateScope();
-            _databaseEquipment = (await scope.ServiceProvider.GetRequiredService<IEquipmentDefinitionRepository>().FindAll().ToListAsync()).ToDictionary(i => (int)i.Id);
+            _databaseEquipment = (await scope.ServiceProvider.GetRequiredService<IEquipmentDefinitionRepository>().FindAll().ToListAsync(cancellationToken)).ToDictionary(i => (int)i.Id);
         }
     }
 }

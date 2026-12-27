@@ -20,7 +20,7 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
         public async Task Consume(ConsumeContext<ContactAddedMessage> context)
         {
             var message = context.Message;
-            var characterContact = await _connectionService.FindByMasterId(message.Contact.MasterId);
+            var characterContact = await _connectionService.FindByMasterId(message.Contact.MasterId, context.CancellationToken);
             var contacts = characterContact?.Features?.Get<IContactsFeature>();
             var masterFriend = contacts?.Friends?.Get(message.Master.MasterId);
             if (characterContact == null || contacts == null || masterFriend == null)

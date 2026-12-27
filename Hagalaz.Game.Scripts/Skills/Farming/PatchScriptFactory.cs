@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace Hagalaz.Game.Scripts.Skills.Farming
 {
@@ -8,10 +10,10 @@ namespace Hagalaz.Game.Scripts.Skills.Farming
 
         public PatchScriptFactory(IFarmingService farmingService) => _farmingService = farmingService;
 
-        public async IAsyncEnumerable<(int objectId, Type scriptType)> GetScripts()
+        public async IAsyncEnumerable<(int objectId, Type scriptType)> GetScripts([EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             var scriptType = typeof(Patch);
-            var patches = await _farmingService.FindAllPatches();
+            var patches = await _farmingService.FindAllPatches(cancellationToken);
             foreach (var patch in patches)
             {
                 yield return (patch.ObjectID, scriptType);

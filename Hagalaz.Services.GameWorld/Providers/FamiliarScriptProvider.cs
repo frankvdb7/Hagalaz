@@ -36,7 +36,7 @@ namespace Hagalaz.Services.GameWorld.Providers
             var scriptFactories = scope.ServiceProvider.GetServices<IFamiliarScriptFactory>();
             foreach (var factory in scriptFactories)
             {
-                await foreach (var (scriptId, scriptType) in factory.GetScripts())
+                await foreach (var (scriptId, scriptType) in factory.GetScripts(cancellationToken))
                 {
                     if (_scripts.TryAdd(scriptId, scriptType))
                     {

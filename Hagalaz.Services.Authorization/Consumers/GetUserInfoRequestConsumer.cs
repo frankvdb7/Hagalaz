@@ -44,7 +44,7 @@ namespace Hagalaz.Services.Authorization.Consumers
                 throw new Exception("Failed to process authentication", new Exception(processAuthentication.Error));
             }
             
-            var response = await _requestClientGetUserInfoCommand.GetResponse<GetUserInfoResult>(new GetUserInfoCommand(processAuthentication.AccessTokenPrincipal));
+            var response = await _requestClientGetUserInfoCommand.GetResponse<GetUserInfoResult>(new GetUserInfoCommand(processAuthentication.AccessTokenPrincipal), context.CancellationToken);
             var result = response.Message;
             await context.RespondAsync(new GetUserInfoResponseMessage
             {

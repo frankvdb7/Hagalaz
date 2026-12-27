@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using Hagalaz.Game.Abstractions.Services.Model;
 
 namespace Hagalaz.Game.Scripts.Skills.Prayer
@@ -9,10 +11,10 @@ namespace Hagalaz.Game.Scripts.Skills.Prayer
 
         public AshItemScriptFactory(IPrayerService prayerService) => _prayerService = prayerService;
 
-        public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts()
+        public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts([EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             var ashType = typeof(StandardAsh);
-            foreach (var ash in await _prayerService.FindAllByType(PrayerDtoType.Ashes))
+            foreach (var ash in await _prayerService.FindAllByType(PrayerDtoType.Ashes, cancellationToken))
             {
                 yield return (ash.ItemId, ashType);
             }

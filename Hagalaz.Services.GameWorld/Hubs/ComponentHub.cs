@@ -69,7 +69,7 @@ namespace Hagalaz.Services.GameWorld.Hubs
         public async Task OnComponentUseOnCharacter(InterfaceComponentUseOnCharacterMessage message)
         {
             var character = Context.GetCharacter();
-            var target = await _characterService.FindByIndex(message.Index);
+            var target = await _characterService.FindByIndex(message.Index, Context.ConnectionAborted);
             if (target == null)
             {
                 return;
@@ -89,7 +89,7 @@ namespace Hagalaz.Services.GameWorld.Hubs
         public async Task OnComponentUseOnNpc(InterfaceComponentUseOnNpcMessage message)
         {
             var character = Context.GetCharacter();
-            var target = await _npcService.FindByIndexAsync(message.Index);
+            var target = await _npcService.FindByIndexAsync(message.Index, Context.ConnectionAborted);
             if (target == null)
             {
                 return;

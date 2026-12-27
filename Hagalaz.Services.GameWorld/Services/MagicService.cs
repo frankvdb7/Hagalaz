@@ -1,5 +1,6 @@
 ﻿using System.Linq;
 using System.Linq.Expressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -31,7 +32,7 @@ namespace Hagalaz.Services.GameWorld.Services
             _enchantingSpellsProductRepository = enchantingSpellsProductRepository;
         }
 
-        public async Task<IReadOnlyList<EnchantingSpellDto>> FindAllEnchantingSpells()
+        public async Task<IReadOnlyList<EnchantingSpellDto>> FindAllEnchantingSpells(CancellationToken cancellationToken = default)
         {
             var rows = await _enchantingSpellsRepository.FindAll()
                 .AsNoTracking()
@@ -44,7 +45,7 @@ namespace Hagalaz.Services.GameWorld.Services
                     src.ButtonId,
                     src.GraphicId
                 })
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
             return rows.Select(src => new EnchantingSpellDto
             {
                 RequiredRunes = StringUtilities.SelectIntFromString(src.RequiredRunes).Cast<RuneType>().ToArray(),
@@ -56,18 +57,18 @@ namespace Hagalaz.Services.GameWorld.Services
             }).ToList();
         }
 
-        public async Task<EnchantingSpellProductDto?> FindEnchantingSpellProductByButtonId(int buttonId, int resourceId) =>
+        public async Task<EnchantingSpellProductDto?> FindEnchantingSpellProductByButtonId(int buttonId, int resourceId, CancellationToken cancellationToken = default) =>
             await _enchantingSpellsProductRepository.FindAll()
                 .AsNoTracking()
                 .Where(s => s.ButtonId == buttonId && s.ResourceId == resourceId)
                 .Select(ProjectProduct)
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(cancellationToken);
 
-        public async Task<IReadOnlyList<EnchantingSpellProductDto>> FindEnchantingSpellProductsByButtonId(int buttonId) =>
+        public async Task<IReadOnlyList<EnchantingSpellProductDto>> FindEnchantingSpellProductsByButtonId(int buttonId, CancellationToken cancellationToken = default) =>
             await _enchantingSpellsProductRepository.FindAll()
                 .AsNoTracking()
                 .Where(s => s.ButtonId == buttonId)
                 .Select(ProjectProduct)
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
     }
 }

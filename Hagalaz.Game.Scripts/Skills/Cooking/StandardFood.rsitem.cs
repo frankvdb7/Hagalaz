@@ -55,7 +55,7 @@ namespace Hagalaz.Game.Scripts.Skills.Cooking
         /// <param name="cancellationToken">Cancels the action.</param>
         public async Task EatFood(ICharacter character, IItem item, System.Threading.CancellationToken cancellationToken = default)
         {
-            var definition = await _cookingService.FindFoodById(item.Id);
+            var definition = await _cookingService.FindFoodById(item.Id, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (definition == null)
             {

@@ -1,5 +1,7 @@
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Game.Abstractions.Factories;
 using Hagalaz.Game.Abstractions.Model.Items;
@@ -16,7 +18,7 @@ namespace Hagalaz.Services.GameWorld.Factories
             _serviceDescriptorProvider = serviceDescriptorProvider;
         }
 
-        public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts()
+        public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts([EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.CompletedTask;
             var type = typeof(IItemScript);

@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Hagalaz.Game.Scripts.Skills.Smithing
@@ -10,7 +12,7 @@ namespace Hagalaz.Game.Scripts.Skills.Smithing
 
     public RawOreScriptFactory(ISmithingService smithingService) => _smithingService = smithingService;
 
-        public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts()
+        public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts([EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.CompletedTask;
             var rawOreType = typeof(RawOre);

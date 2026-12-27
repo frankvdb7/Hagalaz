@@ -23,7 +23,7 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
         public async Task Consume(ConsumeContext<ContactMessageNotification> context)
         {
             var message = context.Message;
-            var connection = await _connectionService.FindByMasterId(message.MasterId);
+            var connection = await _connectionService.FindByMasterId(message.MasterId, context.CancellationToken);
             if (connection == null)
             {
                 return;

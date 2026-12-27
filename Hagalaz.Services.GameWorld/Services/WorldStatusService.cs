@@ -69,7 +69,7 @@ public sealed class WorldStatusService : BackgroundService
         {
             try
             {
-                var onlineMessage = await _mediator.GetResponseAsync<WorldStatusRequest, WorldOnlineMessage>(new WorldStatusRequest());
+                var onlineMessage = await _mediator.GetResponseAsync<WorldStatusRequest, WorldOnlineMessage>(new WorldStatusRequest(), stoppingToken);
                 _registrations.ObserveOnline(onlineMessage);
                 await _publishEndpoint.Publish(onlineMessage, stoppingToken);
                 Interlocked.Exchange(ref _publishedOnline, 1);

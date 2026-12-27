@@ -61,8 +61,8 @@ namespace Hagalaz.Game.Scripts.Skills.Fishing
 
             try
             {
-                var spot = await _fishingService.FindSpotByNpcIdClickType(fishingSpot.Appearance.CompositeID, clickType);
-                var characterCount = spot is null ? 0 : await _characterStore.CountAsync();
+                var spot = await _fishingService.FindSpotByNpcIdClickType(fishingSpot.Appearance.CompositeID, clickType, cancellationToken);
+                var characterCount = spot is null ? 0 : await _characterStore.CountAsync(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
 
                 if (interrupted)

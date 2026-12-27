@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
@@ -84,10 +85,11 @@ namespace Hagalaz.Services.GameWorld.Services
         /// <param name="message">The message.</param>
         /// <param name="type">The type.</param>
         /// <param name="announcerDisplayName">Display name of the announcer.</param>
-        public async Task MessageAsync(string message, GameMessageType type, string? announcerDisplayName = null)
+        /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+        public async Task MessageAsync(string message, GameMessageType type, string? announcerDisplayName = null, CancellationToken cancellationToken = default)
         {
             var text = FormatMessage(message, type);
-            foreach (var character in (await _characterStore.GetSnapshotAsync()).Values)
+            foreach (var character in (await _characterStore.GetSnapshotAsync(cancellationToken)).Values)
             {
                 switch (type)
                 {

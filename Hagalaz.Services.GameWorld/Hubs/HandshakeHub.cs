@@ -85,7 +85,7 @@ namespace Hagalaz.Services.GameWorld.Hubs
 
                 try
                 {
-                    var clientResponse = await SignInAsync(message, false);
+                    var clientResponse = await SignInAsync(message, false, Context.ConnectionAborted);
                     if (!clientResponse.Succeeded)
                     {
                         await Clients.Caller.SendAsync(clientResponse);
@@ -189,7 +189,7 @@ namespace Hagalaz.Services.GameWorld.Hubs
 
                 try
                 {
-                    var clientResponse = await SignInAsync(message, true);
+                    var clientResponse = await SignInAsync(message, true, Context.ConnectionAborted);
                     if (!clientResponse.Succeeded)
                     {
                         await Clients.Caller.SendAsync(clientResponse);
@@ -252,7 +252,8 @@ namespace Hagalaz.Services.GameWorld.Hubs
 
         private async ValueTask<ClientSignInResponse> SignInAsync(
             ClientSignInRequest request,
-            bool isWorldSignIn)
+            bool isWorldSignIn,
+            CancellationToken cancellationToken)
         {
             var validation = _handshakeValidator.Validate(request);
             if (validation != ClientSignInResponse.Success)
@@ -267,13 +268,13 @@ namespace Hagalaz.Services.GameWorld.Hubs
                     Password = request.Password,
                     LobbySessionClaimId = request.LobbySessionClaimId,
                     GameClient = new GameClient(request.DisplayMode, request.Language, request.ClientSizeX, request.ClientSizeY)
-                })
+                }, cancellationToken)
                 : await _authenticationService.SignInLobbyAsync(new SignInRequest
                 {
                     Login = request.Login,
                     Password = request.Password,
                     GameClient = new GameClient(request.DisplayMode, request.Language, request.ClientSizeX, request.ClientSizeY)
-                });
+                }, cancellationToken);
             if (signInResult.IsDisabled)
             {
                 return ClientSignInResponse.Disabled;

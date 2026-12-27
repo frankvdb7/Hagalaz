@@ -31,7 +31,7 @@ public sealed class WorldStatusServiceTests
 
         var characterService = Substitute.For<ICharacterService>();
 #pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
-        characterService.FindCharacterByIdAsync(masterId).Returns(_ => ValueTask.FromResult<CharacterDto?>(new CharacterDto
+        characterService.FindCharacterByIdAsync(masterId, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult<CharacterDto?>(new CharacterDto
         {
             MasterId = masterId,
             DisplayName = "TestUser"
@@ -77,7 +77,7 @@ public sealed class WorldStatusServiceTests
         var cleanupService = Substitute.For<IContactSessionService>();
         var cleanupCalls = 0;
         cleanupService
-            .RemoveWorldSessions(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<long>())
+            .RemoveWorldSessions(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(_ =>
                 Interlocked.Increment(ref cleanupCalls) == 1
                     ? Task.FromException(new TimeoutException("cleanup failed"))
@@ -91,8 +91,8 @@ public sealed class WorldStatusServiceTests
         await RunWorldStatusServiceAsync(bus, worldSessions, cleanupService);
 
         Assert.AreEqual(2, cleanupCalls);
-        await cleanupService.Received(1).RemoveWorldSessions(1, "instance-a", 1);
-        await cleanupService.Received(1).RemoveWorldSessions(2, "instance-b", 1);
+        await cleanupService.Received(1).RemoveWorldSessions(1, "instance-a", 1, Arg.Any<CancellationToken>());
+        await cleanupService.Received(1).RemoveWorldSessions(2, "instance-b", 1, Arg.Any<CancellationToken>());
     }
 
     private static async Task RunWorldStatusServiceAsync(

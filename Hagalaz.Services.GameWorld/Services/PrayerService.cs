@@ -1,5 +1,6 @@
 ﻿using System.Linq;
 using System.Linq.Expressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services;
@@ -25,12 +26,13 @@ namespace Hagalaz.Services.GameWorld.Services
             _prayerRepository = prayerRepository;
         }
 
-        public Task<PrayerDto?> FindById(int itemId) => _prayerRepository.FindAll().Where(p => p.ItemId == itemId).Select(ProjectPrayer).FirstOrDefaultAsync();
+        public Task<PrayerDto?> FindById(int itemId, CancellationToken cancellationToken = default) =>
+            _prayerRepository.FindAll().Where(p => p.ItemId == itemId).Select(ProjectPrayer).FirstOrDefaultAsync(cancellationToken);
 
-        public async Task<IReadOnlyList<PrayerDto>> FindAllByType(PrayerDtoType definitionType)
+        public async Task<IReadOnlyList<PrayerDto>> FindAllByType(PrayerDtoType definitionType, CancellationToken cancellationToken = default)
         {
             var typeName = definitionType.ToString();
-            return await _prayerRepository.FindAll().Where(p => p.Type == typeName).Select(ProjectPrayer).ToListAsync();
+            return await _prayerRepository.FindAll().Where(p => p.Type == typeName).Select(ProjectPrayer).ToListAsync(cancellationToken);
         }
     }
 }

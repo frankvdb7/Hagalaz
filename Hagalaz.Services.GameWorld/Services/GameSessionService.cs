@@ -30,28 +30,28 @@ namespace Hagalaz.Services.GameWorld.Services
             _abortCoordinator = abortCoordinator;
         }
 
-        public async Task<(IGameSession Session, bool Created)> AddSession(uint masterId, string connectionId)
+        public async Task<(IGameSession Session, bool Created)> AddSession(uint masterId, string connectionId, CancellationToken cancellationToken = default)
         {
-            var existingSession = await _sessions.TryGetValue(connectionId);
+            var existingSession = await _sessions.TryGetValue(connectionId, cancellationToken);
             if (existingSession.Found)
             {
                 return (existingSession.Session!, Created: false);
             }
 
-            var sessionGeneration = await _claims.AllocateSessionGenerationAsync(masterId);
+            var sessionGeneration = await _claims.AllocateSessionGenerationAsync(masterId, cancellationToken);
             var createdSession = _gameSessionFactory.Create(masterId, connectionId, sessionGeneration);
             var claimStartedAt = DateTimeOffset.UtcNow;
             try
             {
-                if (!await _claims.TryClaimAsync(masterId, createdSession.SessionClaimId))
+                if (!await _claims.TryClaimAsync(masterId, createdSession.SessionClaimId, cancellationToken))
                 {
-                    return (await _sessions.FindByMasterId(masterId) ?? createdSession, Created: false);
+                    return (await _sessions.FindByMasterId(masterId, cancellationToken) ?? createdSession, Created: false);
                 }
 
-                if (!await _sessions.TryAdd(createdSession))
+                if (!await _sessions.TryAdd(createdSession, cancellationToken))
                 {
                     await ReleaseClaimAfterAdmissionFailureAsync(createdSession);
-                    return (await _sessions.FindByMasterId(masterId) ?? createdSession, Created: false);
+                    return (await _sessions.FindByMasterId(masterId, cancellationToken) ?? createdSession, Created: false);
                 }
 
                 createdSession.ClaimLeaseValidUntil = claimStartedAt + GameSessionClaimOptions.LeaseDuration;
@@ -80,7 +80,7 @@ namespace Hagalaz.Services.GameWorld.Services
             string? lobbySessionClaimId,
             CancellationToken cancellationToken = default)
         {
-            var existingSession = await _sessions.FindByMasterId(masterId);
+            var existingSession = await _sessions.FindByMasterId(masterId, cancellationToken);
             if (existingSession is IGameWorldSession)
             {
                 return (null, false);
@@ -88,12 +88,12 @@ namespace Hagalaz.Services.GameWorld.Services
 
             var sessionGeneration = await _claims.AllocateSessionGenerationAsync(masterId, cancellationToken);
             var createdSession = _gameSessionFactory.CreateWorld(masterId, connectionId, sessionGeneration);
-            if (!await _sessions.TryReserveWorldSession(createdSession, lobbySessionClaimId))
+            if (!await _sessions.TryReserveWorldSession(createdSession, lobbySessionClaimId, cancellationToken))
             {
-                return (await _sessions.FindWorldSessionByMasterId(masterId), false);
+                return (await _sessions.FindWorldSessionByMasterId(masterId, cancellationToken), false);
             }
 
-            if (await _sessions.FindPendingWorldSessionPreviousClaimId(createdSession) != null)
+            if (await _sessions.FindPendingWorldSessionPreviousClaimId(createdSession, cancellationToken) != null)
             {
                 // The existing lobby claim remains authoritative while world
                 // initialization is pending. CommitWorldSession transfers it
@@ -124,8 +124,8 @@ namespace Hagalaz.Services.GameWorld.Services
                 throw;
             }
 
-            await _sessions.TryRemovePendingWorldSession(createdSession);
-            return (await _sessions.FindWorldSessionByMasterId(masterId), false);
+            await _sessions.TryRemovePendingWorldSession(createdSession, cancellationToken);
+            return (await _sessions.FindWorldSessionByMasterId(masterId, cancellationToken), false);
         }
 
         public async Task<bool> CommitWorldSession(
@@ -138,10 +138,10 @@ namespace Hagalaz.Services.GameWorld.Services
             }
 
             IGameSession? replacedSession = null;
-            var previousClaimId = await _sessions.FindPendingWorldSessionPreviousClaimId(worldSession);
-            var commit = new Func<CancellationToken, Task<bool>>(async _ =>
+            var previousClaimId = await _sessions.FindPendingWorldSessionPreviousClaimId(worldSession, cancellationToken);
+            var commit = new Func<CancellationToken, Task<bool>>(async ct =>
             {
-                var result = await _sessions.TryCommitWorldSession(worldSession);
+                var result = await _sessions.TryCommitWorldSession(worldSession, ct);
                 replacedSession = result.ReplacedSession;
                 return result.Committed;
             });
@@ -210,12 +210,12 @@ namespace Hagalaz.Services.GameWorld.Services
             // An abort removes the exact session from active ownership before the
             // connection's normal sign-out callback runs. Acknowledge that exact
             // pending abort without affecting a replacement session.
-            if (await _abortCoordinator.TryRemovePendingSessionAbort(expectedSession))
+            if (await _abortCoordinator.TryRemovePendingSessionAbort(expectedSession, cancellationToken))
             {
                 return true;
             }
 
-            var storedSession = await _sessions.TryGetValue(expectedSession.ConnectionId);
+            var storedSession = await _sessions.TryGetValue(expectedSession.ConnectionId, cancellationToken);
             if (storedSession.Found &&
                 storedSession.Session != null &&
                 !ReferenceEquals(storedSession.Session, expectedSession))
@@ -226,19 +226,19 @@ namespace Hagalaz.Services.GameWorld.Services
             if (!storedSession.Found ||
                 storedSession.Session == null)
             {
-                if (!storedSession.Found && !await _sessions.IsPendingWorldSession(expectedSession))
+                if (!storedSession.Found && !await _sessions.IsPendingWorldSession(expectedSession, cancellationToken))
                 {
                     return false;
                 }
 
                 if (expectedSession is not IGameWorldSession worldSession)
                 {
-                    return await _sessions.TryRemovePendingWorldSession(expectedSession);
+                    return await _sessions.TryRemovePendingWorldSession(expectedSession, cancellationToken);
                 }
 
-                if (await _sessions.FindPendingWorldSessionPreviousClaimId(worldSession) != null)
+                if (await _sessions.FindPendingWorldSessionPreviousClaimId(worldSession, cancellationToken) != null)
                 {
-                    return await _sessions.TryRemovePendingWorldSession(worldSession);
+                    return await _sessions.TryRemovePendingWorldSession(worldSession, cancellationToken);
                 }
 
                 if (!await TryReleaseClaimAsync(
@@ -318,10 +318,11 @@ namespace Hagalaz.Services.GameWorld.Services
             }
         }
 
-        public async Task<IGameSession?> FindByMasterId(uint masterId) => await _sessions.FindByMasterId(masterId);
+        public async Task<IGameSession?> FindByMasterId(uint masterId, CancellationToken cancellationToken = default) =>
+            await _sessions.FindByMasterId(masterId, cancellationToken);
 
-        public async Task<IGameWorldSession?> FindWorldSessionByMasterId(uint masterId) =>
-            await _sessions.FindWorldSessionByMasterId(masterId);
+        public async Task<IGameWorldSession?> FindWorldSessionByMasterId(uint masterId, CancellationToken cancellationToken = default) =>
+            await _sessions.FindWorldSessionByMasterId(masterId, cancellationToken);
 
         private async Task<bool> TryReleaseClaimAsync(
             uint masterId,

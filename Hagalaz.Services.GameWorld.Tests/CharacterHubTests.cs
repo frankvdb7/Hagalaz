@@ -324,8 +324,10 @@ public sealed class CharacterHubTests
         target.MasterId.Returns(1u);
         Assert.IsTrue(await characterStore.AddAsync(target));
         entityStore.Add(target);
-        characterService.FindByIndex(target.Index)
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        characterService.FindByIndex(target.Index, Arg.Any<CancellationToken>())
             .Returns(new ValueTask<ICharacter?>(target));
+#pragma warning restore CA2012
         return new OwnedTarget(characterService, characterStore, entityStore, target);
     }
 

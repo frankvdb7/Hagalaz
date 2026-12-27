@@ -40,5 +40,5 @@ internal sealed class DelegatingCharacterUnitOfWork(
         inner.ExecuteConsistentReadAsync(operation, cancellationToken);
 
     public ValueTask RollbackAsync() => inner.RollbackAsync();
-    public ValueTask CommitAsync() => commit();
+    public ValueTask CommitAsync(CancellationToken cancellationToken = default) => commit();
 }

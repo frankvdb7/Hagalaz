@@ -25,29 +25,30 @@ namespace Hagalaz.Services.Contacts.Consumers
         public async Task Consume(ConsumeContext<AddContactMessageRequest> context)
         {
             var message = context.Message;
-            var receiver = await _characterService.FindCharacterByDisplayName(message.ContactDisplayName);
+            var cancellationToken = context.CancellationToken;
+            var receiver = await _characterService.FindCharacterByDisplayName(message.ContactDisplayName, cancellationToken);
             if (receiver == null || !_contactSessionStore.TryGetValue(receiver.MasterId, out var session) ||
                 !_worldSessionStore.TryGetValue(session.WorldId, out _))
             {
                 throw new NotFoundException(nameof(receiver));
             }
 
-            var ignore = await _contactService.FindIgnoreByIdAsync(receiver.MasterId, message.MasterId);
+            var ignore = await _contactService.FindIgnoreByIdAsync(receiver.MasterId, message.MasterId, cancellationToken);
             if (ignore != null)
             {
                 throw new NotAllowedException(nameof(ignore));
             }
 
             // Enforce the recipient's private-chat availability. Denials look like an unknown recipient so presence/privacy is not leaked.
-            var settings = await _contactService.FindContactSettingsAsync(receiver.MasterId);
+            var settings = await _contactService.FindContactSettingsAsync(receiver.MasterId, cancellationToken);
             if (settings != null &&
                 (settings.Availability.Off ||
-                 (settings.Availability.Friends && await _contactService.FindFriendByIdAsync(receiver.MasterId, message.MasterId) == null)))
+                 (settings.Availability.Friends && await _contactService.FindFriendByIdAsync(receiver.MasterId, message.MasterId, cancellationToken) == null)))
             {
                 throw new NotFoundException(nameof(receiver));
             }
 
-            var sender = await _characterService.FindCharacterByIdAsync(message.MasterId);
+            var sender = await _characterService.FindCharacterByIdAsync(message.MasterId, cancellationToken);
             if (sender == null)
             {
                 throw new NotFoundException(nameof(sender));
@@ -57,7 +58,7 @@ namespace Hagalaz.Services.Contacts.Consumers
             await context.Publish(new ContactMessageNotification()
                 {
                     MasterId = receiver.MasterId, MessageLength = message.MessageLength, MessagePayload = message.MessagePayload, Sender = senderDto
-                });
+                }, cancellationToken);
 
             await context.RespondAsync(new AddContactMessageResponse());
         }

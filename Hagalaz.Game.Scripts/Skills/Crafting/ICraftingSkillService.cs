@@ -9,8 +9,8 @@ namespace Hagalaz.Game.Scripts.Skills.Crafting
         void MakeClockwork(ICharacter character);
         void MakeClockworkToy(ICharacter character, int productId);
         Task TryBakePottery(ICharacter character, System.Threading.CancellationToken cancellationToken = default);
-        Task<bool> TryCraftLeather(ICharacter character, IItem resource);
-        Task<bool> TryCutGem(ICharacter character, IItem uncut);
+        Task<bool> TryCraftLeather(ICharacter character, IItem resource, System.Threading.CancellationToken cancellationToken = default);
+        Task<bool> TryCutGem(ICharacter character, IItem uncut, System.Threading.CancellationToken cancellationToken = default);
         Task TryFormPottery(ICharacter character, System.Threading.CancellationToken cancellationToken = default);
         Task TrySpin(ICharacter character, System.Threading.CancellationToken cancellationToken = default);
         Task TryTan(ICharacter character, System.Threading.CancellationToken cancellationToken = default);

@@ -1,5 +1,6 @@
 ﻿using System.Linq;
 using System.Linq.Expressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Logic.Loot;
@@ -46,16 +47,17 @@ namespace Hagalaz.Services.GameWorld.Services
             _lootService = lootService;
         }
 
-        public async Task<IReadOnlyList<OreDto>> FindAllOres() => await _miningOreRepository.FindAll().AsNoTracking().Select(ProjectOre).ToListAsync();
+        public async Task<IReadOnlyList<OreDto>> FindAllOres(CancellationToken cancellationToken = default) =>
+            await _miningOreRepository.FindAll().AsNoTracking().Select(ProjectOre).ToListAsync(cancellationToken);
 
-        public async Task<OreDto?> FindOreByRockId(int rockId) =>
+        public async Task<OreDto?> FindOreByRockId(int rockId, CancellationToken cancellationToken = default) =>
             await _miningOreRepository.FindAll()
                 .Where(o => o.SkillsMiningRockDefinitions.Any(r => r.RockId == rockId))
                 .AsNoTracking()
                 .Select(ProjectOre)
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(cancellationToken);
 
-        public async Task<IReadOnlyList<PickaxeDto>> FindAllPickaxes()
+        public async Task<IReadOnlyList<PickaxeDto>> FindAllPickaxes(CancellationToken cancellationToken = default)
         {
             var rows = await _miningPickaxeRepository.FindAll()
                 .AsNoTracking()
@@ -67,7 +69,7 @@ namespace Hagalaz.Services.GameWorld.Services
                     src.RequiredLevel,
                     src.Type
                 })
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
             return rows.Select(src => new PickaxeDto
             {
                 BaseHarvestChance = (double)src.BaseHarvestChance,
@@ -78,16 +80,16 @@ namespace Hagalaz.Services.GameWorld.Services
             }).ToList();
         }
 
-        public async Task<IReadOnlyList<RockDto>> FindAllRocks() =>
-            await _miningRockRepository.FindAll().AsNoTracking().Select(ProjectRock).ToListAsync();
+        public async Task<IReadOnlyList<RockDto>> FindAllRocks(CancellationToken cancellationToken = default) =>
+            await _miningRockRepository.FindAll().AsNoTracking().Select(ProjectRock).ToListAsync(cancellationToken);
 
-        public async Task<ILootTable?> FindRockLootById(int rockId)
+        public async Task<ILootTable?> FindRockLootById(int rockId, CancellationToken cancellationToken = default)
         {
-            var definition = await _gameObjectService.FindGameObjectDefinitionById(rockId);
+            var definition = await _gameObjectService.FindGameObjectDefinitionById(rockId, cancellationToken);
             return await _lootService.FindGameObjectLootTable(definition.LootTableId);
         }
 
-        public Task<RockDto?> FindRockById(int rockId) =>
-            _miningRockRepository.FindAll().Where(r => r.RockId == rockId).AsNoTracking().Select(ProjectRock).FirstOrDefaultAsync();
+        public Task<RockDto?> FindRockById(int rockId, CancellationToken cancellationToken = default) =>
+            _miningRockRepository.FindAll().Where(r => r.RockId == rockId).AsNoTracking().Select(ProjectRock).FirstOrDefaultAsync(cancellationToken);
     }
 }

@@ -78,7 +78,7 @@ public sealed class WorldReconnectConnectionHandlerTests
         replacementSession.ConnectionId.Returns("replacement-session");
         replacementSession.MasterId.Returns(42u);
         replacementSession.SessionClaimId.Returns("replacement-claim");
-        fixture.Sessions.FindWorldSessionByMasterId(42)
+        fixture.Sessions.FindWorldSessionByMasterId(42, Arg.Any<CancellationToken>())
             .Returns(
                 Task.FromResult<IGameWorldSession?>(oldSession),
                 Task.FromResult<IGameWorldSession?>(replacementSession));
@@ -169,8 +169,8 @@ public sealed class WorldReconnectConnectionHandlerTests
                 CancellationToken.None);
 
             await authentication.DidNotReceive().AuthenticateWorldReconnectAsync(
-                Arg.Any<WorldReconnectAuthenticationRequest>());
-            await sessions.DidNotReceive().FindWorldSessionByMasterId(Arg.Any<uint>());
+                Arg.Any<WorldReconnectAuthenticationRequest>(), Arg.Any<CancellationToken>());
+            await sessions.DidNotReceive().FindWorldSessionByMasterId(Arg.Any<uint>(), Arg.Any<CancellationToken>());
             Assert.AreEqual((byte)6, await ReadByteAsync(output.Reader));
         }
         finally
@@ -570,11 +570,11 @@ public sealed class WorldReconnectConnectionHandlerTests
         var connectionHandler = CreateConnectionHandler(meter);
         var authentication = Substitute.For<IAuthenticationService>();
 #pragma warning disable CA2012 // NSubstitute consumes the configured ValueTask exactly once.
-        authentication.AuthenticateWorldReconnectAsync(Arg.Any<WorldReconnectAuthenticationRequest>())
+        authentication.AuthenticateWorldReconnectAsync(Arg.Any<WorldReconnectAuthenticationRequest>(), Arg.Any<CancellationToken>())
             .Returns(_ => new ValueTask<WorldReconnectAuthenticationResult>(WorldReconnectAuthenticationResult.Success(42)));
 #pragma warning restore CA2012
         var sessions = Substitute.For<IGameSessionService>();
-        sessions.FindWorldSessionByMasterId(42).Returns(Task.FromResult<IGameWorldSession?>(session));
+        sessions.FindWorldSessionByMasterId(42, Arg.Any<CancellationToken>()).Returns(Task.FromResult<IGameWorldSession?>(session));
         var claims = Substitute.For<IGameSessionClaimStore>();
         using var claimLock = new SemaphoreSlim(1, 1);
         var secondClaimAttempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -890,11 +890,11 @@ public sealed class WorldReconnectConnectionHandlerTests
         var connectionHandler = CreateConnectionHandler(metricsMeter);
         var authentication = Substitute.For<IAuthenticationService>();
 #pragma warning disable CA2012 // NSubstitute consumes the configured ValueTask exactly once.
-        authentication.AuthenticateWorldReconnectAsync(Arg.Any<WorldReconnectAuthenticationRequest>())
+        authentication.AuthenticateWorldReconnectAsync(Arg.Any<WorldReconnectAuthenticationRequest>(), Arg.Any<CancellationToken>())
             .Returns(new ValueTask<WorldReconnectAuthenticationResult>(WorldReconnectAuthenticationResult.Success(42)));
 #pragma warning restore CA2012
         var sessions = Substitute.For<IGameSessionService>();
-        sessions.FindWorldSessionByMasterId(42).Returns(Task.FromResult<IGameWorldSession?>(session));
+        sessions.FindWorldSessionByMasterId(42, Arg.Any<CancellationToken>()).Returns(Task.FromResult<IGameWorldSession?>(session));
         var claims = Substitute.For<IGameSessionClaimStore>();
         claims.ExecuteIfOwnerAsync(
                 42,

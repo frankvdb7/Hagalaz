@@ -1,5 +1,6 @@
 ﻿using System.Linq;
 using System.Linq.Expressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services;
@@ -75,21 +76,28 @@ namespace Hagalaz.Services.GameWorld.Services
             _spinDefinitionRepository = spinDefinitionRepository;
         }
 
-        public Task<GemDto?> FindGemByResourceID(int resourceID) => _gemDefinitionRepository.FindAll().Where(g => g.ResourceId == resourceID).AsNoTracking().Select(ProjectGem).FirstOrDefaultAsync();
+        public Task<GemDto?> FindGemByResourceID(int resourceID, CancellationToken cancellationToken = default) =>
+            _gemDefinitionRepository.FindAll().Where(g => g.ResourceId == resourceID).AsNoTracking().Select(ProjectGem).FirstOrDefaultAsync(cancellationToken);
 
-        public Task<LeatherDto?> FindLeatherByProductId(int productID) => _leatherDefinitionRepository.FindAll().Where(e => e.ProductId == productID).AsNoTracking().Select(ProjectLeather).FirstOrDefaultAsync();
+        public Task<LeatherDto?> FindLeatherByProductId(int productID, CancellationToken cancellationToken = default) =>
+            _leatherDefinitionRepository.FindAll().Where(e => e.ProductId == productID).AsNoTracking().Select(ProjectLeather).FirstOrDefaultAsync(cancellationToken);
 
-        public Task<SpinDto?> FindSpinByProductID(int productID) => _spinDefinitionRepository.FindAll().Where(s => s.ProductId == productID).AsNoTracking().Select(ProjectSpin).FirstOrDefaultAsync();
+        public Task<SpinDto?> FindSpinByProductID(int productID, CancellationToken cancellationToken = default) =>
+            _spinDefinitionRepository.FindAll().Where(s => s.ProductId == productID).AsNoTracking().Select(ProjectSpin).FirstOrDefaultAsync(cancellationToken);
 
-        public Task<TanDto?> FindTanByProductID(int productID) => _tanDefinitionRepository.FindAll().Where(s => s.ProductId == productID).AsNoTracking().Select(ProjectTan).FirstOrDefaultAsync();
+        public Task<TanDto?> FindTanByProductID(int productID, CancellationToken cancellationToken = default) =>
+            _tanDefinitionRepository.FindAll().Where(s => s.ProductId == productID).AsNoTracking().Select(ProjectTan).FirstOrDefaultAsync(cancellationToken);
 
-        public Task<PotteryDto?> FindPotteryByProductID(int productID) => _potteryDefinitionRepository.FindAll().Where(p => p.FormedProductId == productID).AsNoTracking().Select(ProjectPottery).FirstOrDefaultAsync();
+        public Task<PotteryDto?> FindPotteryByProductID(int productID, CancellationToken cancellationToken = default) =>
+            _potteryDefinitionRepository.FindAll().Where(p => p.FormedProductId == productID).AsNoTracking().Select(ProjectPottery).FirstOrDefaultAsync(cancellationToken);
 
-        public Task<PotteryDto?> FindPotteryByFinalProductID(int finalProductID) => _potteryDefinitionRepository.FindAll().Where(p => p.BakedProductId == finalProductID).AsNoTracking().Select(ProjectPottery).FirstOrDefaultAsync();
+        public Task<PotteryDto?> FindPotteryByFinalProductID(int finalProductID, CancellationToken cancellationToken = default) =>
+            _potteryDefinitionRepository.FindAll().Where(p => p.BakedProductId == finalProductID).AsNoTracking().Select(ProjectPottery).FirstOrDefaultAsync(cancellationToken);
 
-        public async Task<IReadOnlyList<GemDto>> FindAllGems() => await _gemDefinitionRepository.FindAll().AsNoTracking().Select(ProjectGem).ToListAsync();
+        public async Task<IReadOnlyList<GemDto>> FindAllGems(CancellationToken cancellationToken = default) =>
+            await _gemDefinitionRepository.FindAll().AsNoTracking().Select(ProjectGem).ToListAsync(cancellationToken);
 
-        public async Task<IReadOnlyList<SilverDto>> FindAllSilver() => await _silverDefinitionRepository.FindAll().AsNoTracking()
+        public async Task<IReadOnlyList<SilverDto>> FindAllSilver(CancellationToken cancellationToken = default) => await _silverDefinitionRepository.FindAll().AsNoTracking()
             .Select(src => new SilverDto
             {
                 RequiredLevel = src.RequiredLevel,
@@ -98,16 +106,16 @@ namespace Hagalaz.Services.GameWorld.Services
                 ChildID = src.ChildId,
                 MouldID = src.MouldId
             })
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
-        public async Task<IReadOnlyList<JewelryDto>> FindAllJewelry(JewelryDto.JewelryType jewelryType)
+        public async Task<IReadOnlyList<JewelryDto>> FindAllJewelry(JewelryDto.JewelryType jewelryType, CancellationToken cancellationToken = default)
         {
             var typeValue = Enum.GetName(jewelryType.GetType(), jewelryType);
             var rows = await _jewelryDefinitionRepository.FindAll()
                 .Where(s => s.Type == typeValue)
                 .AsNoTracking()
                 .Select(src => new { src.ChildId, src.Type, src.ResourceId, src.ProductId, src.RequiredLevel, src.Experience })
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
             return rows.Select(src => new JewelryDto
             {
                 ChildID = src.ChildId,
@@ -119,12 +127,16 @@ namespace Hagalaz.Services.GameWorld.Services
             }).ToList();
         }
 
-        public async Task<IReadOnlyList<TanDto>> FindAllTan() => await _tanDefinitionRepository.FindAll().AsNoTracking().Select(ProjectTan).ToListAsync();
+        public async Task<IReadOnlyList<TanDto>> FindAllTan(CancellationToken cancellationToken = default) =>
+            await _tanDefinitionRepository.FindAll().AsNoTracking().Select(ProjectTan).ToListAsync(cancellationToken);
 
-        public async Task<IReadOnlyList<LeatherDto>> FindAllLeather() => await _leatherDefinitionRepository.FindAll().AsNoTracking().Select(ProjectLeather).ToListAsync();
+        public async Task<IReadOnlyList<LeatherDto>> FindAllLeather(CancellationToken cancellationToken = default) =>
+            await _leatherDefinitionRepository.FindAll().AsNoTracking().Select(ProjectLeather).ToListAsync(cancellationToken);
 
-        public async Task<IReadOnlyList<PotteryDto>> FindAllPottery() => await _potteryDefinitionRepository.FindAll().AsNoTracking().Select(ProjectPottery).ToListAsync();
+        public async Task<IReadOnlyList<PotteryDto>> FindAllPottery(CancellationToken cancellationToken = default) =>
+            await _potteryDefinitionRepository.FindAll().AsNoTracking().Select(ProjectPottery).ToListAsync(cancellationToken);
 
-        public async Task<IReadOnlyList<SpinDto>> FindAllSpin() => await _spinDefinitionRepository.FindAll().AsNoTracking().Select(ProjectSpin).ToListAsync();
+        public async Task<IReadOnlyList<SpinDto>> FindAllSpin(CancellationToken cancellationToken = default) =>
+            await _spinDefinitionRepository.FindAll().AsNoTracking().Select(ProjectSpin).ToListAsync(cancellationToken);
     }
 }

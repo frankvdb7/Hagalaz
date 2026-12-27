@@ -38,7 +38,11 @@ namespace Hagalaz.Services.GameWorld.Mediator.Consumers
                     {
                         MasterId = character.MasterId,
                         Settings = new ContactSettingsDto((ContactAvailability)message.NewValue)
-                    });
+                    }, context.CancellationToken);
+                }
+                catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (NotFoundException)
                 {
