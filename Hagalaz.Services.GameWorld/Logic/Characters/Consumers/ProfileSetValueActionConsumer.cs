@@ -11,18 +11,17 @@ public class ProfileSetValueActionConsumer<T>(ICharacterContextAccessor contextA
     : IConsumer<ProfileSetValueAction<T>>
     where T : struct
 {
-    public async Task Consume(ConsumeContext<ProfileSetValueAction<T>> context)
+    public Task Consume(ConsumeContext<ProfileSetValueAction<T>> context)
     {
-        var character = contextAccessor.Context.Character;
-        var message = context.Message;
-        var oldValue = character.Profile.GetValue<T>(message.Key);
-        var newValue = message.Value;
-        if (EqualityComparer<T>.Default.Equals(oldValue, newValue))
+        var profile = contextAccessor.Context.Character.Profile;
+        var (key, value) = context.Message;
+        var oldValue = profile.GetValue<T>(key);
+        if (EqualityComparer<T>.Default.Equals(oldValue, value))
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        character.Profile.SetValue(message.Key, newValue);
-        await context.Publish(new ProfileValueChanged<T>(message.Key, newValue, oldValue), context.CancellationToken);
+        profile.SetValue(key, value);
+        return context.Publish(new ProfileValueChanged<T>(key, value, oldValue), context.CancellationToken);
     }
 }

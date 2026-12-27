@@ -1,4 +1,3 @@
-using System;
 using Hagalaz.Configuration;
 using Hagalaz.Game.Abstractions.Mediator;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
@@ -76,58 +75,20 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
             var book = Owner.Profile.GetValue<PrayerBook>(ProfileConstants.PrayerSettingsBook);
             if (book == PrayerBook.StandardBook && _prayerCatalog.TryGetStandardPrayer(prayerID, out var prayer))
             {
-                TogglePrayer(
-                    prayer,
-                    quickPrayer,
-                    static (prayers, p) => prayers.IsPraying(p),
-                    static (prayers, p) => prayers.ActivatePrayer(p),
-                    static (prayers, p) => prayers.DeactivatePrayer(p),
-                    static (quick, p) => quick.IsQuickPraying(p),
-                    static (quick, p) => quick.ActivateQuickPrayer(p),
-                    static (quick, p) => quick.DeactivateQuickPrayer(p));
+                if (quickPrayer)
+                    Owner.Prayers.QuickPrayer.ToggleQuickPrayer(prayer);
+                else
+                    Owner.Prayers.TogglePrayer(prayer);
             }
             else if (book == PrayerBook.CursesBook && _prayerCatalog.TryGetAncientCurse(prayerID, out var curse))
             {
-                TogglePrayer(
-                    curse,
-                    quickPrayer,
-                    static (prayers, c) => prayers.IsPraying(c),
-                    static (prayers, c) => prayers.ActivatePrayer(c),
-                    static (prayers, c) => prayers.DeactivatePrayer(c),
-                    static (quick, c) => quick.IsQuickPraying(c),
-                    static (quick, c) => quick.ActivateQuickPrayer(c),
-                    static (quick, c) => quick.DeactivateQuickPrayer(c));
+                if (quickPrayer)
+                    Owner.Prayers.QuickPrayer.ToggleQuickPrayer(curse);
+                else
+                    Owner.Prayers.TogglePrayer(curse);
             }
 
             return true;
-        }
-
-        private void TogglePrayer<TPrayer>(
-            TPrayer prayer,
-            bool quickPrayer,
-            Func<IPrayers, TPrayer, bool> isPraying,
-            Action<IPrayers, TPrayer> activate,
-            Action<IPrayers, TPrayer> deactivate,
-            Func<IQuickPrayer, TPrayer, bool> isQuickPraying,
-            Action<IQuickPrayer, TPrayer> activateQuick,
-            Action<IQuickPrayer, TPrayer> deactivateQuick)
-            where TPrayer : struct
-        {
-            if (quickPrayer)
-            {
-                var quick = Owner.Prayers.QuickPrayer;
-                if (isQuickPraying(quick, prayer))
-                    deactivateQuick(quick, prayer);
-                else
-                    activateQuick(quick, prayer);
-                return;
-            }
-
-            var prayers = Owner.Prayers;
-            if (isPraying(prayers, prayer))
-                deactivate(prayers, prayer);
-            else
-                activate(prayers, prayer);
         }
 
         /// <summary>

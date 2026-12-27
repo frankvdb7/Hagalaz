@@ -311,4 +311,31 @@ public sealed class PrayersTests
         Assert.IsFalse(rig.Prayers.IsPraying(NormalPrayer.None));
         Assert.IsFalse(rig.Prayers.IsPraying(AncientCurses.None));
     }
+
+    [TestMethod]
+    public async Task TogglePrayer_AndToggleQuickPrayer_FlipActiveStateForBothBooks()
+    {
+        var rig = await CreateLoadedRigAsync();
+
+        rig.Prayers.TogglePrayer(NormalPrayer.ThickSkin);
+        Assert.IsTrue(rig.Prayers.IsPraying(NormalPrayer.ThickSkin));
+        rig.Prayers.TogglePrayer(NormalPrayer.ThickSkin);
+        Assert.IsFalse(rig.Prayers.IsPraying(NormalPrayer.ThickSkin));
+
+        rig.Prayers.QuickPrayer.ToggleQuickPrayer(NormalPrayer.ThickSkin);
+        Assert.IsTrue(rig.Prayers.QuickPrayer.IsQuickPraying(NormalPrayer.ThickSkin));
+        rig.Prayers.QuickPrayer.ToggleQuickPrayer(NormalPrayer.ThickSkin);
+        Assert.IsFalse(rig.Prayers.QuickPrayer.IsQuickPraying(NormalPrayer.ThickSkin));
+
+        rig.CurrentBook = PrayerBook.CursesBook;
+        rig.Prayers.TogglePrayer(AncientCurses.Turmoil);
+        Assert.IsTrue(rig.Prayers.IsPraying(AncientCurses.Turmoil));
+        rig.Prayers.TogglePrayer(AncientCurses.Turmoil);
+        Assert.IsFalse(rig.Prayers.IsPraying(AncientCurses.Turmoil));
+
+        rig.Prayers.QuickPrayer.ToggleQuickPrayer(AncientCurses.Turmoil);
+        Assert.IsTrue(rig.Prayers.QuickPrayer.IsQuickPraying(AncientCurses.Turmoil));
+        rig.Prayers.QuickPrayer.ToggleQuickPrayer(AncientCurses.Turmoil);
+        Assert.IsFalse(rig.Prayers.QuickPrayer.IsQuickPraying(AncientCurses.Turmoil));
+    }
 }

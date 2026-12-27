@@ -22,7 +22,29 @@ public sealed class ActivePrayerDefinitionSeeder(
         byte RequiredLevel,
         int BaseDrainIntervalMs,
         byte ActivationBit,
-        byte[] DeactivatesSlots);
+        byte[] DeactivatesSlots)
+    {
+        public SkillsActivePrayerDefinition ToEntity()
+        {
+            var book = Book.Value;
+            var slot = SlotIndex;
+            return new SkillsActivePrayerDefinition
+            {
+                PrayerBook = book,
+                SlotIndex = slot,
+                PrayerKey = PrayerKey,
+                RequiredLevel = RequiredLevel,
+                BaseDrainIntervalMs = BaseDrainIntervalMs,
+                ActivationBit = ActivationBit,
+                Deactivations = DeactivatesSlots.Select(targetSlot => new SkillsActivePrayerDeactivation
+                {
+                    PrayerBook = book,
+                    SlotIndex = slot,
+                    DeactivatesSlotIndex = targetSlot
+                }).ToList()
+            };
+        }
+    }
 
     private static readonly byte[] _sapDeactivates = [10, 11, 12, 13, 14, 15, 16, 19];
     private static readonly byte[] _leechDeactivates = [1, 2, 3, 4, 19];
@@ -85,53 +107,26 @@ public sealed class ActivePrayerDefinitionSeeder(
     ];
 
     public static IReadOnlyList<SkillsActivePrayerDefinition> CreateDefinitions() =>
-        _specs.Select(spec =>
-        {
-            var book = spec.Book.ToString();
-            return new SkillsActivePrayerDefinition
-            {
-                PrayerBook = book,
-                SlotIndex = spec.SlotIndex,
-                PrayerKey = spec.PrayerKey,
-                RequiredLevel = spec.RequiredLevel,
-                BaseDrainIntervalMs = spec.BaseDrainIntervalMs,
-                ActivationBit = spec.ActivationBit,
-                Deactivations = spec.DeactivatesSlots.Select(targetSlot => new SkillsActivePrayerDeactivation
-                {
-                    PrayerBook = book,
-                    SlotIndex = spec.SlotIndex,
-                    DeactivatesSlotIndex = targetSlot
-                }).ToList()
-            };
-        }).ToArray();
+        Array.ConvertAll(_specs, static spec => spec.ToEntity());
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
-        var existingKeys = (await context.SkillsActivePrayerDefinitions
-                .AsNoTracking()
-                .Select(definition => new { definition.PrayerBook, definition.SlotIndex })
-                .ToListAsync(cancellationToken))
-            .Select(key => (key.PrayerBook, key.SlotIndex))
-            .ToHashSet();
+        var existingKeys = await context.SkillsActivePrayerDefinitions
+            .AsNoTracking()
+            .Select(d => new { d.PrayerBook, d.SlotIndex })
+            .ToHashSetAsync(cancellationToken);
 
-        var addedCount = 0;
-        foreach (var definition in CreateDefinitions())
-        {
-            if (existingKeys.Contains((definition.PrayerBook, definition.SlotIndex)))
-            {
-                continue;
-            }
-
-            context.SkillsActivePrayerDefinitions.Add(definition);
-            addedCount++;
-        }
-
-        if (addedCount == 0)
+        var missing = _specs
+            .Where(spec => !existingKeys.Contains(new { PrayerBook = spec.Book.Value, spec.SlotIndex }))
+            .Select(static spec => spec.ToEntity())
+            .ToArray();
+        if (missing.Length == 0)
         {
             return;
         }
 
+        context.SkillsActivePrayerDefinitions.AddRange(missing);
         await context.SaveChangesAsync(cancellationToken);
-        logger.LogInformation("Seeded {Count} active prayer definitions.", addedCount);
+        logger.LogInformation("Seeded {Count} active prayer definitions.", missing.Length);
     }
 }

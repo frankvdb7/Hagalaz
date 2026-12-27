@@ -732,6 +732,30 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         }
 
         /// <summary>
+        /// Toggles a standard prayer between active and inactive.
+        /// </summary>
+        /// <param name="prayer">The prayer to toggle.</param>
+        public void TogglePrayer(NormalPrayer prayer)
+        {
+            if (IsPraying(prayer))
+                DeactivatePrayer(prayer);
+            else
+                ActivatePrayer(prayer);
+        }
+
+        /// <summary>
+        /// Toggles an ancient curse between active and inactive.
+        /// </summary>
+        /// <param name="prayer">The curse to toggle.</param>
+        public void TogglePrayer(AncientCurses prayer)
+        {
+            if (IsPraying(prayer))
+                DeactivatePrayer(prayer);
+            else
+                ActivatePrayer(prayer);
+        }
+
+        /// <summary>
         /// Deactivate's all prayers and curses.
         /// </summary>
         public void DeactivateAllPrayers()

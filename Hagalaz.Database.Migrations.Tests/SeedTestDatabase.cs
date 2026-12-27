@@ -31,4 +31,16 @@ internal static class SeedTestDatabase
 
     public static HagalazDbContext CreateContext(MySqlContainer database) =>
         new(new DbContextOptionsBuilder<HagalazDbContext>().UseMySQL(database.GetConnectionString()).Options);
+
+    public static async Task WithContextAsync(MySqlContainer database, Func<HagalazDbContext, Task> action)
+    {
+        await using var context = CreateContext(database);
+        await action(context);
+    }
+
+    public static async Task<T> WithContextAsync<T>(MySqlContainer database, Func<HagalazDbContext, Task<T>> query)
+    {
+        await using var context = CreateContext(database);
+        return await query(context);
+    }
 }

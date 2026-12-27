@@ -28,14 +28,9 @@ public sealed class ActivePrayerCatalogIntegrationTests
 
     [TestMethod]
     [Timeout(120000)]
-    public async Task LoadAsync_ResolvesSeededDefinitionsAfterProviderIsDisposed()
+    public async Task LoadAsync_LoadsSeededCountsAndStandardPrayerAfterProviderIsDisposed()
     {
-        ActivePrayerCatalog catalog;
-        await using (var provider = CreateServiceProvider())
-        {
-            catalog = new ActivePrayerCatalog(provider);
-            await catalog.LoadAsync();
-        }
+        var catalog = await LoadCatalogAsync();
 
         Assert.HasCount(30, catalog.StandardPrayers);
         Assert.HasCount(20, catalog.AncientCurses);
@@ -45,6 +40,13 @@ public sealed class ActivePrayerCatalogIntegrationTests
         Assert.AreEqual(150, piety.BaseDrainIntervalMs);
         Assert.AreEqual(26, piety.ActivationBit);
         Assert.Contains(0, piety.DeactivatesSlots);
+    }
+
+    [TestMethod]
+    [Timeout(120000)]
+    public async Task LoadAsync_ResolvesAncientCurseDefinitionAfterProviderIsDisposed()
+    {
+        var catalog = await LoadCatalogAsync();
 
         var soulSplit = catalog.GetDefinition(AncientCurses.SoulSplit);
         Assert.AreEqual(92, soulSplit.RequiredLevel);
@@ -55,32 +57,21 @@ public sealed class ActivePrayerCatalogIntegrationTests
 
     [TestMethod]
     [Timeout(120000)]
-    public async Task LoadAsync_RejectsInvalidPersistedDrainInterval()
-    {
-        await using (var context = GameWorldTestDatabase.CreateContext(_database!))
-        {
-            await context.SkillsActivePrayerDefinitions
-                .Where(row => row.PrayerBook == nameof(PrayerBook.CursesBook) && row.SlotIndex == 18)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.BaseDrainIntervalMs, 0));
-        }
-
-        try
-        {
-            await using var provider = CreateServiceProvider();
-            var catalog = new ActivePrayerCatalog(provider);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => catalog.LoadAsync());
-        }
-        finally
-        {
-            await using var context = GameWorldTestDatabase.CreateContext(_database!);
-            await context.SkillsActivePrayerDefinitions
-                .Where(row => row.PrayerBook == nameof(PrayerBook.CursesBook) && row.SlotIndex == 18)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.BaseDrainIntervalMs, 200));
-        }
-    }
-
-    private static ServiceProvider CreateServiceProvider() =>
-        GameWorldTestDatabase.CreateServiceProvider(
+    public Task LoadAsync_RejectsInvalidPersistedDrainInterval() =>
+        GameWorldTestDatabase.WithTemporaryMutationAsync(
             _database!,
-            services => services.AddScoped<IActivePrayerDefinitionRepository, ActivePrayerDefinitionRepository>());
+            context => UpdateSoulSplitDrainAsync(context, 0),
+            context => UpdateSoulSplitDrainAsync(context, 200),
+            () => Assert.ThrowsAsync<InvalidOperationException>(LoadCatalogAsync));
+
+    private static Task<int> UpdateSoulSplitDrainAsync(Hagalaz.Data.HagalazDbContext context, int drainMs) =>
+        context.SkillsActivePrayerDefinitions
+            .Where(row => row.PrayerBook == nameof(PrayerBook.CursesBook) && row.SlotIndex == 18)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.BaseDrainIntervalMs, drainMs));
+
+    private static Task<ActivePrayerCatalog> LoadCatalogAsync() =>
+        GameWorldTestDatabase.LoadAfterDisposingProviderAsync(
+            _database!,
+            services => services.AddScoped<IActivePrayerDefinitionRepository, ActivePrayerDefinitionRepository>(),
+            provider => new ActivePrayerCatalog(provider));
 }

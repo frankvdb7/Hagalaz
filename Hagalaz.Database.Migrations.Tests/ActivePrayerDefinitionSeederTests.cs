@@ -47,45 +47,53 @@ public sealed class ActivePrayerDefinitionSeederTests
 
     [TestMethod]
     [Timeout(180000)]
-    public async Task Seed_PreservesRepresentativeValuesAndDoesNotOverwriteOperatorEdits()
+    [DataRow(nameof(PrayerBook.StandardBook), (byte)0, nameof(NormalPrayer.ThickSkin), (byte)1, 1200, (byte)0, "5,12,25,27,28,29")]
+    [DataRow(nameof(PrayerBook.CursesBook), (byte)19, nameof(AncientCurses.Turmoil), (byte)95, 200, (byte)19, "1,2,3,4,10,11,12,13,14,15,16")]
+    public async Task Seed_PreservesRepresentativeDefinitions(
+        string book,
+        byte slot,
+        string expectedKey,
+        byte expectedLevel,
+        int expectedDrainMs,
+        byte expectedBit,
+        string expectedDeactivations)
     {
         await SeedAsync();
 
-        await using (var verify = CreateContext())
-        {
-            var thickSkin = await verify.SkillsActivePrayerDefinitions.AsNoTracking()
-                .Include(row => row.Deactivations)
-                .SingleAsync(row => row.PrayerBook == nameof(PrayerBook.StandardBook) && row.SlotIndex == 0);
-            Assert.AreEqual(nameof(NormalPrayer.ThickSkin), thickSkin.PrayerKey);
-            Assert.AreEqual((byte)1, thickSkin.RequiredLevel);
-            Assert.AreEqual(1200, thickSkin.BaseDrainIntervalMs);
-            Assert.AreEqual((byte)0, thickSkin.ActivationBit);
-            CollectionAssert.AreEquivalent(new byte[] { 5, 12, 25, 27, 28, 29 }, thickSkin.Deactivations.Select(d => d.DeactivatesSlotIndex).ToArray());
+        var row = await SeedTestDatabase.WithContextAsync(
+            _database!,
+            context => context.SkillsActivePrayerDefinitions.AsNoTracking()
+                .Include(definition => definition.Deactivations)
+                .SingleAsync(definition => definition.PrayerBook == book && definition.SlotIndex == slot));
 
-            var turmoil = await verify.SkillsActivePrayerDefinitions.AsNoTracking()
-                .Include(row => row.Deactivations)
-                .SingleAsync(row => row.PrayerBook == nameof(PrayerBook.CursesBook) && row.SlotIndex == 19);
-            Assert.AreEqual(nameof(AncientCurses.Turmoil), turmoil.PrayerKey);
-            Assert.AreEqual((byte)95, turmoil.RequiredLevel);
-            Assert.AreEqual(200, turmoil.BaseDrainIntervalMs);
-            Assert.AreEqual((byte)19, turmoil.ActivationBit);
-            Assert.HasCount(11, turmoil.Deactivations);
-        }
+        Assert.AreEqual(expectedKey, row.PrayerKey);
+        Assert.AreEqual(expectedLevel, row.RequiredLevel);
+        Assert.AreEqual(expectedDrainMs, row.BaseDrainIntervalMs);
+        Assert.AreEqual(expectedBit, row.ActivationBit);
+        Assert.AreEqual(
+            expectedDeactivations,
+            string.Join(',', row.Deactivations.Select(deactivation => deactivation.DeactivatesSlotIndex).Order()));
+    }
 
-        await using (var edit = CreateContext())
-        {
-            await edit.SkillsActivePrayerDefinitions
+    [TestMethod]
+    [Timeout(180000)]
+    public async Task Seed_DoesNotOverwriteOperatorEdits()
+    {
+        await SeedAsync();
+        await SeedTestDatabase.WithContextAsync(
+            _database!,
+            context => context.SkillsActivePrayerDefinitions
                 .Where(row => row.PrayerBook == nameof(PrayerBook.CursesBook) && row.SlotIndex == 19)
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(row => row.RequiredLevel, (byte)96)
-                    .SetProperty(row => row.BaseDrainIntervalMs, 250));
-        }
+                    .SetProperty(row => row.BaseDrainIntervalMs, 250)));
 
         await SeedAsync();
 
-        await using var afterReseed = CreateContext();
-        var editedTurmoil = await afterReseed.SkillsActivePrayerDefinitions.AsNoTracking()
-            .SingleAsync(row => row.PrayerBook == nameof(PrayerBook.CursesBook) && row.SlotIndex == 19);
+        var editedTurmoil = await SeedTestDatabase.WithContextAsync(
+            _database!,
+            context => context.SkillsActivePrayerDefinitions.AsNoTracking()
+                .SingleAsync(row => row.PrayerBook == nameof(PrayerBook.CursesBook) && row.SlotIndex == 19));
         Assert.AreEqual((byte)96, editedTurmoil.RequiredLevel);
         Assert.AreEqual(250, editedTurmoil.BaseDrainIntervalMs);
     }

@@ -201,6 +201,30 @@ namespace Hagalaz.Services.GameWorld.Model.Creatures.Characters
         }
 
         /// <summary>
+        /// Toggles a specific standard prayer in the quick prayer setup.
+        /// </summary>
+        /// <param name="prayer">The prayer to toggle.</param>
+        public void ToggleQuickPrayer(NormalPrayer prayer)
+        {
+            if (IsQuickPraying(prayer))
+                DeactivateQuickPrayer(prayer);
+            else
+                ActivateQuickPrayer(prayer);
+        }
+
+        /// <summary>
+        /// Toggles a specific ancient curse in the quick prayer setup.
+        /// </summary>
+        /// <param name="prayer">The curse to toggle.</param>
+        public void ToggleQuickPrayer(AncientCurses prayer)
+        {
+            if (IsQuickPraying(prayer))
+                DeactivateQuickPrayer(prayer);
+            else
+                ActivateQuickPrayer(prayer);
+        }
+
+        /// <summary>
         /// Deactivates all quick prayers.
         /// </summary>
         private void DeactivateAllQuickPrayers() => Array.Clear(_quickPrayerStatus);
