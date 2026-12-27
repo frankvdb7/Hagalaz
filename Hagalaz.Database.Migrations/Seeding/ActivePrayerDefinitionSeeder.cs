@@ -111,15 +111,7 @@ public sealed class ActivePrayerDefinitionSeeder(
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
-        var existingKeys = await context.SkillsActivePrayerDefinitions
-            .AsNoTracking()
-            .Select(d => new { d.PrayerBook, d.SlotIndex })
-            .ToHashSetAsync(cancellationToken);
-
-        var missing = _specs
-            .Where(spec => !existingKeys.Contains(new { PrayerBook = spec.Book.Value, spec.SlotIndex }))
-            .Select(static spec => spec.ToEntity())
-            .ToArray();
+        var missing = await FindMissingDefinitionsAsync(cancellationToken);
         if (missing.Length == 0)
         {
             return;
@@ -128,5 +120,18 @@ public sealed class ActivePrayerDefinitionSeeder(
         context.SkillsActivePrayerDefinitions.AddRange(missing);
         await context.SaveChangesAsync(cancellationToken);
         logger.LogInformation("Seeded {Count} active prayer definitions.", missing.Length);
+    }
+
+    private async Task<SkillsActivePrayerDefinition[]> FindMissingDefinitionsAsync(CancellationToken cancellationToken)
+    {
+        var existingKeys = await context.SkillsActivePrayerDefinitions
+            .AsNoTracking()
+            .Select(d => new { d.PrayerBook, d.SlotIndex })
+            .ToHashSetAsync(cancellationToken);
+
+        return _specs
+            .Where(spec => !existingKeys.Contains(new { PrayerBook = spec.Book.Value, spec.SlotIndex }))
+            .Select(static spec => spec.ToEntity())
+            .ToArray();
     }
 }
