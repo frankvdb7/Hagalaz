@@ -1,6 +1,4 @@
-﻿using System.Linq;
-using System.Reflection;
-using System.Threading.Tasks;
+﻿using System.Collections.Generic;
 using Hagalaz.Game.Abstractions.Factories;
 using Hagalaz.Game.Abstractions.Model.Maps;
 using Hagalaz.Services.GameWorld.Providers;
@@ -11,30 +9,12 @@ namespace Hagalaz.Services.GameWorld.Factories
     {
         private readonly IServiceDescriptorProvider _serviceDescriptorProvider;
 
-        public AreaScriptMetaDataFactory(IServiceDescriptorProvider serviceDescriptorProvider)
-        {
+        public AreaScriptMetaDataFactory(IServiceDescriptorProvider serviceDescriptorProvider) =>
             _serviceDescriptorProvider = serviceDescriptorProvider;
-        }
-        public async IAsyncEnumerable<(int areaId, Type scriptType)> GetScripts()
-        {
-            await Task.CompletedTask;
-            var type = typeof(IAreaScript);
-            var scriptTypes = _serviceDescriptorProvider.GetServiceDescriptors()
-                .Where(x => x.ServiceType.IsAssignableTo(type))
-                .Select(x => (ScriptType: x.ImplementationType, MetaData: x.ImplementationType?.GetCustomAttribute<AreaScriptMetaDataAttribute>()));
 
-            foreach (var (scriptType, metaData) in scriptTypes)
-            {
-                if (scriptType is null || metaData is null)
-                {
-                    continue;
-                }
-
-                foreach (var areaId in metaData.AreaIds)
-                {
-                    yield return (areaId, scriptType);
-                }
-            }
-        }
+        public IAsyncEnumerable<(int areaId, Type scriptType)> GetScripts() =>
+            ScriptMetaDataFactory.GetScriptsAsync<IAreaScript, AreaScriptMetaDataAttribute>(
+                _serviceDescriptorProvider,
+                metaData => metaData.AreaIds);
     }
 }

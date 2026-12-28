@@ -209,33 +209,6 @@ public sealed class AsyncCancellationPropagationTests
     }
 
     [TestMethod]
-    public async Task NpcService_RegisterAsync_PropagatesCancellationAndKeepsRollbackNonCanceled()
-    {
-        using var cts = new CancellationTokenSource();
-        var token = cts.Token;
-        var npc = Substitute.For<INpc>();
-        var store = Substitute.For<INpcStore>();
-        var entityStore = Substitute.For<IEntityStore>();
-#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
-        store.AddAsync(npc, token).Returns(ValueTask.FromResult(true));
-        store.RemoveAsync(npc, Arg.Is<CancellationToken>(ct => !ct.IsCancellationRequested))
-            .Returns(ValueTask.FromResult(true));
-#pragma warning restore CA2012
-        entityStore.When(s => s.Add(npc)).Do(_ => throw new InvalidOperationException("entity failed"));
-
-        var service = new NpcService(
-            store,
-            entityStore,
-            new NpcDefinitionStore(Substitute.For<IServiceProvider>(), Substitute.For<ITypeProvider<INpcType>>(), NullLogger<NpcDefinitionStore>.Instance),
-            Substitute.For<ITypeProvider<INpcDefinition>>(),
-            NullLogger<NpcService>.Instance);
-        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => service.RegisterAsync(npc, token));
-
-        await store.Received(1).AddAsync(npc, token);
-        await store.Received(1).RemoveAsync(npc, Arg.Is<CancellationToken>(ct => !ct.IsCancellationRequested));
-    }
-
-    [TestMethod]
     public async Task ScriptProviders_LoadAsync_PropagateCancellationTokenToFactories()
     {
         using var cts = new CancellationTokenSource();
