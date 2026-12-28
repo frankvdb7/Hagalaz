@@ -34,22 +34,13 @@ namespace Hagalaz.Services.GameWorld.Providers
         {
             using var scope = _serviceProvider.CreateScope();
             var scriptFactories = scope.ServiceProvider.GetServices<IFamiliarScriptFactory>();
-            foreach (var factory in scriptFactories)
-            {
-                await foreach (var (scriptId, scriptType) in factory.GetScripts(cancellationToken))
-                {
-                    if (_scripts.TryAdd(scriptId, scriptType))
-                    {
-                        _logger.LogTrace("Added familiar script '{Id}' '{Type}'", scriptId, scriptType.FullName);
-                    }
-                    else
-                    {
-                        _logger.LogWarning("Duplicate familiar script '{Id}' '{Type}'", scriptId, scriptType.FullName);
-                    }
-                }
-            }
-
-            _logger.LogInformation("Loaded {Count} familiar scripts", _scripts.Count);
+            await ScriptProviderLoader.LoadAsync(
+                _scripts,
+                scriptFactories,
+                static (factory, ct) => factory.GetScripts(ct),
+                _logger,
+                "familiar",
+                cancellationToken);
         }
     }
 }

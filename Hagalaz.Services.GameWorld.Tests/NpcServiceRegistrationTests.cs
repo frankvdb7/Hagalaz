@@ -28,6 +28,26 @@ public sealed class NpcServiceRegistrationTests
     }
 
     [TestMethod]
+    public async Task RegisterAsync_WhenStoreAddIsCanceled_DestroysNpcWithoutStoreRemove()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var store = Substitute.For<INpcStore>();
+        var npc = CreateNpc();
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        store.AddAsync(npc, cts.Token).Returns(ValueTask.FromCanceled<bool>(cts.Token));
+#pragma warning restore CA2012
+        var service = CreateService(store);
+
+        await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => service.RegisterAsync(npc, cts.Token));
+
+        npc.Received(1).Destroy();
+#pragma warning disable CA2012 // NSubstitute verifies ValueTask-returning members through the call specification.
+        await store.DidNotReceive().RemoveAsync(Arg.Any<INpc>(), Arg.Any<CancellationToken>());
+#pragma warning restore CA2012
+    }
+
+    [TestMethod]
     public async Task Register_WhenInitializationCompletesSynchronously_PublishesTheNpcAndInitializesIt()
     {
         var store = new NpcStore();

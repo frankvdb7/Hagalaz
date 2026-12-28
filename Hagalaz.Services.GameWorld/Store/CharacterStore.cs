@@ -128,12 +128,7 @@ namespace Hagalaz.Services.GameWorld.Store
         {
             using (await _lock.ReaderLockAsync(cancellationToken))
             {
-                if (index < 1 || index > _characters.Capacity)
-                {
-                    return null;
-                }
-
-                return _characters[index];
+                return index < 1 || index > _characters.Capacity ? null : _characters[index];
             }
         }
     }

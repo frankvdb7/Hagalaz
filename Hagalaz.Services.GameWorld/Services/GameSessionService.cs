@@ -93,7 +93,18 @@ namespace Hagalaz.Services.GameWorld.Services
                 return (await _sessions.FindWorldSessionByMasterId(masterId, cancellationToken), false);
             }
 
-            if (await _sessions.FindPendingWorldSessionPreviousClaimId(createdSession, cancellationToken) != null)
+            string? previousClaimId;
+            try
+            {
+                previousClaimId = await _sessions.FindPendingWorldSessionPreviousClaimId(createdSession, cancellationToken);
+            }
+            catch (Exception)
+            {
+                await _sessions.TryRemovePendingWorldSession(createdSession);
+                throw;
+            }
+
+            if (previousClaimId != null)
             {
                 // The existing lobby claim remains authoritative while world
                 // initialization is pending. CommitWorldSession transfers it
@@ -124,7 +135,7 @@ namespace Hagalaz.Services.GameWorld.Services
                 throw;
             }
 
-            await _sessions.TryRemovePendingWorldSession(createdSession, cancellationToken);
+            await _sessions.TryRemovePendingWorldSession(createdSession);
             return (await _sessions.FindWorldSessionByMasterId(masterId, cancellationToken), false);
         }
 

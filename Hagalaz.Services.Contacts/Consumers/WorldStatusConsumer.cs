@@ -57,8 +57,7 @@ namespace Hagalaz.Services.Contacts.Consumers
             await _contactSessionService.RemoveWorldSessions(
                 message.Id,
                 message.InstanceId,
-                message.Generation,
-                context.CancellationToken);
+                message.Generation);
 
             if (update.IsAvailable)
             {

@@ -38,25 +38,13 @@ namespace Hagalaz.Services.GameWorld.Providers
                 : _defaultScript;
         }
 
-        public async Task LoadAsync(CancellationToken cancellationToken = default)
-        {
-            var itemScriptFactories = _serviceScope.ServiceProvider.GetRequiredService<IEnumerable<IItemScriptFactory>>();
-            foreach (var factory in itemScriptFactories)
-            {
-                await foreach (var (id, type) in factory.GetScripts(cancellationToken))
-                {
-                    if (_scripts.TryAdd(id, type))
-                    {
-                        _logger.LogTrace("Added item script '{Id}' '{Type}'", id, type.FullName);
-                    }
-                    else
-                    {
-                        _logger.LogWarning("Duplicate item script '{Id}' '{Type}'", id, type.FullName);
-                    }
-                }
-            }
-
-            _logger.LogInformation("Loaded {Count} item scripts", _scripts.Count);
-        }
+        public Task LoadAsync(CancellationToken cancellationToken = default) =>
+            ScriptProviderLoader.LoadAsync(
+                _scripts,
+                _serviceScope.ServiceProvider.GetRequiredService<IEnumerable<IItemScriptFactory>>(),
+                static (factory, ct) => factory.GetScripts(ct),
+                _logger,
+                "item",
+                cancellationToken);
     }
 }

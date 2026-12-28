@@ -34,7 +34,7 @@ namespace Hagalaz.Services.Contacts.Tests
 
             await ConsumeOfflineAsync(worldId, "instance-a", 1);
 
-            await _contactSessionService.Received(1).RemoveWorldSessions(worldId, "instance-a", 1, Arg.Any<CancellationToken>());
+            await _contactSessionService.Received(1).RemoveWorldSessions(worldId, "instance-a", 1);
             Assert.IsFalse(_worldSessions.TryGetValue(worldId, out _));
         }
 
@@ -49,7 +49,7 @@ namespace Hagalaz.Services.Contacts.Tests
 
             Assert.IsTrue(_worldSessions.TryGetValue(worldId, out var replacement));
             Assert.AreEqual("instance-b", replacement!.InstanceId);
-            await _contactSessionService.Received(1).RemoveWorldSessions(worldId, "instance-a", 1, Arg.Any<CancellationToken>());
+            await _contactSessionService.Received(1).RemoveWorldSessions(worldId, "instance-a", 1);
         }
 
         [TestMethod]

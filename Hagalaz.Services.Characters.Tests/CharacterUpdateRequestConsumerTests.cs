@@ -598,7 +598,25 @@ public sealed class CharacterUpdateRequestConsumerTests
         await SeedCharacterAsync(databaseName);
 
         await using var dbContext = CreateContext(databaseName);
-        var spyUnitOfWork = new CancellationSpyUnitOfWork(new CharacterUnitOfWork(dbContext));
+        var innerUnitOfWork = new CharacterUnitOfWork(dbContext);
+        CancellationToken? observedFindHouseToken = null;
+        CancellationToken? observedCommitToken = null;
+        var commitCount = 0;
+        var resetCount = 0;
+        var spyUnitOfWork = new DelegatingCharacterUnitOfWork(
+            innerUnitOfWork,
+            commit: ct =>
+            {
+                observedCommitToken = ct;
+                commitCount++;
+                return innerUnitOfWork.CommitAsync(ct);
+            },
+            onReset: () => resetCount++,
+            findHouse: (masterId, ct) =>
+            {
+                observedFindHouseToken = ct;
+                return innerUnitOfWork.FindHouseAsync(masterId, ct);
+            });
         var consumer = new UpdateCharacterRequestConsumer(spyUnitOfWork);
 
         using var cts = new CancellationTokenSource();
@@ -612,10 +630,10 @@ public sealed class CharacterUpdateRequestConsumerTests
 
         await consumer.Consume(context);
 
-        Assert.AreEqual(cts.Token, spyUnitOfWork.ObservedFindHouseToken);
-        Assert.AreEqual(cts.Token, spyUnitOfWork.ObservedCommitToken);
-        Assert.AreEqual(1, spyUnitOfWork.CommitCount);
-        Assert.AreEqual(0, spyUnitOfWork.ResetCount);
+        Assert.AreEqual(cts.Token, observedFindHouseToken);
+        Assert.AreEqual(cts.Token, observedCommitToken);
+        Assert.AreEqual(1, commitCount);
+        Assert.AreEqual(0, resetCount);
 
         using var canceledCts = new CancellationTokenSource();
         canceledCts.Cancel();
@@ -626,59 +644,8 @@ public sealed class CharacterUpdateRequestConsumerTests
 
         await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => consumer.Consume(canceledContext));
 
-        Assert.AreEqual(1, spyUnitOfWork.CommitCount);
-        Assert.AreEqual(1, spyUnitOfWork.ResetCount);
-    }
-
-    private sealed class CancellationSpyUnitOfWork(ICharacterUnitOfWork inner) : ICharacterUnitOfWork
-    {
-        public CancellationToken? ObservedFindHouseToken { get; private set; }
-        public CancellationToken? ObservedCommitToken { get; private set; }
-        public int CommitCount { get; private set; }
-        public int ResetCount { get; private set; }
-
-        public ICharacterRepository CharacterRepository => inner.CharacterRepository;
-        public ICharacterStatisticsRepository CharacterStatisticsRepository => inner.CharacterStatisticsRepository;
-        public ICharacterItemRepository CharacterItemRepository => inner.CharacterItemRepository;
-        public ICharacterLookRepository CharacterLookRepository => inner.CharacterLookRepository;
-        public ICharacterItemLookRepository CharacterItemLookRepository => inner.CharacterItemLookRepository;
-        public ICharacterFamiliarRepository CharacterFamiliarRepository => inner.CharacterFamiliarRepository;
-        public ICharacterMusicRepository CharacterMusicRepository => inner.CharacterMusicRepository;
-        public ICharacterMusicPlaylistRepository CharacterMusicPlaylistRepository => inner.CharacterMusicPlaylistRepository;
-        public ICharacterFarmingRepository CharacterFarmingRepository => inner.CharacterFarmingRepository;
-        public ICharacterSlayerRepository CharacterSlayerRepository => inner.CharacterSlayerRepository;
-        public ICharacterNotesRepository CharacterNotesRepository => inner.CharacterNotesRepository;
-        public ICharacterProfileRepository CharacterProfileRepository => inner.CharacterProfileRepository;
-        public ICharacterStateRepository CharacterStateRepository => inner.CharacterStateRepository;
-
-        public Task<CharacterHouse?> FindHouseAsync(uint masterId, CancellationToken cancellationToken = default)
-        {
-            ObservedFindHouseToken = cancellationToken;
-            return inner.FindHouseAsync(masterId, cancellationToken);
-        }
-
-        public void Add<TEntity>(TEntity entity) where TEntity : class => inner.Add(entity);
-        public void Remove<TEntity>(TEntity entity) where TEntity : class => inner.Remove(entity);
-
-        public void Reset()
-        {
-            ResetCount++;
-            inner.Reset();
-        }
-
-        public Task<TResult> ExecuteConsistentReadAsync<TResult>(
-            Func<CancellationToken, Task<TResult>> operation,
-            CancellationToken cancellationToken = default) =>
-            inner.ExecuteConsistentReadAsync(operation, cancellationToken);
-
-        public ValueTask RollbackAsync() => inner.RollbackAsync();
-
-        public ValueTask CommitAsync(CancellationToken cancellationToken = default)
-        {
-            ObservedCommitToken = cancellationToken;
-            CommitCount++;
-            return inner.CommitAsync(cancellationToken);
-        }
+        Assert.AreEqual(1, commitCount);
+        Assert.AreEqual(1, resetCount);
     }
 
     private static UpdateCharacterRequest CreateRequest() => new(

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Threading;
 using System.Threading.Tasks;
 using MassTransit;
 using MassTransit.Mediator;
@@ -34,8 +33,9 @@ namespace Hagalaz.Services.Authorization.Controllers
         }
 
         [HttpPost("~/connect/token"), Produces("application/json"), IgnoreAntiforgeryToken]
-        public async Task<IActionResult> Exchange(CancellationToken cancellationToken)
+        public async Task<IActionResult> Exchange()
         {
+            var cancellationToken = HttpContext.RequestAborted;
             var request = HttpContext.GetOpenIddictServerRequest() ?? throw new InvalidOperationException("The OpenID Connect request cannot be retrieved.");
             if (request.IsPasswordGrantType())
             {

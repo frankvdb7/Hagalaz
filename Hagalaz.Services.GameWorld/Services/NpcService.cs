@@ -35,7 +35,16 @@ namespace Hagalaz.Services.GameWorld.Services
         public async Task RegisterAsync(INpc npc, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(npc);
-            var added = await _npcStore.AddAsync(npc, cancellationToken);
+            bool added;
+            try
+            {
+                added = await _npcStore.AddAsync(npc, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                DestroyAfterFailedRegistration(npc);
+                throw;
+            }
 
             if (!added)
             {

@@ -26,17 +26,7 @@ public sealed class WorldStatusServiceShutdownTests
         var events = new List<string>();
         var onlinePublished = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var offlinePublished = new TaskCompletionSource<WorldOfflineMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var bus = Substitute.For<IBus>();
-        var mediator = Substitute.For<IGameMediator>();
-        var identity = new WorldInstanceIdentity();
-        var lifecycle = new WorldLifecycleState();
-        lifecycle.MarkCompleted();
-        var onlineMessage = CreateOnlineMessage(identity);
-
-#pragma warning disable CA2012
-        mediator.GetResponseAsync<WorldStatusRequest, WorldOnlineMessage>(Arg.Any<WorldStatusRequest>(), Arg.Any<CancellationToken>())
-            .Returns(new ValueTask<WorldOnlineMessage>(onlineMessage));
-#pragma warning restore CA2012
+        var (bus, mediator, identity, lifecycle, onlineMessage) = CreateWorldStatusFixture();
         bus.Publish(Arg.Any<WorldOnlineMessage>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
@@ -120,17 +110,7 @@ public sealed class WorldStatusServiceShutdownTests
     public async Task RegistrationPublicationFailure_DoesNotMarkWorldReadyOrPublishOffline()
     {
         var onlinePublishStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var bus = Substitute.For<IBus>();
-        var mediator = Substitute.For<IGameMediator>();
-        var identity = new WorldInstanceIdentity();
-        var lifecycle = new WorldLifecycleState();
-        lifecycle.MarkCompleted();
-        var onlineMessage = CreateOnlineMessage(identity);
-
-#pragma warning disable CA2012
-        mediator.GetResponseAsync<WorldStatusRequest, WorldOnlineMessage>(Arg.Any<WorldStatusRequest>(), Arg.Any<CancellationToken>())
-            .Returns(new ValueTask<WorldOnlineMessage>(onlineMessage));
-#pragma warning restore CA2012
+        var (bus, mediator, identity, lifecycle, onlineMessage) = CreateWorldStatusFixture();
         bus.Publish(Arg.Any<WorldOnlineMessage>(), Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
@@ -153,6 +133,21 @@ public sealed class WorldStatusServiceShutdownTests
 
         await host.StopAsync();
         await bus.DidNotReceiveWithAnyArgs().Publish(default(WorldOfflineMessage)!);
+    }
+
+    private static (IBus Bus, IGameMediator Mediator, WorldInstanceIdentity Identity, WorldLifecycleState Lifecycle, WorldOnlineMessage OnlineMessage) CreateWorldStatusFixture()
+    {
+        var bus = Substitute.For<IBus>();
+        var mediator = Substitute.For<IGameMediator>();
+        var identity = new WorldInstanceIdentity();
+        var lifecycle = new WorldLifecycleState();
+        lifecycle.MarkCompleted();
+        var onlineMessage = CreateOnlineMessage(identity);
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        mediator.GetResponseAsync<WorldStatusRequest, WorldOnlineMessage>(Arg.Any<WorldStatusRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<WorldOnlineMessage>(onlineMessage));
+#pragma warning restore CA2012
+        return (bus, mediator, identity, lifecycle, onlineMessage);
     }
 
     private static void AddWorldStatusCoreServices(

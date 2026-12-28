@@ -49,6 +49,44 @@ public sealed class GameSessionServiceTests
     }
 
     [TestMethod]
+    public async Task TryAddWorldSession_WhenPreviousClaimLookupCanceledAfterReservation_RemovesPendingReservation()
+    {
+        using var cts = new CancellationTokenSource();
+        var token = cts.Token;
+        var sessions = Substitute.For<IGameSessionStore>();
+        var claims = Substitute.For<IGameSessionClaimStore>();
+        var factory = Substitute.For<IGameSessionFactory>();
+        var worldSession = Substitute.For<IGameWorldSession>();
+        worldSession.MasterId.Returns(42u);
+        worldSession.ConnectionId.Returns("world-connection");
+        worldSession.SessionClaimId.Returns("world-claim");
+
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        sessions.FindByMasterId(42u, token).Returns(ValueTask.FromResult<IGameSession?>(null));
+        claims.AllocateSessionGenerationAsync(42u, token).Returns(Task.FromResult(5L));
+        factory.CreateWorld(42u, "world-connection", 5L).Returns(worldSession);
+        sessions.TryReserveWorldSession(worldSession, "lobby-claim", token).Returns(ValueTask.FromResult(true));
+        sessions.FindPendingWorldSessionPreviousClaimId(worldSession, token)
+            .Returns(_ =>
+            {
+                cts.Cancel();
+                return ValueTask.FromCanceled<string?>(token);
+            });
+        sessions.TryRemovePendingWorldSession(worldSession, CancellationToken.None).Returns(ValueTask.FromResult(true));
+#pragma warning restore CA2012
+
+        var service = GameSessionTestDependencies.CreateService(
+            sessions, Substitute.For<IGameSessionAbortState>(), factory, claims, Substitute.For<IGameSessionConnectionTerminator>());
+
+        await Assert.ThrowsExactlyAsync<TaskCanceledException>(() =>
+            service.TryAddWorldSession(42u, "world-connection", "lobby-claim", token));
+
+#pragma warning disable CA2012 // NSubstitute verifies ValueTask-returning members through the call specification.
+        await sessions.Received(1).TryRemovePendingWorldSession(worldSession, CancellationToken.None);
+#pragma warning restore CA2012
+    }
+
+    [TestMethod]
     public async Task GameSessionStore_PendingAbortBlocksConnectionIdReuse()
     {
         var store = new GameSessionStore();

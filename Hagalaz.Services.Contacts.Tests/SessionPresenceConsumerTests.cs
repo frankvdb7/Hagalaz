@@ -29,14 +29,14 @@ public sealed class SessionPresenceConsumerTests
     {
         var service = Substitute.For<IContactSessionService>();
         service
-            .RemoveSession(42, 1, "world-a", Arg.Any<CancellationToken>())
+            .RemoveSession(42, 1, "world-a")
             .Returns(Task.CompletedTask);
         var consumer = new WorldUserSignInOutConsumer(service);
         var context = CreateContext(new WorldUserSignOutMessage(42, 1, 1, "world-a"));
 
         await consumer.Consume(context);
 
-        await service.Received(1).RemoveSession(42, 1, "world-a", Arg.Any<CancellationToken>());
+        await service.Received(1).RemoveSession(42, 1, "world-a");
     }
 
     [TestMethod]
@@ -59,14 +59,14 @@ public sealed class SessionPresenceConsumerTests
     {
         var service = Substitute.For<IContactSessionService>();
         service
-            .RemoveSession(42, 1, "lobby-a", Arg.Any<CancellationToken>())
+            .RemoveSession(42, 1, "lobby-a")
             .Returns(Task.CompletedTask);
         var consumer = new LobbyUserSignInOutConsumer(service);
         var context = CreateContext(new LobbyUserSignOutMessage(42, 1, 1, "lobby-a"));
 
         await consumer.Consume(context);
 
-        await service.Received(1).RemoveSession(42, 1, "lobby-a", Arg.Any<CancellationToken>());
+        await service.Received(1).RemoveSession(42, 1, "lobby-a");
     }
 
     private static ConsumeContext<TMessage> CreateContext<TMessage>(TMessage message)

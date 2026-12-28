@@ -288,22 +288,8 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<bool> TryBeginPendingSessionAbort(IGameSession expectedSession, CancellationToken cancellationToken = default)
-    {
-        using (await _lock.WriterLockAsync(cancellationToken))
-        {
-            if (!_slots.TryGetValue(expectedSession.ConnectionId, out var slot) ||
-                slot.PendingAbort is not { } pendingAbort ||
-                !ReferenceEquals(pendingAbort.Session, expectedSession) ||
-                pendingAbort.IsProcessing)
-            {
-                return false;
-            }
-
-            pendingAbort.IsProcessing = true;
-            return true;
-        }
-    }
+    public ValueTask<bool> TryBeginPendingSessionAbort(IGameSession expectedSession, CancellationToken cancellationToken = default) =>
+        TrySetPendingSessionAbortProcessing(expectedSession, isProcessing: true, cancellationToken);
 
     public async ValueTask<bool> TryRemovePendingSessionAbort(IGameSession expectedSession, CancellationToken cancellationToken = default)
     {
@@ -323,19 +309,22 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<bool> TryReleasePendingSessionAbort(IGameSession expectedSession, CancellationToken cancellationToken = default)
+    public ValueTask<bool> TryReleasePendingSessionAbort(IGameSession expectedSession, CancellationToken cancellationToken = default) =>
+        TrySetPendingSessionAbortProcessing(expectedSession, isProcessing: false, cancellationToken);
+
+    private async ValueTask<bool> TrySetPendingSessionAbortProcessing(IGameSession expectedSession, bool isProcessing, CancellationToken cancellationToken)
     {
         using (await _lock.WriterLockAsync(cancellationToken))
         {
             if (!_slots.TryGetValue(expectedSession.ConnectionId, out var slot) ||
                 slot.PendingAbort is not { } pendingAbort ||
                 !ReferenceEquals(pendingAbort.Session, expectedSession) ||
-                !pendingAbort.IsProcessing)
+                pendingAbort.IsProcessing == isProcessing)
             {
                 return false;
             }
 
-            pendingAbort.IsProcessing = false;
+            pendingAbort.IsProcessing = isProcessing;
             return true;
         }
     }

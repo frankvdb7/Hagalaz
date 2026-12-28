@@ -24,86 +24,72 @@ namespace Hagalaz.Services.Contacts.Services
             _stringLocalizer = stringLocalizer;
         }
 
-        public async Task AddLobbySession(
+        public Task AddLobbySession(
             int worldId,
             string worldInstanceId,
             long worldGeneration,
             uint masterId,
             long sessionGeneration,
             string connectionId,
-            CancellationToken cancellationToken = default)
-        {
-            if (!_worlds.TryGetAvailableExact(worldId, worldInstanceId, worldGeneration, out _))
-            {
-                return;
-            }
-
-            var character = await _characterService.FindCharacterByIdAsync(masterId, cancellationToken);
-            if (character == null)
-            {
-                return;
-            }
-            var worldName = _stringLocalizer["Lobby"];
-            var session = new ContactSessionContext
-            (
-                masterId,
+            CancellationToken cancellationToken = default) =>
+            AddSessionAsync(
                 worldId,
-                worldName,
+                worldInstanceId,
+                worldGeneration,
+                masterId,
                 sessionGeneration,
                 connectionId,
-                worldInstanceId,
-                worldGeneration
-            );
-            if (!_contacts.TrySetNewerSession(session, out var acceptedSession))
-            {
-                return;
-            }
+                _ => _stringLocalizer["Lobby"],
+                cancellationToken);
 
-            if (!_worlds.TryGetAvailableExact(worldId, worldInstanceId, worldGeneration, out _))
-            {
-                _contacts.TryRemoveExact(session);
-                return;
-            }
-            await _publishEndpoint.Publish(new ContactSignInMessage(new ContactDto
-            {
-                MasterId = masterId,
-                DisplayName = character.DisplayName,
-                PreviousDisplayName = character.PreviousDisplayName,
-                WorldId = worldId,
-                WorldName = worldName
-            }, acceptedSession.SessionGeneration, acceptedSession.ConnectionId), cancellationToken);
-        }
-
-        public async Task AddWorldSession(
+        public Task AddWorldSession(
             int worldId,
             string worldInstanceId,
             long worldGeneration,
             uint masterId,
             long sessionGeneration,
             string connectionId,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            AddSessionAsync(
+                worldId,
+                worldInstanceId,
+                worldGeneration,
+                masterId,
+                sessionGeneration,
+                connectionId,
+                world => world.WorldName,
+                cancellationToken);
+
+        private async Task AddSessionAsync(
+            int worldId,
+            string worldInstanceId,
+            long worldGeneration,
+            uint masterId,
+            long sessionGeneration,
+            string connectionId,
+            Func<WorldSessionContext, string> resolveWorldName,
+            CancellationToken cancellationToken)
         {
             if (!_worlds.TryGetAvailableExact(worldId, worldInstanceId, worldGeneration, out var world))
             {
                 return;
             }
 
-            var worldName = world.WorldName;
+            var worldName = resolveWorldName(world);
             var character = await _characterService.FindCharacterByIdAsync(masterId, cancellationToken);
             if (character == null)
             {
                 return;
             }
-            var session = new ContactSessionContext
-            (
+
+            var session = new ContactSessionContext(
                 masterId,
                 worldId,
                 worldName,
                 sessionGeneration,
                 connectionId,
                 worldInstanceId,
-                worldGeneration
-            );
+                worldGeneration);
             if (!_contacts.TrySetNewerSession(session, out var acceptedSession))
             {
                 return;
@@ -114,6 +100,7 @@ namespace Hagalaz.Services.Contacts.Services
                 _contacts.TryRemoveExact(session);
                 return;
             }
+
             await _publishEndpoint.Publish(new ContactSignInMessage(new ContactDto
             {
                 MasterId = masterId,
@@ -121,30 +108,30 @@ namespace Hagalaz.Services.Contacts.Services
                 PreviousDisplayName = character.PreviousDisplayName,
                 WorldId = worldId,
                 WorldName = worldName
-            }, acceptedSession.SessionGeneration, acceptedSession.ConnectionId), cancellationToken);
+            }, acceptedSession.SessionGeneration, acceptedSession.ConnectionId));
         }
 
-        public async Task RemoveSession(uint masterId, long sessionGeneration, string connectionId, CancellationToken cancellationToken = default)
+        public async Task RemoveSession(uint masterId, long sessionGeneration, string connectionId)
         {
             if (!_contacts.TryRemoveExact(masterId, sessionGeneration, connectionId))
             {
                 return;
             }
 
-            await PublishSignOut(masterId, sessionGeneration, connectionId, cancellationToken);
+            await PublishSignOut(masterId, sessionGeneration, connectionId);
         }
 
-        public async Task RemoveWorldSessions(int worldId, string worldInstanceId, long worldGeneration, CancellationToken cancellationToken = default)
+        public async Task RemoveWorldSessions(int worldId, string worldInstanceId, long worldGeneration)
         {
             foreach (var session in _contacts.RemoveSessionsForWorld(worldId, worldInstanceId, worldGeneration))
             {
-                await PublishSignOut(session.MasterId, session.SessionGeneration, session.ConnectionId, cancellationToken);
+                await PublishSignOut(session.MasterId, session.SessionGeneration, session.ConnectionId);
             }
         }
 
-        private async Task PublishSignOut(uint masterId, long sessionGeneration, string connectionId, CancellationToken cancellationToken)
+        private async Task PublishSignOut(uint masterId, long sessionGeneration, string connectionId)
         {
-            var character = await _characterService.FindCharacterByIdAsync(masterId, cancellationToken);
+            var character = await _characterService.FindCharacterByIdAsync(masterId);
             if (character == null)
             {
                 return;
@@ -154,7 +141,7 @@ namespace Hagalaz.Services.Contacts.Services
                 MasterId = masterId,
                 DisplayName = character.DisplayName,
                 PreviousDisplayName = character.PreviousDisplayName
-            }, sessionGeneration, connectionId), cancellationToken);
+            }, sessionGeneration, connectionId));
         }
     }
 }

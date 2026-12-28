@@ -50,61 +50,21 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Mining
         [TestMethod]
         public async Task MiningRocks_WhenTargetIsReplacedDuringSetup_DoesNotQueueMiningTask()
         {
-            var miningService = Substitute.For<IMiningService>();
-            var taskService = Substitute.For<IRsTaskService>();
-            var characterStore = Substitute.For<ICharacterStore>();
-            var entityService = Substitute.For<IEntityService>();
-            var serviceProvider = Substitute.For<IServiceProvider>();
-            serviceProvider.GetService(typeof(IEntityService)).Returns(entityService);
-            var character = Substitute.For<ICharacter>();
-            character.ServiceProvider.Returns(serviceProvider);
-
-            var rocks = Substitute.For<IGameObject>();
-            var handle = new EntityHandle<IGameObject>(11, 1);
-            rocks.Handle.Returns(handle);
-            rocks.Id.Returns(1);
-            var isLive = true;
-            entityService.TryResolve(handle, out Arg.Any<IGameObject>()!).Returns(callInfo =>
-            {
-                if (!isLive)
-                {
-                    callInfo[1] = null;
-                    return false;
-                }
-
-                callInfo[1] = rocks;
-                return true;
-            });
-
+            const int rockId = 1;
+            var setup = CreateMiningRocksSetup(11, rockId);
             var rockLookup = new TaskCompletionSource<RockDto?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            miningService.FindRockById(rocks.Id, Arg.Any<CancellationToken>()).Returns(rockLookup.Task);
-            miningService.FindOreByRockId(rocks.Id, Arg.Any<CancellationToken>()).Returns(Task.FromResult<OreDto?>(new OreDto
-            {
-                ItemId = 1,
-                RequiredLevel = 1,
-                Experience = 1,
-                RespawnTime = 1,
-                BaseHarvestChance = 0.1,
-                ExhaustChance = 0.1,
-            }));
-            miningService.FindAllPickaxes(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PickaxeDto>>([]));
-            miningService.FindRockLootById(rocks.Id, Arg.Any<CancellationToken>()).Returns(Task.FromResult<ILootTable?>(null));
+            setup.MiningService.FindRockById(rockId, Arg.Any<CancellationToken>()).Returns(rockLookup.Task);
+            setup.MiningService.FindOreByRockId(rockId, Arg.Any<CancellationToken>()).Returns(Task.FromResult<OreDto?>(CreateOreDto(1, 1, 0.1)));
+            setup.MiningService.FindAllPickaxes(Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<PickaxeDto>>([]));
+            setup.MiningService.FindRockLootById(rockId, Arg.Any<CancellationToken>()).Returns(Task.FromResult<ILootTable?>(null));
 
-            Func<CancellationToken, Task>? operation = null;
-            character.QueueTask(Arg.Do<Func<CancellationToken, Task>>(value => operation = value))
-                .Returns(Substitute.For<IRsTaskHandle>());
-
-            var script = new MiningRocks(miningService, taskService, characterStore);
-            script.Initialize(rocks);
-            script.OnCharacterClickPerform(character, GameObjectClickType.Option1Click);
-            Assert.IsNotNull(operation);
-
-            var startup = operation!(CancellationToken.None);
-            isLive = false;
-            rockLookup.SetResult(new RockDto { RockId = rocks.Id, ExhaustRockId = 0, OreId = 1 });
+            var operation = setup.ClickAndCaptureOperation();
+            var startup = operation(CancellationToken.None);
+            setup.IsLive = false;
+            rockLookup.SetResult(new RockDto { RockId = rockId, ExhaustRockId = 0, OreId = 1 });
             await startup;
 
-            character.DidNotReceive().QueueTask(Arg.Any<MiningTask>());
+            setup.Character.DidNotReceive().QueueTask(Arg.Any<MiningTask>());
         }
 
         [TestMethod]
@@ -190,6 +150,47 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Mining
         [TestMethod]
         public async Task MiningRocks_PropagatesTaskCancellationTokenToServicesAndStore()
         {
+            const int rockId = 1;
+            var setup = CreateMiningRocksSetup(21, rockId);
+            using var cts = new CancellationTokenSource();
+            var token = cts.Token;
+            setup.MiningService.FindRockById(rockId, token).Returns(Task.FromResult<RockDto?>(new RockDto { RockId = rockId, ExhaustRockId = 0, OreId = 1 }));
+            setup.MiningService.FindOreByRockId(rockId, token).Returns(Task.FromResult<OreDto?>(CreateOreDto(17.5, 10, 0.5)));
+            setup.MiningService.FindAllPickaxes(token).Returns(Task.FromResult<IReadOnlyList<PickaxeDto>>([]));
+            setup.MiningService.FindRockLootById(rockId, token).Returns(Task.FromResult<ILootTable?>(null));
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+            setup.CharacterStore.CountAsync(token).Returns(_ =>
+            {
+                cts.Cancel();
+                return ValueTask.FromCanceled<int>(token);
+            });
+#pragma warning restore CA2012
+
+            var operation = setup.ClickAndCaptureOperation();
+
+            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => operation(token));
+            await setup.MiningService.Received(1).FindRockById(rockId, token);
+            await setup.MiningService.Received(1).FindOreByRockId(rockId, token);
+            await setup.MiningService.Received(1).FindAllPickaxes(token);
+            await setup.MiningService.Received(1).FindRockLootById(rockId, token);
+#pragma warning disable CA2012 // NSubstitute verifies ValueTask-returning members through the call specification.
+            await setup.CharacterStore.Received(1).CountAsync(token);
+#pragma warning restore CA2012
+            setup.Character.DidNotReceive().QueueTask(Arg.Any<MiningTask>());
+        }
+
+        private static OreDto CreateOreDto(double experience, int respawnTime, double baseHarvestChance) => new()
+        {
+            ItemId = 1,
+            RequiredLevel = 1,
+            Experience = experience,
+            RespawnTime = respawnTime,
+            BaseHarvestChance = baseHarvestChance,
+            ExhaustChance = 0.1
+        };
+
+        private static MiningRocksSetup CreateMiningRocksSetup(int handleIndex, int rockId)
+        {
             var miningService = Substitute.For<IMiningService>();
             var taskService = Substitute.For<IRsTaskService>();
             var characterStore = Substitute.For<ICharacterStore>();
@@ -200,55 +201,48 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Mining
             character.ServiceProvider.Returns(serviceProvider);
 
             var rocks = Substitute.For<IGameObject>();
-            var handle = new EntityHandle<IGameObject>(21, 1);
+            var handle = new EntityHandle<IGameObject>(handleIndex, 1);
             rocks.Handle.Returns(handle);
-            rocks.Id.Returns(1);
+            rocks.Id.Returns(rockId);
+            var setup = new MiningRocksSetup(rocks, character, miningService, taskService, characterStore);
             entityService.TryResolve(handle, out Arg.Any<IGameObject>()!).Returns(callInfo =>
             {
+                if (!setup.IsLive)
+                {
+                    callInfo[1] = null;
+                    return false;
+                }
+
                 callInfo[1] = rocks;
                 return true;
             });
+            return setup;
+        }
 
-            const int rockId = 1;
-            using var cts = new CancellationTokenSource();
-            var token = cts.Token;
-            miningService.FindRockById(rockId, token).Returns(Task.FromResult<RockDto?>(new RockDto { RockId = rockId, ExhaustRockId = 0, OreId = 1 }));
-            miningService.FindOreByRockId(rockId, token).Returns(Task.FromResult<OreDto?>(new OreDto
+        private sealed class MiningRocksSetup(
+            IGameObject rocks,
+            ICharacter character,
+            IMiningService miningService,
+            IRsTaskService taskService,
+            ICharacterStore characterStore)
+        {
+            public bool IsLive { get; set; } = true;
+            public ICharacter Character { get; } = character;
+            public IMiningService MiningService { get; } = miningService;
+            public ICharacterStore CharacterStore { get; } = characterStore;
+
+            public Func<CancellationToken, Task> ClickAndCaptureOperation()
             {
-                ItemId = 1,
-                RequiredLevel = 1,
-                Experience = 17.5,
-                RespawnTime = 10,
-                BaseHarvestChance = 0.5,
-                ExhaustChance = 0.1
-            }));
-            miningService.FindAllPickaxes(token).Returns(Task.FromResult<IReadOnlyList<PickaxeDto>>([]));
-            miningService.FindRockLootById(rockId, token).Returns(Task.FromResult<ILootTable?>(null));
-#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
-            characterStore.CountAsync(token).Returns(_ =>
-            {
-                cts.Cancel();
-                return ValueTask.FromCanceled<int>(token);
-            });
-#pragma warning restore CA2012
+                Func<CancellationToken, Task>? operation = null;
+                Character.QueueTask(Arg.Do<Func<CancellationToken, Task>>(value => operation = value))
+                    .Returns(Substitute.For<IRsTaskHandle>());
 
-            Func<CancellationToken, Task>? operation = null;
-            character.QueueTask(Arg.Do<Func<CancellationToken, Task>>(value => operation = value))
-                .Returns(Substitute.For<IRsTaskHandle>());
-
-            var script = new MiningRocks(miningService, taskService, characterStore);
-            script.Initialize(rocks);
-            script.OnCharacterClickPerform(character, GameObjectClickType.Option1Click);
-
-            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => operation!(token));
-            await miningService.Received(1).FindRockById(rockId, token);
-            await miningService.Received(1).FindOreByRockId(rockId, token);
-            await miningService.Received(1).FindAllPickaxes(token);
-            await miningService.Received(1).FindRockLootById(rockId, token);
-#pragma warning disable CA2012 // NSubstitute verifies ValueTask-returning members through the call specification.
-            await characterStore.Received(1).CountAsync(token);
-#pragma warning restore CA2012
-            character.DidNotReceive().QueueTask(Arg.Any<MiningTask>());
+                var script = new MiningRocks(MiningService, taskService, CharacterStore);
+                script.Initialize(rocks);
+                script.OnCharacterClickPerform(Character, GameObjectClickType.Option1Click);
+                Assert.IsNotNull(operation);
+                return operation!;
+            }
         }
 
         private static MiningFixture CreateMiningFixture()

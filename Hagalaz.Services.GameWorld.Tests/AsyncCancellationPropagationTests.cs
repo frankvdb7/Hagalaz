@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using Hagalaz.Cache.Abstractions.Types;
 using Hagalaz.Data.Entities;
@@ -17,7 +16,6 @@ using Hagalaz.Services.GameWorld.Services;
 using Hagalaz.Services.GameWorld.Store;
 using MassTransit;
 using MassTransit.Mediator;
-using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -42,27 +40,13 @@ public sealed class AsyncCancellationPropagationTests
         });
         blocker.MasterId.Returns(1u);
 
-        var holderTask = Task.Run(async () => await store.TryAdd(blocker));
-        try
-        {
-            await enteredWriter.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            using var cts = new CancellationTokenSource();
-            var findAllTask = store.FindAll(cts.Token).AsTask();
-            var findByMasterIdTask = store.FindByMasterId(1u, cts.Token).AsTask();
-            var tryAddTask = store.TryAdd(Substitute.For<IGameSession>(), cts.Token).AsTask();
-
-            cts.Cancel();
-
-            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => findAllTask.WaitAsync(TimeSpan.FromSeconds(5)));
-            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => findByMasterIdTask.WaitAsync(TimeSpan.FromSeconds(5)));
-            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => tryAddTask.WaitAsync(TimeSpan.FromSeconds(5)));
-            Assert.IsFalse(holderTask.IsCompleted);
-        }
-        finally
-        {
-            releaseWriter.TrySetResult();
-            await holderTask.WaitAsync(TimeSpan.FromSeconds(5));
-        }
+        await StoreLockContentionTestHelper.AssertCanceledWhileWriterLockIsHeldAsync(
+            async () => await store.TryAdd(blocker),
+            enteredWriter,
+            releaseWriter,
+            ct => store.FindAll(ct).AsTask(),
+            ct => store.FindByMasterId(1u, ct).AsTask(),
+            ct => store.TryAdd(Substitute.For<IGameSession>(), ct).AsTask());
     }
 
     [TestMethod]
@@ -70,9 +54,9 @@ public sealed class AsyncCancellationPropagationTests
     {
         using var cts = new CancellationTokenSource();
         var token = cts.Token;
-        var oreQuery = new TokenCapturingAsyncEnumerable<SkillsMiningOreDefinition>([]);
-        var pickaxeQuery = new TokenCapturingAsyncEnumerable<SkillsMiningPickaxeDefinition>([]);
-        var rockQuery = new TokenCapturingAsyncEnumerable<SkillsMiningRockDefinition>([]);
+        var oreQuery = new TestAsyncEnumerable<SkillsMiningOreDefinition>([]);
+        var pickaxeQuery = new TestAsyncEnumerable<SkillsMiningPickaxeDefinition>([]);
+        var rockQuery = new TestAsyncEnumerable<SkillsMiningRockDefinition>([]);
 
         var oreRepo = Substitute.For<IMiningOreRepository>();
         var pickaxeRepo = Substitute.For<IMiningPickaxeRepository>();
@@ -112,9 +96,9 @@ public sealed class AsyncCancellationPropagationTests
     {
         using var cts = new CancellationTokenSource();
         var token = cts.Token;
-        var logQuery = new TokenCapturingAsyncEnumerable<SkillsWoodcuttingLogDefinition>([]);
-        var treeQuery = new TokenCapturingAsyncEnumerable<SkillsWoodcuttingTreeDefinition>([]);
-        var hatchetQuery = new TokenCapturingAsyncEnumerable<SkillsWoodcuttingHatchetDefinition>([]);
+        var logQuery = new TestAsyncEnumerable<SkillsWoodcuttingLogDefinition>([]);
+        var treeQuery = new TestAsyncEnumerable<SkillsWoodcuttingTreeDefinition>([]);
+        var hatchetQuery = new TestAsyncEnumerable<SkillsWoodcuttingHatchetDefinition>([]);
 
         var logRepo = Substitute.For<IWoodcuttingLogDefinitionRepository>();
         var treeRepo = Substitute.For<IWoodcuttingTreeDefinitionRepository>();
@@ -144,11 +128,11 @@ public sealed class AsyncCancellationPropagationTests
         using var cts = new CancellationTokenSource();
         var token = cts.Token;
 
-        var equipmentQuery = new TokenCapturingAsyncEnumerable<Hagalaz.Data.Entities.EquipmentDefinition>([]);
-        var itemQuery = new TokenCapturingAsyncEnumerable<Hagalaz.Data.Entities.ItemDefinition>([]);
-        var npcQuery = new TokenCapturingAsyncEnumerable<Hagalaz.Data.Entities.NpcDefinition>([]);
-        var npcStatsQuery = new TokenCapturingAsyncEnumerable<Hagalaz.Data.Entities.NpcStatistic>([]);
-        var npcBonusesQuery = new TokenCapturingAsyncEnumerable<Hagalaz.Data.Entities.NpcBonuses>([]);
+        var equipmentQuery = new TestAsyncEnumerable<Hagalaz.Data.Entities.EquipmentDefinition>([]);
+        var itemQuery = new TestAsyncEnumerable<Hagalaz.Data.Entities.ItemDefinition>([]);
+        var npcQuery = new TestAsyncEnumerable<Hagalaz.Data.Entities.NpcDefinition>([]);
+        var npcStatsQuery = new TestAsyncEnumerable<Hagalaz.Data.Entities.NpcStatistic>([]);
+        var npcBonusesQuery = new TestAsyncEnumerable<Hagalaz.Data.Entities.NpcBonuses>([]);
 
         var equipmentRepo = Substitute.For<IEquipmentDefinitionRepository>();
         var itemRepo = Substitute.For<IItemDefinitionRepository>();
@@ -312,103 +296,6 @@ public sealed class AsyncCancellationPropagationTests
             await Task.Yield();
             cancellationToken.ThrowIfCancellationRequested();
             yield break;
-        }
-    }
-
-    private sealed class TokenCapturingAsyncEnumerable<T> : EnumerableQuery<T>, IAsyncEnumerable<T>, IQueryable<T>
-    {
-        private readonly TokenCapturingAsyncQueryProvider<T> _provider;
-
-        public List<CancellationToken> ObservedTokens { get; } = [];
-
-        public TokenCapturingAsyncEnumerable(IEnumerable<T> items) : base(items) =>
-            _provider = new TokenCapturingAsyncQueryProvider<T>(this, ObservedTokens);
-
-        public IAsyncEnumerator<T> GetAsyncEnumerator(CancellationToken cancellationToken = default)
-        {
-            ObservedTokens.Add(cancellationToken);
-            return new AsyncEnumerator(this.AsEnumerable().GetEnumerator(), cancellationToken);
-        }
-
-        IQueryProvider IQueryable.Provider => _provider;
-
-        private sealed class AsyncEnumerator(IEnumerator<T> inner, CancellationToken token) : IAsyncEnumerator<T>
-        {
-            public T Current => inner.Current;
-
-            public ValueTask<bool> MoveNextAsync()
-            {
-                token.ThrowIfCancellationRequested();
-                return ValueTask.FromResult(inner.MoveNext());
-            }
-
-            public ValueTask DisposeAsync()
-            {
-                inner.Dispose();
-                return ValueTask.CompletedTask;
-            }
-        }
-    }
-
-    private sealed class TokenCapturingAsyncQueryProvider<T>(IQueryProvider inner, List<CancellationToken> observedTokens) : IAsyncQueryProvider
-    {
-        public IQueryable CreateQuery(Expression expression) => inner.CreateQuery(expression);
-
-        public IQueryable<TElement> CreateQuery<TElement>(Expression expression) =>
-            new TokenCapturingQueryable<TElement>(inner.CreateQuery<TElement>(expression), this, observedTokens);
-
-        public object? Execute(Expression expression) => inner.Execute(expression);
-
-        public TResult Execute<TResult>(Expression expression) => inner.Execute<TResult>(expression);
-
-        public TResult ExecuteAsync<TResult>(Expression expression, CancellationToken cancellationToken = default)
-        {
-            observedTokens.Add(cancellationToken);
-            var expectedResultType = typeof(TResult).GetGenericArguments()[0];
-            var executionResult = typeof(IQueryProvider)
-                .GetMethods()
-                .Single(m => m.Name == nameof(IQueryProvider.Execute) && m.IsGenericMethod && m.GetParameters().Length == 1)
-                .MakeGenericMethod(expectedResultType)
-                .Invoke(inner, [expression]);
-
-            return (TResult)typeof(Task)
-                .GetMethod(nameof(Task.FromResult))!
-                .MakeGenericMethod(expectedResultType)
-                .Invoke(null, [executionResult])!;
-        }
-    }
-
-    private sealed class TokenCapturingQueryable<TElement>(
-        IQueryable<TElement> inner,
-        IAsyncQueryProvider provider,
-        List<CancellationToken> observedTokens) : IQueryable<TElement>, IAsyncEnumerable<TElement>
-    {
-        public Type ElementType => inner.ElementType;
-        public Expression Expression => inner.Expression;
-        public IQueryProvider Provider => provider;
-        public IEnumerator<TElement> GetEnumerator() => inner.GetEnumerator();
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
-
-        public IAsyncEnumerator<TElement> GetAsyncEnumerator(CancellationToken cancellationToken = default)
-        {
-            observedTokens.Add(cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            return new AsyncEnumerator(inner.GetEnumerator(), cancellationToken);
-        }
-
-        private sealed class AsyncEnumerator(IEnumerator<TElement> inner, CancellationToken token) : IAsyncEnumerator<TElement>
-        {
-            public TElement Current => inner.Current;
-            public ValueTask<bool> MoveNextAsync()
-            {
-                token.ThrowIfCancellationRequested();
-                return ValueTask.FromResult(inner.MoveNext());
-            }
-            public ValueTask DisposeAsync()
-            {
-                inner.Dispose();
-                return ValueTask.CompletedTask;
-            }
         }
     }
 }

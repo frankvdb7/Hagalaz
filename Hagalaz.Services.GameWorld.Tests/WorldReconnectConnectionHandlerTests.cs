@@ -895,13 +895,7 @@ public sealed class WorldReconnectConnectionHandlerTests
 #pragma warning restore CA2012
         var sessions = Substitute.For<IGameSessionService>();
         sessions.FindWorldSessionByMasterId(42, Arg.Any<CancellationToken>()).Returns(Task.FromResult<IGameWorldSession?>(session));
-        var claims = Substitute.For<IGameSessionClaimStore>();
-        claims.ExecuteIfOwnerAsync(
-                42,
-                "claim",
-                Arg.Any<Func<CancellationToken, Task<bool>>>(),
-                Arg.Any<CancellationToken>())
-            .Returns(callInfo => callInfo.Arg<Func<CancellationToken, Task<bool>>>()!(CancellationToken.None));
+        var claims = AuthenticatedCharacterFeatureSetup.CreateAllowingClaimStore(42, "claim");
         var validator = new TestHandshakeValidator(ClientSignInResponse.Success);
         var handler = new WorldReconnectConnectionHandler(
             authentication,

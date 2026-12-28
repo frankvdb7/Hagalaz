@@ -2,6 +2,8 @@ using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Game.Abstractions.Model.Creatures.Characters;
 using Hagalaz.Services.GameWorld.Model;
 using Hagalaz.Services.GameWorld.Model.Creatures.Characters;
+using Hagalaz.Services.GameWorld.Services;
+using Hagalaz.Services.GameWorld.Store;
 using NSubstitute;
 using OpenIddict.Abstractions;
 using Raido.Server;
@@ -42,5 +44,17 @@ internal static class AuthenticatedCharacterFeatureSetup
         var connections = new RaidoHubConnectionStore();
         connections.Add(target);
         return connections;
+    }
+
+    public static IGameSessionClaimStore CreateAllowingClaimStore(uint masterId, string claimId)
+    {
+        var claims = Substitute.For<IGameSessionClaimStore>();
+        claims.ExecuteIfOwnerAsync(
+                masterId,
+                claimId,
+                Arg.Any<Func<CancellationToken, Task<bool>>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(callInfo => callInfo.Arg<Func<CancellationToken, Task<bool>>>()!(CancellationToken.None));
+        return claims;
     }
 }

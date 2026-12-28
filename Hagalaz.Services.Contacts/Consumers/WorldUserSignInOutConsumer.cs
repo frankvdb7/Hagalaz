@@ -26,7 +26,7 @@ namespace Hagalaz.Services.Contacts.Consumers
         public async Task Consume(ConsumeContext<WorldUserSignOutMessage> context)
         {
             var message = context.Message;
-            await _contactSessionService.RemoveSession(message.MasterId, message.SessionGeneration, message.ConnectionId, context.CancellationToken);
+            await _contactSessionService.RemoveSession(message.MasterId, message.SessionGeneration, message.ConnectionId);
         }
     }
 }

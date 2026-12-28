@@ -318,16 +318,7 @@ public sealed class CharacterHubTests
     private static async Task<OwnedTarget> AddOwnedTargetAsync(ServiceProvider provider)
     {
         var characterService = provider.GetRequiredService<ICharacterService>();
-        var characterStore = provider.GetRequiredService<ICharacterStore>();
-        var entityStore = provider.GetRequiredService<IEntityStore>();
-        var target = EntityTestFactory.Create<ICharacter>();
-        target.MasterId.Returns(1u);
-        Assert.IsTrue(await characterStore.AddAsync(target));
-        entityStore.Add(target);
-#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
-        characterService.FindByIndex(target.Index, Arg.Any<CancellationToken>())
-            .Returns(new ValueTask<ICharacter?>(target));
-#pragma warning restore CA2012
+        var (characterStore, entityStore, target) = await CreatureInteractionHubTests.CreateOwnedCharacterTargetAsync(provider, characterService);
         return new OwnedTarget(characterService, characterStore, entityStore, target);
     }
 

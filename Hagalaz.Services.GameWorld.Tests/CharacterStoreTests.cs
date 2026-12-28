@@ -68,31 +68,15 @@ public sealed class CharacterStoreTests
             return 2u;
         });
 
-        var holderTask = Task.Run(async () => await store.AddAsync(blocker));
-        try
-        {
-            await enteredWriter.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            using var cts = new CancellationTokenSource();
-            var countTask = store.CountAsync(cts.Token).AsTask();
-            var findByIdTask = store.FindByIdAsync(1u, cts.Token).AsTask();
-            var findByIndexTask = store.FindByIndexAsync(1, cts.Token).AsTask();
-            var addTask = store.AddAsync(Substitute.For<ICharacter>(), cts.Token).AsTask();
-            var removeTask = store.RemoveAsync(existing, cts.Token).AsTask();
-
-            cts.Cancel();
-
-            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => countTask.WaitAsync(TimeSpan.FromSeconds(5)));
-            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => findByIdTask.WaitAsync(TimeSpan.FromSeconds(5)));
-            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => findByIndexTask.WaitAsync(TimeSpan.FromSeconds(5)));
-            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => addTask.WaitAsync(TimeSpan.FromSeconds(5)));
-            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => removeTask.WaitAsync(TimeSpan.FromSeconds(5)));
-            Assert.IsFalse(holderTask.IsCompleted);
-        }
-        finally
-        {
-            releaseWriter.TrySetResult();
-            await holderTask.WaitAsync(TimeSpan.FromSeconds(5));
-        }
+        await StoreLockContentionTestHelper.AssertCanceledWhileWriterLockIsHeldAsync(
+            async () => await store.AddAsync(blocker),
+            enteredWriter,
+            releaseWriter,
+            ct => store.CountAsync(ct).AsTask(),
+            ct => store.FindByIdAsync(1u, ct).AsTask(),
+            ct => store.FindByIndexAsync(1, ct).AsTask(),
+            ct => store.AddAsync(Substitute.For<ICharacter>(), ct).AsTask(),
+            ct => store.RemoveAsync(existing, ct).AsTask());
     }
 
     private static CharacterStore CreateStore() => new(Options.Create(new GameServerOptions
