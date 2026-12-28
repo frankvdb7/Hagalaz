@@ -337,11 +337,11 @@ public sealed class CharacterPersistenceHealthMetricsTests
         public ValueTask<IReadOnlyDictionary<int, ICharacter>> GetSnapshotAsync(CancellationToken cancellationToken = default) =>
             new(new Dictionary<int, ICharacter> { [character.Index] = character });
 
-        public ValueTask<int> CountAsync() => throw new NotImplementedException();
-        public ValueTask<bool> AddAsync(ICharacter value) => throw new NotImplementedException();
-        public ValueTask<bool> RemoveAsync(ICharacter value) => throw new NotImplementedException();
-        public ValueTask<ICharacter?> FindByIdAsync(uint id) => throw new NotImplementedException();
-        public ValueTask<ICharacter?> FindByIndexAsync(int index) => throw new NotImplementedException();
+        public ValueTask<int> CountAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public ValueTask<bool> AddAsync(ICharacter value, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public ValueTask<bool> RemoveAsync(ICharacter value, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public ValueTask<ICharacter?> FindByIdAsync(uint id, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public ValueTask<ICharacter?> FindByIndexAsync(int index, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public ICharacter? FindByMasterId(uint id) => id == character.MasterId ? character : null;
         public bool Remove(ICharacter value) => false;
     }

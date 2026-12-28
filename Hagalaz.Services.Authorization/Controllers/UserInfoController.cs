@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Services.Authorization.Mediator.Commands;
 using Hagalaz.Services.Authorization.Model;
@@ -27,9 +28,9 @@ namespace Hagalaz.Services.Authorization.Controllers
 
         // GET: /api/connect/userinfo
         [HttpGet("~/connect/userinfo"), Produces("application/json")]
-        public async Task<IActionResult> Userinfo()
+        public async Task<IActionResult> Userinfo(CancellationToken cancellationToken)
         {
-            var response = await _requestClientGetUserInfoCommand.GetResponse<GetUserInfoResult>(new GetUserInfoCommand(User));
+            var response = await _requestClientGetUserInfoCommand.GetResponse<GetUserInfoResult>(new GetUserInfoCommand(User), cancellationToken);
             var result = response.Message;
             if (result.Claims == null)
             {

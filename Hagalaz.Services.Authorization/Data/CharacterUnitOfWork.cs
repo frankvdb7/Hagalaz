@@ -1,3 +1,4 @@
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Data;
 
@@ -12,7 +13,7 @@ namespace Hagalaz.Services.Authorization.Data
         
         public CharacterUnitOfWork(HagalazDbContext context) => _context = context;
         
-        public async ValueTask CommitAsync() => await _context.SaveChangesAsync();
+        public async ValueTask CommitAsync(CancellationToken cancellationToken = default) => await _context.SaveChangesAsync(cancellationToken);
 
         public ValueTask RollbackAsync() => _context.DisposeAsync();
     }

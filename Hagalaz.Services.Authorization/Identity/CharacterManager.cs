@@ -110,6 +110,6 @@ namespace Hagalaz.Services.Authorization.Identity
             return await _store.GetLastIpAsync(user, CancellationToken);
         }
 
-        public virtual async Task<bool> IsBannedAsync(Character user) => await _offenceService.HasActiveBanOffenceAsync(user.Id);
+        public virtual async Task<bool> IsBannedAsync(Character user) => await _offenceService.HasActiveBanOffenceAsync(user.Id, CancellationToken);
     }
 }

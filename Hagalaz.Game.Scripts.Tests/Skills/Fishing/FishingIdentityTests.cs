@@ -89,70 +89,24 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Fishing
         [TestMethod]
         public async Task FishingSpot_WhenTargetBecomesStaleDuringSetup_DoesNotStartFishing()
         {
-            var owner = Substitute.For<INpc>();
-            var ownerAppearance = Substitute.For<INpcAppearance>();
-            var clicker = Substitute.For<ICharacter>();
-            var entityService = Substitute.For<IEntityService>();
-            var serviceProvider = Substitute.For<IServiceProvider>();
-            var fishingService = Substitute.For<IFishingService>();
-            var fishingSkillService = Substitute.For<IFishingSkillService>();
-            var characterStore = Substitute.For<ICharacterStore>();
-            var npcService = Substitute.For<INpcService>();
-            var pathFinder = Substitute.For<ISimplePathFinder>();
-            var widgetScriptActivator = Substitute.For<IWidgetScriptActivator>();
-            var handle = new EntityHandle<ICreature>(3, 1);
+            var setup = CreateFishingSpotSetup(3);
             var lookup = new TaskCompletionSource<IFishingSpotTable?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var operation = (Func<CancellationToken, Task>?)null;
-            var isLive = true;
+            setup.FishingService.FindSpotByNpcIdClickType(123, NpcClickType.Option1Click, Arg.Any<CancellationToken>()).Returns(lookup.Task);
 
-            owner.Handle.Returns(handle);
-            owner.Appearance.Returns(ownerAppearance);
-            ownerAppearance.CompositeID.Returns(123);
-            ownerAppearance.Visible.Returns(true);
-            serviceProvider.GetService(typeof(IEntityService)).Returns(entityService);
-            clicker.ServiceProvider.Returns(serviceProvider);
-            entityService.TryResolve(handle, out Arg.Any<ICreature>()).Returns(callInfo =>
-            {
-                if (!isLive)
-                {
-                    callInfo[1] = null;
-                    return false;
-                }
-
-                callInfo[1] = owner;
-                return true;
-            });
-            fishingService.FindSpotByNpcIdClickType(123, NpcClickType.Option1Click).Returns(lookup.Task);
-            clicker.RegisterEventHandler(Arg.Any<EventHappened<CreatureInterruptedEvent>>())
-                .Returns(Substitute.For<EventHappened>());
-            clicker.QueueTask(Arg.Do<Func<CancellationToken, Task>>(value => operation = value))
-                .Returns(Substitute.For<IRsTaskHandle>());
-
-            var script = new FishingSpot(
-                owner,
-                fishingService,
-                fishingSkillService,
-                characterStore,
-                npcService,
-                pathFinder,
-                widgetScriptActivator);
-
-            script.OnCharacterClickPerform(clicker, NpcClickType.Option1Click);
-            Assert.IsNotNull(operation);
-
-            var startup = operation!(CancellationToken.None);
+            var operation = setup.ClickAndCaptureOperation();
+            var startup = operation(CancellationToken.None);
             Assert.IsFalse(startup.IsCompleted);
 
-            isLive = false;
+            setup.IsLive = false;
             lookup.SetResult(Substitute.For<IFishingSpotTable>());
             await startup;
 
-            fishingSkillService.DidNotReceive().TryFish(
-                clicker,
+            setup.FishingSkillService.DidNotReceive().TryFish(
+                setup.Clicker,
                 Arg.Any<EntityHandle<ICreature>>(),
                 Arg.Any<IFishingSpotTable>(),
                 Arg.Any<int>());
-            clicker.DidNotReceive().QueueTask(Arg.Any<FishingTask>());
+            setup.Clicker.DidNotReceive().QueueTask(Arg.Any<FishingTask>());
         }
 
         [TestMethod]
@@ -197,6 +151,101 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Fishing
             fixture.OriginalAppearance.Received(1).Visible = false;
             fixture.TimerResolvedAppearance.Received(1).Visible = true;
             fixture.OriginalAppearance.DidNotReceive().Visible = true;
+        }
+
+        [TestMethod]
+        public async Task FishingSpot_PropagatesTaskCancellationTokenToServiceAndStore()
+        {
+            var setup = CreateFishingSpotSetup(22);
+            using var cts = new CancellationTokenSource();
+            var token = cts.Token;
+            setup.FishingService.FindSpotByNpcIdClickType(123, NpcClickType.Option1Click, token)
+                .Returns(Task.FromResult<IFishingSpotTable?>(Substitute.For<IFishingSpotTable>()));
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+            setup.CharacterStore.CountAsync(token).Returns(_ =>
+            {
+                cts.Cancel();
+                return ValueTask.FromCanceled<int>(token);
+            });
+#pragma warning restore CA2012
+
+            var operation = setup.ClickAndCaptureOperation();
+
+            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => operation(token));
+            await setup.FishingService.Received(1).FindSpotByNpcIdClickType(123, NpcClickType.Option1Click, token);
+#pragma warning disable CA2012 // NSubstitute verifies ValueTask-returning members through the call specification.
+            await setup.CharacterStore.Received(1).CountAsync(token);
+#pragma warning restore CA2012
+            setup.Clicker.DidNotReceive().QueueTask(Arg.Any<FishingTask>());
+        }
+
+        private static FishingSpotSetup CreateFishingSpotSetup(int handleIndex)
+        {
+            var owner = Substitute.For<INpc>();
+            var ownerAppearance = Substitute.For<INpcAppearance>();
+            var clicker = Substitute.For<ICharacter>();
+            var entityService = Substitute.For<IEntityService>();
+            var serviceProvider = Substitute.For<IServiceProvider>();
+            var fishingService = Substitute.For<IFishingService>();
+            var fishingSkillService = Substitute.For<IFishingSkillService>();
+            var characterStore = Substitute.For<ICharacterStore>();
+            var handle = new EntityHandle<ICreature>(handleIndex, 1);
+            var setup = new FishingSpotSetup(owner, clicker, fishingService, fishingSkillService, characterStore);
+
+            owner.Handle.Returns(handle);
+            owner.Appearance.Returns(ownerAppearance);
+            ownerAppearance.CompositeID.Returns(123);
+            ownerAppearance.Visible.Returns(true);
+            serviceProvider.GetService(typeof(IEntityService)).Returns(entityService);
+            clicker.ServiceProvider.Returns(serviceProvider);
+            entityService.TryResolve(handle, out Arg.Any<ICreature>()!).Returns(callInfo =>
+            {
+                if (!setup.IsLive)
+                {
+                    callInfo[1] = null;
+                    return false;
+                }
+
+                callInfo[1] = owner;
+                return true;
+            });
+            clicker.RegisterEventHandler(Arg.Any<EventHappened<CreatureInterruptedEvent>>())
+                .Returns(Substitute.For<EventHappened>());
+            return setup;
+        }
+
+        private sealed class FishingSpotSetup(
+            INpc owner,
+            ICharacter clicker,
+            IFishingService fishingService,
+            IFishingSkillService fishingSkillService,
+            ICharacterStore characterStore)
+        {
+            public bool IsLive { get; set; } = true;
+            public ICharacter Clicker { get; } = clicker;
+            public IFishingService FishingService { get; } = fishingService;
+            public IFishingSkillService FishingSkillService { get; } = fishingSkillService;
+            public ICharacterStore CharacterStore { get; } = characterStore;
+
+            public Func<CancellationToken, Task> ClickAndCaptureOperation()
+            {
+                Func<CancellationToken, Task>? operation = null;
+                Clicker.QueueTask(Arg.Do<Func<CancellationToken, Task>>(value => operation = value))
+                    .Returns(Substitute.For<IRsTaskHandle>());
+
+                var script = new FishingSpot(
+                    owner,
+                    FishingService,
+                    FishingSkillService,
+                    CharacterStore,
+                    Substitute.For<INpcService>(),
+                    Substitute.For<ISimplePathFinder>(),
+                    Substitute.For<IWidgetScriptActivator>());
+
+                script.OnCharacterClickPerform(Clicker, NpcClickType.Option1Click);
+                Assert.IsNotNull(operation);
+                return operation!;
+            }
         }
 
         private static FishingFixture CreateFishingFixture()
@@ -262,7 +311,7 @@ namespace Hagalaz.Game.Scripts.Tests.Skills.Fishing
 
             fixture.IsLive = true;
             fixture.CurrentCreature = originalSpot;
-            entityService.TryResolve(handle, out Arg.Any<ICreature>()).Returns(callInfo =>
+            entityService.TryResolve(handle, out Arg.Any<ICreature>()!).Returns(callInfo =>
             {
                 if (!fixture.IsLive)
                 {

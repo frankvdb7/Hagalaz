@@ -318,14 +318,7 @@ public sealed class CharacterHubTests
     private static async Task<OwnedTarget> AddOwnedTargetAsync(ServiceProvider provider)
     {
         var characterService = provider.GetRequiredService<ICharacterService>();
-        var characterStore = provider.GetRequiredService<ICharacterStore>();
-        var entityStore = provider.GetRequiredService<IEntityStore>();
-        var target = EntityTestFactory.Create<ICharacter>();
-        target.MasterId.Returns(1u);
-        Assert.IsTrue(await characterStore.AddAsync(target));
-        entityStore.Add(target);
-        characterService.FindByIndex(target.Index)
-            .Returns(new ValueTask<ICharacter?>(target));
+        var (characterStore, entityStore, target) = await CreatureInteractionHubTests.CreateOwnedCharacterTargetAsync(provider, characterService);
         return new OwnedTarget(characterService, characterStore, entityStore, target);
     }
 

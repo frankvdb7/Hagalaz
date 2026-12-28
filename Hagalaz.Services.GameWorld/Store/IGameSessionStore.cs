@@ -1,3 +1,4 @@
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Game.Abstractions.Model;
 
@@ -7,34 +8,34 @@ namespace Hagalaz.Services.GameWorld.Store
 {
     public interface IGameSessionStore
     {
-        ValueTask<bool> TryAdd(IGameSession session);
+        ValueTask<bool> TryAdd(IGameSession session, CancellationToken cancellationToken = default);
 
-        ValueTask<bool> TryReserveWorldSession(IGameWorldSession session, string? previousSessionClaimId);
+        ValueTask<bool> TryReserveWorldSession(IGameWorldSession session, string? previousSessionClaimId, CancellationToken cancellationToken = default);
 
-        ValueTask<(bool Committed, IGameSession? ReplacedSession)> TryCommitWorldSession(IGameWorldSession expectedSession);
+        ValueTask<(bool Committed, IGameSession? ReplacedSession)> TryCommitWorldSession(IGameWorldSession expectedSession, CancellationToken cancellationToken = default);
 
-        ValueTask<bool> TryMoveToPendingClaimCleanup(IGameSession expectedSession);
+        ValueTask<bool> TryMoveToPendingClaimCleanup(IGameSession expectedSession, CancellationToken cancellationToken = default);
 
-        ValueTask<bool> IsPendingWorldSession(IGameSession expectedSession);
+        ValueTask<bool> IsPendingWorldSession(IGameSession expectedSession, CancellationToken cancellationToken = default);
 
-        ValueTask<string?> FindPendingWorldSessionPreviousClaimId(IGameWorldSession expectedSession);
+        ValueTask<string?> FindPendingWorldSessionPreviousClaimId(IGameWorldSession expectedSession, CancellationToken cancellationToken = default);
 
-        ValueTask<bool> TryRemovePendingWorldSession(IGameSession expectedSession);
+        ValueTask<bool> TryRemovePendingWorldSession(IGameSession expectedSession, CancellationToken cancellationToken = default);
 
-        ValueTask<bool> TryAddPendingClaimCleanup(IGameSession session);
+        ValueTask<bool> TryAddPendingClaimCleanup(IGameSession session, CancellationToken cancellationToken = default);
 
-        ValueTask<bool> TryRemovePendingSessionCleanup(IGameSession expectedSession);
+        ValueTask<bool> TryRemovePendingSessionCleanup(IGameSession expectedSession, CancellationToken cancellationToken = default);
 
-        ValueTask<IReadOnlyList<IGameSession>> FindSessionsPendingCleanup();
+        ValueTask<IReadOnlyList<IGameSession>> FindSessionsPendingCleanup(CancellationToken cancellationToken = default);
 
-        ValueTask<(bool Found, IGameSession? Session)> TryGetValue(string connectionId);
+        ValueTask<(bool Found, IGameSession? Session)> TryGetValue(string connectionId, CancellationToken cancellationToken = default);
 
-        ValueTask<(bool Removed, IGameSession? Session)> TryRemove(IGameSession expectedSession);
+        ValueTask<(bool Removed, IGameSession? Session)> TryRemove(IGameSession expectedSession, CancellationToken cancellationToken = default);
 
-        ValueTask<IGameSession?> FindByMasterId(uint masterId);
+        ValueTask<IGameSession?> FindByMasterId(uint masterId, CancellationToken cancellationToken = default);
 
-        ValueTask<IGameWorldSession?> FindWorldSessionByMasterId(uint masterId);
+        ValueTask<IGameWorldSession?> FindWorldSessionByMasterId(uint masterId, CancellationToken cancellationToken = default);
 
-        ValueTask<IReadOnlyList<IGameSession>> FindAll();
+        ValueTask<IReadOnlyList<IGameSession>> FindAll(CancellationToken cancellationToken = default);
     }
 }

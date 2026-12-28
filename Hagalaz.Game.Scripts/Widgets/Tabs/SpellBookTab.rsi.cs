@@ -635,7 +635,7 @@ namespace Hagalaz.Game.Scripts.Widgets.Tabs
                 return false;
             }
 
-            var product = await _magicService.FindEnchantingSpellProductByButtonId(dto.ButtonId, item.Id);
+            var product = await _magicService.FindEnchantingSpellProductByButtonId(dto.ButtonId, item.Id, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (product == null)
             {

@@ -45,7 +45,7 @@ namespace Hagalaz.Services.Characters.Data
         public Task<CharacterHouse?> FindHouseAsync(uint masterId, CancellationToken cancellationToken = default) =>
             _context.CharacterHouses.SingleOrDefaultAsync(house => house.MasterId == masterId, cancellationToken);
         public void Reset() => _context.ChangeTracker.Clear();
-        public async ValueTask CommitAsync() => await _context.SaveChangesAsync();
+        public async ValueTask CommitAsync(CancellationToken cancellationToken = default) => await _context.SaveChangesAsync(cancellationToken);
         public ValueTask RollbackAsync() => _context.DisposeAsync();
 
         public Task<TResult> ExecuteConsistentReadAsync<TResult>(

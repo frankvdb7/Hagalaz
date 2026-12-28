@@ -30,22 +30,13 @@ namespace Hagalaz.Services.GameWorld.Providers
         {
             using var scope = _serviceProvider.CreateScope();
             var scriptFactories = scope.ServiceProvider.GetRequiredService<IEnumerable<IGameObjectScriptFactory>>();
-            foreach (var factory in scriptFactories)
-            {
-                await foreach (var (id, type) in factory.GetScripts().WithCancellation(cancellationToken))
-                {
-                    if (_scripts.TryAdd(id, type))
-                    {
-                        _logger.LogTrace("Added game object script '{Id}' '{Type}'", id, type.FullName);
-                    }
-                    else
-                    {
-                        _logger.LogWarning("Duplicate game object script '{Id}' '{Type}'", id, type.FullName);
-                    }
-                }
-            }
-
-            _logger.LogInformation("Loaded {Count} game object scripts", _scripts.Count);
+            await ScriptProviderLoader.LoadAsync(
+                _scripts,
+                scriptFactories,
+                static (factory, ct) => factory.GetScripts(ct),
+                _logger,
+                "game object",
+                cancellationToken);
         }
     }
 }

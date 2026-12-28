@@ -43,7 +43,7 @@ namespace Hagalaz.Services.GameWorld.Store
         public async Task LoadAsync(CancellationToken cancellationToken = default)
         {
             using var scope = _serviceProvider.CreateScope();
-            _databaseItems = (await scope.ServiceProvider.GetRequiredService<IItemDefinitionRepository>().FindAll().AsNoTracking().ToListAsync()).ToDictionary(l => (int)l.Id);
+            _databaseItems = (await scope.ServiceProvider.GetRequiredService<IItemDefinitionRepository>().FindAll().AsNoTracking().ToListAsync(cancellationToken)).ToDictionary(l => (int)l.Id);
 
             _logger.LogInformation("Loaded {Count} items definitions", _databaseItems.Count);
         }

@@ -50,7 +50,7 @@ namespace Hagalaz.Game.Scripts.GameObjects
         {
             var gameObjectId = Owner.Id;
             var location = Owner.Location;
-            var lodeStone = await _lodestoneService.FindByGameObjectId(gameObjectId);
+            var lodeStone = await _lodestoneService.FindByGameObjectId(gameObjectId, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (lodeStone == null)
             {

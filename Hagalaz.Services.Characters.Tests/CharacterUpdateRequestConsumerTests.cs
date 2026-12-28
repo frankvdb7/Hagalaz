@@ -591,6 +591,63 @@ public sealed class CharacterUpdateRequestConsumerTests
         Assert.AreNotEqual(CharacterSnapshotFingerprint.Compute(request), CharacterSnapshotFingerprint.Compute(changed));
     }
 
+    [TestMethod]
+    public async Task Consume_UpdateCharacterRequest_PropagatesCancellationTokenToFindHouseAndCommit()
+    {
+        var databaseName = Guid.NewGuid().ToString();
+        await SeedCharacterAsync(databaseName);
+
+        await using var dbContext = CreateContext(databaseName);
+        var innerUnitOfWork = new CharacterUnitOfWork(dbContext);
+        CancellationToken? observedFindHouseToken = null;
+        CancellationToken? observedCommitToken = null;
+        var commitCount = 0;
+        var resetCount = 0;
+        var spyUnitOfWork = new DelegatingCharacterUnitOfWork(
+            innerUnitOfWork,
+            commit: ct =>
+            {
+                observedCommitToken = ct;
+                commitCount++;
+                return innerUnitOfWork.CommitAsync(ct);
+            },
+            onReset: () => resetCount++,
+            findHouse: (masterId, ct) =>
+            {
+                observedFindHouseToken = ct;
+                return innerUnitOfWork.FindHouseAsync(masterId, ct);
+            });
+        var consumer = new UpdateCharacterRequestConsumer(spyUnitOfWork);
+
+        using var cts = new CancellationTokenSource();
+        var request = CreateRequest() with
+        {
+            HousePlan = new PlayerOwnedHousePlan(PlayerOwnedHousePlan.CurrentVersion, null, [])
+        };
+        var context = Substitute.For<ConsumeContext<UpdateCharacterRequest>>();
+        context.Message.Returns(request);
+        context.CancellationToken.Returns(cts.Token);
+
+        await consumer.Consume(context);
+
+        Assert.AreEqual(cts.Token, observedFindHouseToken);
+        Assert.AreEqual(cts.Token, observedCommitToken);
+        Assert.AreEqual(1, commitCount);
+        Assert.AreEqual(0, resetCount);
+
+        using var canceledCts = new CancellationTokenSource();
+        canceledCts.Cancel();
+        var canceledRequest = request with { SnapshotRevision = request.SnapshotRevision + 1 };
+        var canceledContext = Substitute.For<ConsumeContext<UpdateCharacterRequest>>();
+        canceledContext.Message.Returns(canceledRequest);
+        canceledContext.CancellationToken.Returns(canceledCts.Token);
+
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => consumer.Consume(canceledContext));
+
+        Assert.AreEqual(1, commitCount);
+        Assert.AreEqual(1, resetCount);
+    }
+
     private static UpdateCharacterRequest CreateRequest() => new(
         Guid.NewGuid(),
         1,

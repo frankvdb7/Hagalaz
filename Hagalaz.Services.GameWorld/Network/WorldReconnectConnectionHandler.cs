@@ -81,7 +81,8 @@ internal sealed class WorldReconnectConnectionHandler
                         message.Login,
                         message.Password,
                         (connection.RemoteEndPoint as IPEndPoint)?.Address,
-                        connection.ConnectionId));
+                        connection.ConnectionId),
+                    cancellationToken);
             }
             catch (RequestTimeoutException)
             {
@@ -102,7 +103,7 @@ internal sealed class WorldReconnectConnectionHandler
 
             var masterId = authentication.MasterId.Value;
 
-            var session = await _gameSessionService.FindWorldSessionByMasterId(masterId);
+            var session = await _gameSessionService.FindWorldSessionByMasterId(masterId, cancellationToken);
             var target = session is null ? null : _connections[session.ConnectionId];
             if (session is null || target is null || target.ConnectionId != session.ConnectionId ||
                 !IsMatchingWorldConnection(target, session, masterId))
@@ -118,7 +119,7 @@ internal sealed class WorldReconnectConnectionHandler
                 session.SessionClaimId,
                 async claimCancellationToken =>
                 {
-                    var currentSession = await _gameSessionService.FindWorldSessionByMasterId(masterId);
+                    var currentSession = await _gameSessionService.FindWorldSessionByMasterId(masterId, claimCancellationToken);
                     var currentTarget = currentSession is null ? null : _connections[currentSession.ConnectionId];
                     if (currentSession is null ||
                         !ReferenceEquals(currentSession, session) ||

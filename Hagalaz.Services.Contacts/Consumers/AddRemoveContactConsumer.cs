@@ -23,19 +23,10 @@ namespace Hagalaz.Services.Contacts.Consumers
         public async Task Consume(ConsumeContext<AddContactRequest> context)
         {
             var message = context.Message;
-            var character = await _characterService.FindCharacterByIdAsync(message.MasterId);
-            if (character == null)
-            {
-                throw new NotFoundException(nameof(character));
-            }
+            var cancellationToken = context.CancellationToken;
+            var (character, characterContact) = await ResolveCharactersAsync(message.MasterId, message.ContactDisplayName, cancellationToken);
 
-            var characterContact = await _characterService.FindCharacterByDisplayName(message.ContactDisplayName);
-            if (characterContact == null)
-            {
-                throw new NotFoundException(nameof(characterContact));
-            }
-
-            var result = await _contactService.AddContactAsync(message.MasterId, characterContact.MasterId, message.Ignore);
+            var result = await _contactService.AddContactAsync(message.MasterId, characterContact.MasterId, message.Ignore, cancellationToken);
             if (result.IsNotFound)
             {
                 throw new NotFoundException(nameof(character));
@@ -47,11 +38,11 @@ namespace Hagalaz.Services.Contacts.Consumers
                 return;
             }
 
-            var contactFriend = await _contactService.FindFriendByIdAsync(characterContact.MasterId, message.MasterId);
+            var contactFriend = await _contactService.FindFriendByIdAsync(characterContact.MasterId, message.MasterId, cancellationToken);
             var contactSession = _contactSessions.GetOrDefault(characterContact.MasterId);
 
             // Fetch actual contact settings if mutual friendship is not yet established.
-            var contactSettings = contactFriend?.Settings ?? await _contactService.FindContactSettingsAsync(characterContact.MasterId);
+            var contactSettings = contactFriend?.Settings ?? await _contactService.FindContactSettingsAsync(characterContact.MasterId, cancellationToken);
             var contactDto = ContactMappings.ToMessageContact(characterContact) with
             {
                 AreMutualFriends = contactFriend != null,
@@ -81,25 +72,17 @@ namespace Hagalaz.Services.Contacts.Consumers
             // Ignore adds are not friendships: the other party must not be told, nor treated as mutual.
             var publishTask = message.Ignore
                 ? Task.CompletedTask
-                : context.Publish(new ContactAddedMessage(masterDto, contactDto));
+                : context.Publish(new ContactAddedMessage(masterDto, contactDto), cancellationToken);
             await Task.WhenAll(responseTask, publishTask);
         }
 
         public async Task Consume(ConsumeContext<RemoveContactRequest> context)
         {
             var message = context.Message;
-            var character = await _characterService.FindCharacterByIdAsync(message.MasterId);
-            if (character == null)
-            {
-                throw new NotFoundException(nameof(character));
-            }
-            var characterContact = await _characterService.FindCharacterByDisplayName(message.ContactDisplayName);
-            if (characterContact == null)
-            {
-                throw new NotFoundException(nameof(characterContact));
-            }
+            var cancellationToken = context.CancellationToken;
+            var (character, characterContact) = await ResolveCharactersAsync(message.MasterId, message.ContactDisplayName, cancellationToken);
 
-            var result = await _contactService.RemoveContactAsync(message.MasterId, characterContact.MasterId);
+            var result = await _contactService.RemoveContactAsync(message.MasterId, characterContact.MasterId, cancellationToken);
             if (result.IsNotFound)
             {
                 throw new NotFoundException(nameof(character));
@@ -119,8 +102,20 @@ namespace Hagalaz.Services.Contacts.Consumers
                 MasterId = message.MasterId, Contact = contactDto
             });
             
-            var publishTask = context.Publish(new ContactRemovedMessage(masterDto, contactDto));
+            var publishTask = context.Publish(new ContactRemovedMessage(masterDto, contactDto), cancellationToken);
             await Task.WhenAll(respondTask, publishTask);
+        }
+
+        private async Task<(Services.Model.CharacterDto Character, Services.Model.CharacterDto Contact)> ResolveCharactersAsync(
+            uint masterId,
+            string contactDisplayName,
+            CancellationToken cancellationToken)
+        {
+            var character = await _characterService.FindCharacterByIdAsync(masterId, cancellationToken)
+                ?? throw new NotFoundException("character");
+            var characterContact = await _characterService.FindCharacterByDisplayName(contactDisplayName, cancellationToken)
+                ?? throw new NotFoundException("characterContact");
+            return (character, characterContact);
         }
     }
 }

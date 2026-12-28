@@ -81,19 +81,19 @@ namespace Hagalaz.Services.GameWorld.Store
         {
             using var scope = _serviceProvider.CreateScope();
             _databaseNpcs =
-                (await scope.ServiceProvider.GetRequiredService<INpcDefinitionRepository>().FindAll().AsNoTracking().ToListAsync()).ToDictionary(l =>
+                (await scope.ServiceProvider.GetRequiredService<INpcDefinitionRepository>().FindAll().AsNoTracking().ToListAsync(cancellationToken)).ToDictionary(l =>
                     (int)l.NpcId);
 
             _logger.LogInformation("Loaded {Count} npc definitions", _databaseNpcs.Count);
 
             _databaseNpcStatistics =
-                (await scope.ServiceProvider.GetRequiredService<INpcStatisticsRepository>().FindAll().AsNoTracking().ToListAsync()).ToDictionary(l =>
+                (await scope.ServiceProvider.GetRequiredService<INpcStatisticsRepository>().FindAll().AsNoTracking().ToListAsync(cancellationToken)).ToDictionary(l =>
                     (int)l.NpcId);
 
             _logger.LogInformation("Loaded {Count} npc statistics", _databaseNpcStatistics.Count);
 
             _databaseNpcBonuses =
-                (await scope.ServiceProvider.GetRequiredService<INpcBonusesRepository>().FindAll().AsNoTracking().ToListAsync()).ToDictionary(l =>
+                (await scope.ServiceProvider.GetRequiredService<INpcBonusesRepository>().FindAll().AsNoTracking().ToListAsync(cancellationToken)).ToDictionary(l =>
                     (int)l.NpcId);
 
             _logger.LogInformation("Loaded {Count} npc bonuses", _databaseNpcStatistics.Count);

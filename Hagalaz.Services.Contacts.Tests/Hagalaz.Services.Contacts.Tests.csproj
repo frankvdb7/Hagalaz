@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Hagalaz.Services.GameWorld.Tests\TestAsyncEnumerable.cs" Link="TestAsyncEnumerable.cs" />
     <ProjectReference Include="..\Hagalaz.Services.Contacts\Hagalaz.Services.Contacts.csproj" />
     <PackageReference Include="NSubstitute" Version="6.0.0" />
     <PackageReference Include="NSubstitute.Analyzers.CSharp" Version="1.0.17">

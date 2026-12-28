@@ -1,5 +1,6 @@
 ﻿using System.Linq;
 using System.Linq.Expressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services;
@@ -27,8 +28,10 @@ namespace Hagalaz.Services.GameWorld.Services
             _firemakingRepository = firemakingRepository;
         }
 
-        public Task<FiremakingDto?> FindByLogId(int logId) => _firemakingRepository.FindAll().Where(f => f.ItemId == logId).Select(ProjectFiremaking).FirstOrDefaultAsync();
+        public Task<FiremakingDto?> FindByLogId(int logId, CancellationToken cancellationToken = default) =>
+            _firemakingRepository.FindAll().Where(f => f.ItemId == logId).Select(ProjectFiremaking).FirstOrDefaultAsync(cancellationToken);
 
-        public async Task<IReadOnlyList<FiremakingDto>> FindAllLogs() => await _firemakingRepository.FindAll().Select(ProjectFiremaking).ToListAsync();
+        public async Task<IReadOnlyList<FiremakingDto>> FindAllLogs(CancellationToken cancellationToken = default) =>
+            await _firemakingRepository.FindAll().Select(ProjectFiremaking).ToListAsync(cancellationToken);
     }
 }

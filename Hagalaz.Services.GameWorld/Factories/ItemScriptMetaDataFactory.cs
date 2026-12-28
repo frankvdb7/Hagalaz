@@ -1,6 +1,5 @@
-using System.Linq;
-using System.Reflection;
-using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Threading;
 using Hagalaz.Game.Abstractions.Factories;
 using Hagalaz.Game.Abstractions.Model.Items;
 using Hagalaz.Services.GameWorld.Providers;
@@ -11,31 +10,13 @@ namespace Hagalaz.Services.GameWorld.Factories
     {
         private readonly IServiceDescriptorProvider _serviceDescriptorProvider;
 
-        public ItemScriptMetaDataFactory(IServiceDescriptorProvider serviceDescriptorProvider)
-        {
+        public ItemScriptMetaDataFactory(IServiceDescriptorProvider serviceDescriptorProvider) =>
             _serviceDescriptorProvider = serviceDescriptorProvider;
-        }
 
-        public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts()
-        {
-            await Task.CompletedTask;
-            var type = typeof(IItemScript);
-            var scriptTypes = _serviceDescriptorProvider.GetServiceDescriptors()
-                .Where(x => x.ServiceType.IsAssignableTo(type))
-                .Select(x => (ScriptType: x.ImplementationType, MetaData: x.ImplementationType?.GetCustomAttribute<ItemScriptMetaDataAttribute>()));
-
-            foreach (var (scriptType, metaData) in scriptTypes)
-            {
-                if (scriptType is null || metaData is null)
-                {
-                    continue;
-                }
-
-                foreach (var itemId in metaData.ItemIds)
-                {
-                    yield return (itemId, scriptType);
-                }
-            }
-        }
+        public IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts(CancellationToken cancellationToken = default) =>
+            ScriptMetaDataFactory.GetScriptsAsync<IItemScript, ItemScriptMetaDataAttribute>(
+                _serviceDescriptorProvider,
+                metaData => metaData.ItemIds,
+                cancellationToken);
     }
 }

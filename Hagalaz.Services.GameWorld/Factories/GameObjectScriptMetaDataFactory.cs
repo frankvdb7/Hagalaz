@@ -1,6 +1,5 @@
-using System.Linq;
-using System.Reflection;
-using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Threading;
 using Hagalaz.Game.Abstractions.Factories;
 using Hagalaz.Game.Abstractions.Model.GameObjects;
 using Hagalaz.Services.GameWorld.Providers;
@@ -11,28 +10,13 @@ namespace Hagalaz.Services.GameWorld.Factories
     {
         private readonly IServiceDescriptorProvider _serviceDescriptorProvider;
 
-        public GameObjectScriptMetaDataFactory(IServiceDescriptorProvider serviceDescriptorProvider) => _serviceDescriptorProvider = serviceDescriptorProvider;
+        public GameObjectScriptMetaDataFactory(IServiceDescriptorProvider serviceDescriptorProvider) =>
+            _serviceDescriptorProvider = serviceDescriptorProvider;
 
-        public async IAsyncEnumerable<(int objectId, Type scriptType)> GetScripts()
-        {
-            await Task.CompletedTask;
-            var type = typeof(IGameObjectScript);
-            var scriptTypes = _serviceDescriptorProvider.GetServiceDescriptors()
-                .Where(x => x.ServiceType.IsAssignableTo(type))
-                .Select(x => (ScriptType: x.ImplementationType, MetaData: x.ImplementationType?.GetCustomAttribute<GameObjectScriptMetaDataAttribute>()));
-
-            foreach (var (scriptType, metaData) in scriptTypes)
-            {
-                if (scriptType is null || metaData is null)
-                {
-                    continue;
-                }
-
-                foreach (var objectId in metaData.ObjectIds)
-                {
-                    yield return (objectId, scriptType);
-                }
-            }
-        }
+        public IAsyncEnumerable<(int objectId, Type scriptType)> GetScripts(CancellationToken cancellationToken = default) =>
+            ScriptMetaDataFactory.GetScriptsAsync<IGameObjectScript, GameObjectScriptMetaDataAttribute>(
+                _serviceDescriptorProvider,
+                metaData => metaData.ObjectIds,
+                cancellationToken);
     }
 }

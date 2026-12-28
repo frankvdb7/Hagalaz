@@ -70,7 +70,7 @@ namespace Hagalaz.Services.GameWorld.Mediator.Consumers
                         _identity.InstanceId,
                         _identity.Generation,
                         session.SessionGeneration,
-                        session.ConnectionId)));
+                        session.ConnectionId), context.CancellationToken));
             }
             catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
             {

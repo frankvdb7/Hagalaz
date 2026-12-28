@@ -387,7 +387,7 @@ public sealed class MapRegionLoaderTests
         var fixture = CreateLoader(
             npcSpawns: CreateNpcSpawns(1, 2));
         ConfigureNpcBuilder(fixture.NpcBuilder, (1, npcA), (2, npcB));
-        fixture.NpcService.RegisterAsync(npcA).Returns(_ =>
+        fixture.NpcService.RegisterAsync(npcA, cancellation.Token).Returns(_ =>
         {
             region.Add(npcA);
             cancellation.Cancel();

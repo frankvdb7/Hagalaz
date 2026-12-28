@@ -4,7 +4,7 @@ namespace Hagalaz.Services.Contacts.Services
 {
     public interface ICharacterService
     {
-        ValueTask<CharacterDto?> FindCharacterByIdAsync(uint id);
-        ValueTask<CharacterDto?> FindCharacterByDisplayName(string name);
+        ValueTask<CharacterDto?> FindCharacterByIdAsync(uint id, CancellationToken cancellationToken = default);
+        ValueTask<CharacterDto?> FindCharacterByDisplayName(string name, CancellationToken cancellationToken = default);
     }
 }

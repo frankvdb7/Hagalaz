@@ -39,7 +39,7 @@ namespace Hagalaz.Services.GameWorld.Network.Consumers
             var options = _worldOptions.Value;
             var world = await _worldRepository.FindWorldById(options.Id).FirstOrDefaultAsync(context.CancellationToken)
                 ?? throw new NotFoundException();
-            var characterCount = await _characterService.CountAsync();
+            var characterCount = await _characterService.CountAsync(context.CancellationToken);
             var settings = WorldMappings.ToOnlineSettings(world);
             var location = WorldMappings.ToOnlineLocation(world);
             var now = DateTimeOffset.UtcNow;

@@ -59,7 +59,7 @@ namespace Hagalaz.Game.Scripts.Skills.Mining
             double expReceived,
             System.Threading.CancellationToken cancellationToken)
         {
-            var pickaxes = await _miningService.FindAllPickaxes();
+            var pickaxes = await _miningService.FindAllPickaxes(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var entityService = character.ServiceProvider.GetRequiredService<IEntityService>();
             if (entityService.TryResolve(rocksHandle, out var rocks) && rocks is not null && !rocks.IsDisabled)

@@ -92,10 +92,10 @@ namespace Hagalaz.Services.GameWorld.Services
             _authLogoutPipeline = authLogoutPipeline;
         }
 
-        public async ValueTask<SignInResult> SignInLobbyAsync(SignInRequest signInRequest) =>
-            await MeasureSignInAsync(SignInFlow.Lobby, () => ExecuteSignInAsync(async cancellationToken =>
+        public async ValueTask<SignInResult> SignInLobbyAsync(SignInRequest signInRequest, CancellationToken cancellationToken = default) =>
+            await MeasureSignInAsync(SignInFlow.Lobby, () => ExecuteSignInAsync(async pipelineCancellationToken =>
             {
-                var result = await SignInAsync(signInRequest, Constants.OAuth.LobbyClientId, _lobbyClientScopes, cancellationToken);
+                var result = await SignInAsync(signInRequest, Constants.OAuth.LobbyClientId, _lobbyClientScopes, pipelineCancellationToken);
                 if (!result.Succeeded)
                 {
                     return result;
@@ -112,7 +112,7 @@ namespace Hagalaz.Services.GameWorld.Services
                 (IGameSession Session, bool Created) sessionRegistration;
                 try
                 {
-                    sessionRegistration = await _gameSessionService.AddSession(masterId.Value, context.ConnectionId);
+                    sessionRegistration = await _gameSessionService.AddSession(masterId.Value, context.ConnectionId, pipelineCancellationToken);
                 }
                 catch
                 {
@@ -134,19 +134,19 @@ namespace Hagalaz.Services.GameWorld.Services
                 context.Features.Set<IContactsFeature>(new ContactsFeature());
                 context.Features.Set<IUserProfileFeature>(new UserProfileFeature()); // TODO
                 return result;
-            }));
+            }, cancellationToken));
 
-        public async ValueTask<SignInResult> SignInWorldAsync(SignInRequest signInRequest) =>
-            await MeasureSignInAsync(SignInFlow.World, () => ExecuteSignInAsync(async cancellationToken =>
+        public async ValueTask<SignInResult> SignInWorldAsync(SignInRequest signInRequest, CancellationToken cancellationToken = default) =>
+            await MeasureSignInAsync(SignInFlow.World, () => ExecuteSignInAsync(async pipelineCancellationToken =>
             {
-                var characterCount = await _characterService.CountAsync();
+                var characterCount = await _characterService.CountAsync(pipelineCancellationToken);
                 // TODO - character count / give donators extra queue
                 if (characterCount >= 2000)
                 {
                     return SignInResult.Full;
                 }
 
-                var result = await SignInAsync(signInRequest, Constants.OAuth.WorldClientId, _worldClientScopes, cancellationToken);
+                var result = await SignInAsync(signInRequest, Constants.OAuth.WorldClientId, _worldClientScopes, pipelineCancellationToken);
                 if (!result.Succeeded)
                 {
                     return result;
@@ -168,7 +168,7 @@ namespace Hagalaz.Services.GameWorld.Services
                         context,
                         masterId.Value,
                         authentication.AuthenticationProperties,
-                        cancellationToken);
+                        pipelineCancellationToken);
                     if (!admissionResult.Succeeded)
                     {
                         await RevokeCurrentAuthenticationAsync("world sign-in initialization failed");
@@ -181,10 +181,10 @@ namespace Hagalaz.Services.GameWorld.Services
                     await RevokeCurrentAuthenticationAsync("world sign-in initialization failed");
                     throw;
                 }
-            }));
+            }, cancellationToken));
 
-        public async ValueTask<WorldReconnectAuthenticationResult> AuthenticateWorldReconnectAsync(WorldReconnectAuthenticationRequest request) =>
-            await ExecuteSignInAsync(GetSignInPartitionKey(request), async cancellationToken =>
+        public async ValueTask<WorldReconnectAuthenticationResult> AuthenticateWorldReconnectAsync(WorldReconnectAuthenticationRequest request, CancellationToken cancellationToken = default) =>
+            await ExecuteSignInAsync(GetSignInPartitionKey(request), async pipelineCancellationToken =>
             {
                 var response = await _validateExistingAuthenticationRequestClient.GetResponse<ValidateExistingAuthenticationResponseMessage>(
                     new ValidateExistingAuthenticationRequestMessage(
@@ -193,7 +193,7 @@ namespace Hagalaz.Services.GameWorld.Services
                         request.RemoteAddress?.ToString(),
                         _defaultScopes,
                         _worldClientScopes),
-                    cancellationToken);
+                    pipelineCancellationToken);
                 var result = response.Message;
                 if (result.Succeeded && uint.TryParse(result.Subject, out var masterId))
                 {
@@ -204,7 +204,7 @@ namespace Hagalaz.Services.GameWorld.Services
                     result.IsLockedOut,
                     result.IsDisabled,
                     result.AreCredentialsInvalid);
-            });
+            }, cancellationToken);
 
         // Records the outward sign-in outcome exactly once. Rate-limited requests are owned by
         // AuthenticationRateLimitingMetrics and are not recorded here.
@@ -243,14 +243,16 @@ namespace Hagalaz.Services.GameWorld.Services
             : SignInOutcome.Failed;
 
         private async ValueTask<TResult> ExecuteSignInAsync<TResult>(
-            Func<CancellationToken, ValueTask<TResult>> signIn)
-            => await ExecuteSignInAsync(GetSignInPartitionKey(), signIn);
+            Func<CancellationToken, ValueTask<TResult>> signIn,
+            CancellationToken cancellationToken)
+            => await ExecuteSignInAsync(GetSignInPartitionKey(), signIn, cancellationToken);
 
         private async ValueTask<TResult> ExecuteSignInAsync<TResult>(
             string partitionKey,
-            Func<CancellationToken, ValueTask<TResult>> signIn)
+            Func<CancellationToken, ValueTask<TResult>> signIn,
+            CancellationToken cancellationToken)
         {
-            var resilienceContext = ResilienceContextPool.Shared.Get();
+            var resilienceContext = ResilienceContextPool.Shared.Get(cancellationToken);
             resilienceContext.Properties.Set(AuthenticationRateLimiting.PartitionKey, partitionKey);
             try
             {
@@ -472,8 +474,8 @@ namespace Hagalaz.Services.GameWorld.Services
             }
         }
 
-        public async Task SignOutAsync() =>
-            await _authLogoutPipeline.ExecuteAsync(async (cancellationToken) =>
+        public async Task SignOutAsync(CancellationToken cancellationToken = default) =>
+            await _authLogoutPipeline.ExecuteAsync(async (pipelineCancellationToken) =>
             {
                 var context = _contextAccessor.Context;
                 var masterId = context.GetMasterId();
@@ -482,11 +484,11 @@ namespace Hagalaz.Services.GameWorld.Services
 
                 if (character != null)
                 {
-                    await _characterLogoutService.LogoutAsync(character, cancellationToken);
+                    await _characterLogoutService.LogoutAsync(character, pipelineCancellationToken);
                 }
                 else if (session != null)
                 {
-                    await _gameSessionService.RemoveSession(session);
+                    await _gameSessionService.RemoveSession(session, pipelineCancellationToken);
                 }
 
                 if (session is not null && session is not IGameWorldSession && masterId is not null)
@@ -496,7 +498,7 @@ namespace Hagalaz.Services.GameWorld.Services
                         await LifecycleNotification.SendAsync(
                             _mediator,
                             new LobbySignOutCommand(masterId.Value, session.SessionGeneration, session.ConnectionId),
-                            cancellationToken);
+                            pipelineCancellationToken);
                     }
                     catch (Exception exception)
                     {
@@ -514,7 +516,7 @@ namespace Hagalaz.Services.GameWorld.Services
                 // persisted live-session owner when the authorization service is slow or
                 // unavailable. A later logout/reconnect cleanup can revoke the token again.
                 await RevokeCurrentAuthenticationAsync("sign-out");
-            });
+            }, cancellationToken);
 
     }
 }

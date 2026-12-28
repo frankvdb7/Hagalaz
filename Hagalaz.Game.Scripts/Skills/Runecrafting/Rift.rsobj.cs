@@ -37,7 +37,7 @@ namespace Hagalaz.Game.Scripts.Skills.Runecrafting
         private async Task TeleportAltar(ICharacter character, System.Threading.CancellationToken cancellationToken)
         {
             var riftId = Owner.Id;
-            var altar = await _runecraftingService.FindAltarByRiftId(riftId);
+            var altar = await _runecraftingService.FindAltarByRiftId(riftId, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (altar == null)
             {

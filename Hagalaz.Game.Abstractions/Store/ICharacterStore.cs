@@ -20,34 +20,40 @@ namespace Hagalaz.Game.Abstractions.Store
         /// <summary>
         /// Asynchronously gets the total number of characters in the store.
         /// </summary>
+        /// <param name="cancellationToken">Token used to cancel waiting for the store read lock.</param>
         /// <returns>A <see cref="ValueTask{TResult}"/> that resolves to the character count.</returns>
-        ValueTask<int> CountAsync();
+        ValueTask<int> CountAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Asynchronously attempts to add a new character to the store.
         /// </summary>
         /// <param name="character">The character to add.</param>
+        /// <param name="cancellationToken">Token used to cancel waiting for the store write lock.</param>
         /// <returns>A <see cref="ValueTask{TResult}"/> that resolves to <c>true</c> if the character was added successfully; otherwise, <c>false</c>.</returns>
-        ValueTask<bool> AddAsync(ICharacter character);
+        ValueTask<bool> AddAsync(ICharacter character, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Asynchronously removes a character from the store.
         /// </summary>
         /// <param name="character">The character to remove.</param>
+        /// <param name="cancellationToken">Token used to cancel waiting for the store write lock.</param>
         /// <returns>A <see cref="ValueTask{TResult}"/> that resolves to <c>true</c> if the character was removed successfully; otherwise, <c>false</c>.</returns>
-        ValueTask<bool> RemoveAsync(ICharacter character);
+        ValueTask<bool> RemoveAsync(ICharacter character, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Asynchronously finds a character by their unique identifier.
         /// </summary>
         /// <param name="id">The unique identifier of the character.</param>
+        /// <param name="cancellationToken">Token used to cancel waiting for the store read lock.</param>
         /// <returns>A <see cref="ValueTask{TResult}"/> that resolves to the <see cref="ICharacter"/> if found; otherwise, <c>null</c>.</returns>
-        ValueTask<ICharacter?> FindByIdAsync(uint id);
+        ValueTask<ICharacter?> FindByIdAsync(uint id, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Asynchronously finds a character by its store index.
         /// </summary>
-        ValueTask<ICharacter?> FindByIndexAsync(int index);
+        /// <param name="index">The store index of the character.</param>
+        /// <param name="cancellationToken">Token used to cancel waiting for the store read lock.</param>
+        ValueTask<ICharacter?> FindByIndexAsync(int index, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Finds the currently owned character synchronously from the GameWorker boundary.

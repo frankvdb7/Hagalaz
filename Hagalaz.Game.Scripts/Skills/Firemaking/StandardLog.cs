@@ -115,7 +115,7 @@ namespace Hagalaz.Game.Scripts.Skills.Firemaking
             IGroundItem logItem,
             System.Threading.CancellationToken cancellationToken = default)
         {
-            var log = await _firemakingService.FindByLogId(logItem.ItemOnGround.Id);
+            var log = await _firemakingService.FindByLogId(logItem.ItemOnGround.Id, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (log == null)
             {

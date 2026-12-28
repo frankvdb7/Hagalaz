@@ -131,7 +131,7 @@ namespace Hagalaz.Game.Scripts.Skills.Summoning
         {
             var pouchId = item.Id;
             var summoningManager = character.ServiceProvider.GetRequiredService<ISummoningService>();
-            var def = await summoningManager.FindDefinitionByPouchId(pouchId);
+            var def = await summoningManager.FindDefinitionByPouchId(pouchId, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (def == null)
             {

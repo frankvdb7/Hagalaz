@@ -329,9 +329,9 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
             _continueAdmission = continueAdmission;
         }
 
-        public async ValueTask<bool> AddAsync(ICharacter character)
+        public async ValueTask<bool> AddAsync(ICharacter character, CancellationToken cancellationToken = default)
         {
-            var added = await _inner.AddAsync(character);
+            var added = await _inner.AddAsync(character, cancellationToken);
             if (!added)
             {
                 return false;
@@ -342,14 +342,14 @@ public sealed class WorldSessionAdmissionPersistenceOwnershipTests
             return true;
         }
 
-        public ValueTask<int> CountAsync() => _inner.CountAsync();
+        public ValueTask<int> CountAsync(CancellationToken cancellationToken = default) => _inner.CountAsync(cancellationToken);
 
-        public ValueTask<ICharacter?> FindByIndex(int index) => _inner.FindByIndex(index);
+        public ValueTask<ICharacter?> FindByIndex(int index, CancellationToken cancellationToken = default) => _inner.FindByIndex(index, cancellationToken);
 
-        public ValueTask<ICharacter?> FindByMasterId(uint masterId) => _inner.FindByMasterId(masterId);
+        public ValueTask<ICharacter?> FindByMasterId(uint masterId, CancellationToken cancellationToken = default) => _inner.FindByMasterId(masterId, cancellationToken);
 
         public bool Remove(ICharacter character) => _inner.Remove(character);
 
-        public ValueTask<bool> RemoveAsync(ICharacter character) => _inner.RemoveAsync(character);
+        public ValueTask<bool> RemoveAsync(ICharacter character, CancellationToken cancellationToken = default) => _inner.RemoveAsync(character, cancellationToken);
     }
 }

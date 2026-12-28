@@ -19,7 +19,10 @@ public sealed class GameCommandPromptTests
     public async Task PlayersCommand_DoesNotMessageCharacterAfterCharacterIsDestroyed()
     {
         var countRead = new TaskCompletionSource<int>();
-        var characterStore = new GatedCharacterStore(countRead);
+        var characterStore = Substitute.For<ICharacterStore>();
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        characterStore.CountAsync(Arg.Any<CancellationToken>()).Returns(_ => new ValueTask<int>(countRead.Task));
+#pragma warning restore CA2012
         var scheduler = new RsTaskService(NullLogger<RsTaskService>.Instance);
         var creatureTaskService = new CreatureTaskService(scheduler);
         using var taskCancellation = new CancellationTokenSource();
@@ -149,23 +152,5 @@ public sealed class GameCommandPromptTests
         ServiceProvider Services) : IDisposable
     {
         public void Dispose() => Services.Dispose();
-    }
-
-    private sealed class GatedCharacterStore(TaskCompletionSource<int> countRead) : ICharacterStore
-    {
-        public ValueTask<IReadOnlyDictionary<int, ICharacter>> GetSnapshotAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public ValueTask<int> CountAsync() => new(countRead.Task);
-
-        public ValueTask<bool> AddAsync(ICharacter character) => throw new NotSupportedException();
-
-        public ValueTask<bool> RemoveAsync(ICharacter character) => throw new NotSupportedException();
-
-        public ValueTask<ICharacter?> FindByIdAsync(uint id) => throw new NotSupportedException();
-
-        public ValueTask<ICharacter?> FindByIndexAsync(int index) => throw new NotSupportedException();
-        public ICharacter? FindByMasterId(uint id) => null;
-        public bool Remove(ICharacter character) => false;
     }
 }

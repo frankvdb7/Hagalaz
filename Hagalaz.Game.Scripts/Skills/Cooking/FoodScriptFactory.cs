@@ -1,5 +1,6 @@
 ﻿using System;
-using System.Linq;
+using System.Collections.Generic;
+using System.Threading;
 
 namespace Hagalaz.Game.Scripts.Skills.Cooking
 {
@@ -9,20 +10,7 @@ namespace Hagalaz.Game.Scripts.Skills.Cooking
 
         public FoodScriptFactory(ICookingService cookingService) => _cookingService = cookingService;
 
-        public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts()
-        {
-            var foodType = typeof(StandardFood);
-            var rawFood = await _cookingService.FindAllRawFood();
-            var cookedFood = await _cookingService.FindAllFood();
-            foreach (var food in cookedFood.ExceptBy(rawFood.Select(f => f.ItemId), cooked => cooked.ItemId))
-            {
-                yield return (food.ItemId, foodType);
-            }
-            // eatable raw food
-            foreach (var food in rawFood.IntersectBy(cookedFood.Select(f => f.ItemId), cooked => cooked.ItemId))
-            {
-                yield return (food.ItemId, foodType);
-            }
-        }
+        public IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts(CancellationToken cancellationToken = default) =>
+            CookingScriptFactoryHelper.GetFoodScriptsAsync(_cookingService, typeof(StandardFood), includeCooked: true, cancellationToken);
     }
 }

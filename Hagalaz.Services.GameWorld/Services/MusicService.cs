@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Game.Abstractions.Services;
 using Hagalaz.Game.Abstractions.Services.Model;
@@ -18,14 +19,14 @@ namespace Hagalaz.Services.GameWorld.Services
             _musicDefinitionRepository = musicDefinitionRepository;
         }
 
-        public async Task<IReadOnlyList<int>> FindMusicIdsByRegionId(int regionId) => await _musicLocationRepository.FindAll()
+        public async Task<IReadOnlyList<int>> FindMusicIdsByRegionId(int regionId, CancellationToken cancellationToken = default) => await _musicLocationRepository.FindAll()
             .Where(m => m.RegionId == regionId)
             .Select(m => (int)m.MusicId)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
-        public async Task<MusicDto?> FindMusicByIndex(int index) => await _musicDefinitionRepository.FindAll()
+        public async Task<MusicDto?> FindMusicByIndex(int index, CancellationToken cancellationToken = default) => await _musicDefinitionRepository.FindAll()
             .Where(m => m.Id == index)
             .Select(m => new MusicDto { Id = m.Id, Name = m.Name, Hint = m.Hint })
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken);
     }
 }

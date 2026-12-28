@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Game.Abstractions.Builders.Item;
 using Hagalaz.Game.Abstractions.Model;
@@ -425,8 +426,9 @@ namespace Hagalaz.Game.Scripts.Skills.Farming
         /// <param name="character">The character.</param>
         /// <param name="item">The item.</param>
         /// <param name="obj">The object.</param>
+        /// <param name="cancellationToken">Cancels the action.</param>
         /// <returns></returns>
-        public async Task<bool> HandlePatchItem(ICharacter character, IItem item, IGameObject obj)
+        public async Task<bool> HandlePatchItem(ICharacter character, IItem item, IGameObject obj, CancellationToken cancellationToken = default)
         {
             var patch = character.Farming.GetOrCreateFarmingPatch(obj.Id);
             if (patch.HasCondition(PatchCondition.Mature))
@@ -459,7 +461,7 @@ namespace Hagalaz.Game.Scripts.Skills.Farming
                 default:
                     {
                         var farmingManager = character.ServiceProvider.GetRequiredService<IFarmingService>();
-                        var seed = await farmingManager.FindSeedById(item.Id);
+                        var seed = await farmingManager.FindSeedById(item.Id, cancellationToken);
                         if (seed == null)
                         {
                             return false;

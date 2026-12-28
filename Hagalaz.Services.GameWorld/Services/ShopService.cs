@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Game.Abstractions.Data;
 using Hagalaz.Game.Abstractions.Features.Shops;
@@ -32,7 +33,7 @@ namespace Hagalaz.Services.GameWorld.Services
             _eventManager = eventManager;
         }
 
-        public async ValueTask<IShop?> GetShopByIdAsync(int shopId)
+        public async ValueTask<IShop?> GetShopByIdAsync(int shopId, CancellationToken cancellationToken = default)
         {
             if (_shops.TryGetValue(shopId, out var shop))
             {
@@ -50,7 +51,7 @@ namespace Hagalaz.Services.GameWorld.Services
                     src.MainStockItems,
                     src.SampleStockItems
                 })
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(cancellationToken);
             if (rawShop == null)
             {
                 return null;

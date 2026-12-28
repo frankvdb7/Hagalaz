@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System.Threading;
+using System.Threading.Tasks;
 using Nito.AsyncEx;
 using Hagalaz.Game.Abstractions.Model.Creatures;
 using Hagalaz.Game.Abstractions.Model.Creatures.Npcs;
@@ -12,9 +13,9 @@ namespace Hagalaz.Services.GameWorld.Store
         private readonly ICreatureCollection<INpc> _npcs = new CreatureCollection<INpc>(short.MaxValue);
         private readonly AsyncReaderWriterLock _lock = new();
 
-        public async ValueTask<bool> AddAsync(INpc npc)
+        public async ValueTask<bool> AddAsync(INpc npc, CancellationToken cancellationToken = default)
         {
-            using (await _lock.WriterLockAsync())
+            using (await _lock.WriterLockAsync(cancellationToken))
             {
                 if (!_npcs.Add(npc))
                 {
@@ -40,9 +41,9 @@ namespace Hagalaz.Services.GameWorld.Store
             }
         }
 
-        public async ValueTask<bool> RemoveAsync(INpc npc)
+        public async ValueTask<bool> RemoveAsync(INpc npc, CancellationToken cancellationToken = default)
         {
-            using (await _lock.WriterLockAsync())
+            using (await _lock.WriterLockAsync(cancellationToken))
             {
                 if (!_npcs.Remove(npc))
                 {
@@ -68,22 +69,22 @@ namespace Hagalaz.Services.GameWorld.Store
             }
         }
 
-        public async ValueTask<int> CountAsync()
+        public async ValueTask<int> CountAsync(CancellationToken cancellationToken = default)
         {
-            using (await _lock.ReaderLockAsync())
+            using (await _lock.ReaderLockAsync(cancellationToken))
             {
                 return _npcs.Count;
             }
         }
 
-        public async ValueTask<INpc?> FindByIndexAsync(int index)
+        public async ValueTask<INpc?> FindByIndexAsync(int index, CancellationToken cancellationToken = default)
         {
             if (index < 0 || index > _npcs.Capacity)
             {
                 return null;
             }
 
-            using (await _lock.ReaderLockAsync())
+            using (await _lock.ReaderLockAsync(cancellationToken))
             {
                 return _npcs[index];
             }

@@ -31,7 +31,7 @@ public sealed class WorldStatusServiceTests
 
         var characterService = Substitute.For<ICharacterService>();
 #pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
-        characterService.FindCharacterByIdAsync(masterId).Returns(_ => ValueTask.FromResult<CharacterDto?>(new CharacterDto
+        characterService.FindCharacterByIdAsync(masterId, Arg.Any<CancellationToken>()).Returns(_ => ValueTask.FromResult<CharacterDto?>(new CharacterDto
         {
             MasterId = masterId,
             DisplayName = "TestUser"

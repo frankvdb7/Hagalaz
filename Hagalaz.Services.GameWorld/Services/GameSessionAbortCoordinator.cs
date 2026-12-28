@@ -31,7 +31,7 @@ public sealed class GameSessionAbortCoordinator
         IGameSession session,
         CancellationToken cancellationToken)
     {
-        if (!await _abortSessions.TryMoveToPendingAbort(session))
+        if (!await _abortSessions.TryMoveToPendingAbort(session, cancellationToken))
         {
             _logger.LogDebug(
                 "Lost game session '{connectionId}' was already reconciled or is no longer the current owner.",
@@ -46,7 +46,7 @@ public sealed class GameSessionAbortCoordinator
         IGameSession session,
         CancellationToken cancellationToken)
     {
-        if (!await _abortSessions.TryBeginPendingSessionAbort(session))
+        if (!await _abortSessions.TryBeginPendingSessionAbort(session, cancellationToken))
         {
             return false;
         }
@@ -86,8 +86,8 @@ public sealed class GameSessionAbortCoordinator
         }
     }
 
-    internal ValueTask<bool> TryRemovePendingSessionAbort(IGameSession session) =>
-        _abortSessions.TryRemovePendingSessionAbort(session);
+    internal ValueTask<bool> TryRemovePendingSessionAbort(IGameSession session, CancellationToken cancellationToken = default) =>
+        _abortSessions.TryRemovePendingSessionAbort(session, cancellationToken);
 
     private async Task ReleaseProcessingMarkerAsync(IGameSession session)
     {

@@ -1,3 +1,4 @@
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Services.GameWorld.Network.Model;
 using Raido.Server;
@@ -31,9 +32,9 @@ namespace Hagalaz.Services.GameWorld.Services
             return connection == null ? null : new GameConnection(connection);
         }
 
-        public async Task<IGameConnection?> FindByMasterId(uint masterId)
+        public async Task<IGameConnection?> FindByMasterId(uint masterId, CancellationToken cancellationToken = default)
         {
-            var session = await _gameSessionService.FindByMasterId(masterId);
+            var session = await _gameSessionService.FindByMasterId(masterId, cancellationToken);
             if (session == null)
             {
                 return null;

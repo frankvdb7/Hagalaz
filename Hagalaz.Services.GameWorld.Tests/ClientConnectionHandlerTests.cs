@@ -398,7 +398,7 @@ public sealed class ClientConnectionHandlerTests
         var authentication = Substitute.For<IAuthenticationService>();
         WorldReconnectAuthenticationRequest? authenticationRequest = null;
 #pragma warning disable CA2012 // NSubstitute consumes the configured ValueTask exactly once.
-        authentication.AuthenticateWorldReconnectAsync(Arg.Any<WorldReconnectAuthenticationRequest>())
+        authentication.AuthenticateWorldReconnectAsync(Arg.Any<WorldReconnectAuthenticationRequest>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
                 authenticationRequest = callInfo.Arg<WorldReconnectAuthenticationRequest>();
@@ -406,14 +406,8 @@ public sealed class ClientConnectionHandlerTests
             });
 #pragma warning restore CA2012
         var sessions = Substitute.For<IGameSessionService>();
-        sessions.FindWorldSessionByMasterId(42).Returns(Task.FromResult<IGameWorldSession?>(session));
-        var claims = Substitute.For<IGameSessionClaimStore>();
-        claims.ExecuteIfOwnerAsync(
-                42,
-                "claim",
-                Arg.Any<Func<CancellationToken, Task<bool>>>(),
-                Arg.Any<CancellationToken>())
-            .Returns(callInfo => callInfo.Arg<Func<CancellationToken, Task<bool>>>()!(CancellationToken.None));
+        sessions.FindWorldSessionByMasterId(42, Arg.Any<CancellationToken>()).Returns(Task.FromResult<IGameWorldSession?>(session));
+        var claims = AuthenticatedCharacterFeatureSetup.CreateAllowingClaimStore(42, "claim");
         var validator = new TestHandshakeValidator(ClientSignInResponse.Success);
         var freshProtocol = new TestClientProtocol(canParseMessages: true);
         var services = new ServiceCollection()

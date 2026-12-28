@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Game.Abstractions.Model;
 using Hagalaz.Services.GameWorld.Metrics;
@@ -15,9 +16,9 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
 {
     private readonly AsyncReaderWriterLock _lock = new();
     private readonly Dictionary<string, SessionSlot> _slots = new();
-    public async ValueTask<bool> TryAdd(IGameSession session)
+    public async ValueTask<bool> TryAdd(IGameSession session, CancellationToken cancellationToken = default)
     {
-        using (await _lock.WriterLockAsync())
+        using (await _lock.WriterLockAsync(cancellationToken))
         {
             if (_slots.ContainsKey(session.ConnectionId) ||
                 _slots.Values.Any(slot => slot.ActiveSession?.MasterId == session.MasterId ||
@@ -34,9 +35,10 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
 
     public async ValueTask<bool> TryReserveWorldSession(
         IGameWorldSession session,
-        string? previousSessionClaimId)
+        string? previousSessionClaimId,
+        CancellationToken cancellationToken = default)
     {
-        using (await _lock.WriterLockAsync())
+        using (await _lock.WriterLockAsync(cancellationToken))
         {
             _slots.TryGetValue(session.ConnectionId, out var slot);
             if (slot?.PendingWorld != null ||
@@ -67,9 +69,10 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
     }
 
     public async ValueTask<(bool Committed, IGameSession? ReplacedSession)> TryCommitWorldSession(
-        IGameWorldSession expectedSession)
+        IGameWorldSession expectedSession,
+        CancellationToken cancellationToken = default)
     {
-        using (await _lock.WriterLockAsync())
+        using (await _lock.WriterLockAsync(cancellationToken))
         {
             if (_slots.TryGetValue(expectedSession.ConnectionId, out var expectedSlot) &&
                 ReferenceEquals(expectedSlot.ActiveSession, expectedSession))
@@ -113,9 +116,9 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<bool> TryMoveToPendingClaimCleanup(IGameSession expectedSession)
+    public async ValueTask<bool> TryMoveToPendingClaimCleanup(IGameSession expectedSession, CancellationToken cancellationToken = default)
     {
-        using (await _lock.WriterLockAsync())
+        using (await _lock.WriterLockAsync(cancellationToken))
         {
             if (!_slots.TryGetValue(expectedSession.ConnectionId, out var slot))
             {
@@ -143,17 +146,17 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<bool> TryRemovePendingWorldSession(IGameSession expectedSession)
+    public async ValueTask<bool> TryRemovePendingWorldSession(IGameSession expectedSession, CancellationToken cancellationToken = default)
     {
-        using (await _lock.WriterLockAsync())
+        using (await _lock.WriterLockAsync(cancellationToken))
         {
             return TryRemovePendingWorldSessionUnsafe(expectedSession);
         }
     }
 
-    public async ValueTask<bool> IsPendingWorldSession(IGameSession expectedSession)
+    public async ValueTask<bool> IsPendingWorldSession(IGameSession expectedSession, CancellationToken cancellationToken = default)
     {
-        using (await _lock.ReaderLockAsync())
+        using (await _lock.ReaderLockAsync(cancellationToken))
         {
             return _slots.TryGetValue(expectedSession.ConnectionId, out var slot) &&
                    slot.PendingWorld is { } pendingSession &&
@@ -161,9 +164,9 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<string?> FindPendingWorldSessionPreviousClaimId(IGameWorldSession expectedSession)
+    public async ValueTask<string?> FindPendingWorldSessionPreviousClaimId(IGameWorldSession expectedSession, CancellationToken cancellationToken = default)
     {
-        using (await _lock.ReaderLockAsync())
+        using (await _lock.ReaderLockAsync(cancellationToken))
         {
             if (!_slots.TryGetValue(expectedSession.ConnectionId, out var slot) ||
                 slot.PendingWorld is not { } pendingSession ||
@@ -176,9 +179,9 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<bool> TryAddPendingClaimCleanup(IGameSession session)
+    public async ValueTask<bool> TryAddPendingClaimCleanup(IGameSession session, CancellationToken cancellationToken = default)
     {
-        using (await _lock.WriterLockAsync())
+        using (await _lock.WriterLockAsync(cancellationToken))
         {
             var slot = GetOrCreateSlot(session.ConnectionId);
             slot.PendingClaimCleanups ??= new List<IGameSession>();
@@ -193,9 +196,9 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<IReadOnlyList<IGameSession>> FindSessionsPendingCleanup()
+    public async ValueTask<IReadOnlyList<IGameSession>> FindSessionsPendingCleanup(CancellationToken cancellationToken = default)
     {
-        using (await _lock.ReaderLockAsync())
+        using (await _lock.ReaderLockAsync(cancellationToken))
         {
             var pendingSessions = new List<IGameSession>();
             foreach (var slot in _slots.Values)
@@ -210,9 +213,9 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<bool> TryRemovePendingSessionCleanup(IGameSession expectedSession)
+    public async ValueTask<bool> TryRemovePendingSessionCleanup(IGameSession expectedSession, CancellationToken cancellationToken = default)
     {
-        using (await _lock.WriterLockAsync())
+        using (await _lock.WriterLockAsync(cancellationToken))
         {
             if (!_slots.TryGetValue(expectedSession.ConnectionId, out var slot))
             {
@@ -242,9 +245,9 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<(bool Found, IGameSession? Session)> TryGetValue(string connectionId)
+    public async ValueTask<(bool Found, IGameSession? Session)> TryGetValue(string connectionId, CancellationToken cancellationToken = default)
     {
-        using (await _lock.ReaderLockAsync())
+        using (await _lock.ReaderLockAsync(cancellationToken))
         {
             if (_slots.TryGetValue(connectionId, out var slot) && slot.ActiveSession != null)
             {
@@ -255,9 +258,9 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<bool> TryMoveToPendingAbort(IGameSession expectedSession)
+    public async ValueTask<bool> TryMoveToPendingAbort(IGameSession expectedSession, CancellationToken cancellationToken = default)
     {
-        using (await _lock.WriterLockAsync())
+        using (await _lock.WriterLockAsync(cancellationToken))
         {
             if (!_slots.TryGetValue(expectedSession.ConnectionId, out var slot) || slot.PendingAbort != null)
             {
@@ -285,26 +288,12 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<bool> TryBeginPendingSessionAbort(IGameSession expectedSession)
-    {
-        using (await _lock.WriterLockAsync())
-        {
-            if (!_slots.TryGetValue(expectedSession.ConnectionId, out var slot) ||
-                slot.PendingAbort is not { } pendingAbort ||
-                !ReferenceEquals(pendingAbort.Session, expectedSession) ||
-                pendingAbort.IsProcessing)
-            {
-                return false;
-            }
+    public ValueTask<bool> TryBeginPendingSessionAbort(IGameSession expectedSession, CancellationToken cancellationToken = default) =>
+        TrySetPendingSessionAbortProcessing(expectedSession, isProcessing: true, cancellationToken);
 
-            pendingAbort.IsProcessing = true;
-            return true;
-        }
-    }
-
-    public async ValueTask<bool> TryRemovePendingSessionAbort(IGameSession expectedSession)
+    public async ValueTask<bool> TryRemovePendingSessionAbort(IGameSession expectedSession, CancellationToken cancellationToken = default)
     {
-        using (await _lock.WriterLockAsync())
+        using (await _lock.WriterLockAsync(cancellationToken))
         {
             if (!_slots.TryGetValue(expectedSession.ConnectionId, out var slot) ||
                 slot.PendingAbort is not { } pendingAbort ||
@@ -320,26 +309,29 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<bool> TryReleasePendingSessionAbort(IGameSession expectedSession)
+    public ValueTask<bool> TryReleasePendingSessionAbort(IGameSession expectedSession, CancellationToken cancellationToken = default) =>
+        TrySetPendingSessionAbortProcessing(expectedSession, isProcessing: false, cancellationToken);
+
+    private async ValueTask<bool> TrySetPendingSessionAbortProcessing(IGameSession expectedSession, bool isProcessing, CancellationToken cancellationToken)
     {
-        using (await _lock.WriterLockAsync())
+        using (await _lock.WriterLockAsync(cancellationToken))
         {
             if (!_slots.TryGetValue(expectedSession.ConnectionId, out var slot) ||
                 slot.PendingAbort is not { } pendingAbort ||
                 !ReferenceEquals(pendingAbort.Session, expectedSession) ||
-                !pendingAbort.IsProcessing)
+                pendingAbort.IsProcessing == isProcessing)
             {
                 return false;
             }
 
-            pendingAbort.IsProcessing = false;
+            pendingAbort.IsProcessing = isProcessing;
             return true;
         }
     }
 
-    public async ValueTask<IReadOnlyList<IGameSession>> FindSessionsPendingAbort()
+    public async ValueTask<IReadOnlyList<IGameSession>> FindSessionsPendingAbort(CancellationToken cancellationToken = default)
     {
-        using (await _lock.ReaderLockAsync())
+        using (await _lock.ReaderLockAsync(cancellationToken))
         {
             return _slots.Values
                 .Where(slot => slot.PendingAbort is { } pendingAbort &&
@@ -349,9 +341,9 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<(bool Removed, IGameSession? Session)> TryRemove(IGameSession expectedSession)
+    public async ValueTask<(bool Removed, IGameSession? Session)> TryRemove(IGameSession expectedSession, CancellationToken cancellationToken = default)
     {
-        using (await _lock.WriterLockAsync())
+        using (await _lock.WriterLockAsync(cancellationToken))
         {
             if (!_slots.TryGetValue(expectedSession.ConnectionId, out var slot))
             {
@@ -371,17 +363,17 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<IGameSession?> FindByMasterId(uint masterId)
+    public async ValueTask<IGameSession?> FindByMasterId(uint masterId, CancellationToken cancellationToken = default)
     {
-        using (await _lock.ReaderLockAsync())
+        using (await _lock.ReaderLockAsync(cancellationToken))
         {
             return FindActiveSessionByMasterIdUnsafe(masterId);
         }
     }
 
-    public async ValueTask<IGameWorldSession?> FindWorldSessionByMasterId(uint masterId)
+    public async ValueTask<IGameWorldSession?> FindWorldSessionByMasterId(uint masterId, CancellationToken cancellationToken = default)
     {
-        using (await _lock.ReaderLockAsync())
+        using (await _lock.ReaderLockAsync(cancellationToken))
         {
             return _slots.Values
                 .Select(slot => slot.ActiveSession)
@@ -390,9 +382,9 @@ public class GameSessionStore : IGameSessionStore, IGameSessionAbortState
         }
     }
 
-    public async ValueTask<IReadOnlyList<IGameSession>> FindAll()
+    public async ValueTask<IReadOnlyList<IGameSession>> FindAll(CancellationToken cancellationToken = default)
     {
-        using (await _lock.ReaderLockAsync())
+        using (await _lock.ReaderLockAsync(cancellationToken))
         {
             return _slots.Values
                 .SelectMany(slot => new[] { slot.ActiveSession, slot.PendingWorld?.Session })

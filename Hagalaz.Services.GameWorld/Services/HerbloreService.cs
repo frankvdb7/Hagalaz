@@ -31,16 +31,16 @@ namespace Hagalaz.Services.GameWorld.Services
 
         public HerbloreService(IServiceProvider serviceProvider) => _serviceProvider = serviceProvider;
 
-        public async Task<IReadOnlyList<HerbDto>> FindAllHerbs()
+        public async Task<IReadOnlyList<HerbDto>> FindAllHerbs(CancellationToken cancellationToken = default)
         {
             using var scope = _serviceProvider.CreateScope();
-            return await scope.ServiceProvider.GetRequiredService<IHerbloreRepository>().FindAll().Select(ProjectHerb).ToListAsync();
+            return await scope.ServiceProvider.GetRequiredService<IHerbloreRepository>().FindAll().Select(ProjectHerb).ToListAsync(cancellationToken);
         }
 
-        public async Task<HerbDto?> FindGrimyHerbById(int id)
+        public async Task<HerbDto?> FindGrimyHerbById(int id, CancellationToken cancellationToken = default)
         {
             using var scope = _serviceProvider.CreateScope();
-            return await scope.ServiceProvider.GetRequiredService<IHerbloreRepository>().FindGrimyHerbById(id).Select(ProjectHerb).FirstOrDefaultAsync();
+            return await scope.ServiceProvider.GetRequiredService<IHerbloreRepository>().FindGrimyHerbById(id).Select(ProjectHerb).FirstOrDefaultAsync(cancellationToken);
         }
 
         public IReadOnlyList<PotionDto> FindPotions(PotionKind kind) => _potions.Where(potion => potion.Kind == kind).ToArray();

@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System.Threading;
+using System.Threading.Tasks;
 using Hagalaz.Services.Characters.Mediator.Queries;
 using Hagalaz.Services.Characters.Model;
 using Hagalaz.Services.Common.Model;
@@ -30,9 +31,9 @@ namespace Hagalaz.Services.Characters.Controllers
         [HttpGet("{id:int}")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<ActionResult<CharacterStatisticCollectionDto>> Get(int id)
+        public async Task<ActionResult<CharacterStatisticCollectionDto>> Get(int id, CancellationToken cancellationToken = default)
         {
-            var response = await _getCharacterStatisticsQuery.GetResponse<GetCharacterStatisticsResult>(new GetCharacterStatisticsQuery { MasterId = (uint)id });
+            var response = await _getCharacterStatisticsQuery.GetResponse<GetCharacterStatisticsResult>(new GetCharacterStatisticsQuery { MasterId = (uint)id }, cancellationToken);
             var message = response.Message;
             if (message.Result == null)
             {
@@ -45,7 +46,7 @@ namespace Hagalaz.Services.Characters.Controllers
         [HttpPost]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
-        public async Task<ActionResult<GetAllCharacterStatisticsResult>> GetAll([FromBody] GetAllCharacterStatisticsRequest? request)
+        public async Task<ActionResult<GetAllCharacterStatisticsResult>> GetAll([FromBody] GetAllCharacterStatisticsRequest? request, CancellationToken cancellationToken = default)
         {
             if (request == null)
             {
@@ -58,7 +59,7 @@ namespace Hagalaz.Services.Characters.Controllers
                 Sort = sort != null ? new GetAllCharacterStatisticsQuery.SortModel(sort.Experience) : null,
                 Paging = filter != null ? new PagingModel(filter.Page, filter.Limit) : null,
                 Filter = filter != null ? new GetAllCharacterStatisticsQuery.FilterModel(filter.Type) : null
-            });
+            }, cancellationToken);
             var message = response.Message;
             return Ok(message);
         }

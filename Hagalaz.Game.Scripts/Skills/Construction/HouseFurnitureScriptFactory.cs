@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using Hagalaz.Game.Abstractions.Services;
@@ -9,7 +11,7 @@ namespace Hagalaz.Game.Scripts.Skills.Construction;
 
 public sealed class HouseFurnitureScriptFactory(IConstructionCatalog catalog) : IGameObjectScriptFactory
 {
-    public async IAsyncEnumerable<(int objectId, Type scriptType)> GetScripts()
+    public async IAsyncEnumerable<(int objectId, Type scriptType)> GetScripts([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         await Task.CompletedTask;
         var scripts = new Dictionary<int, Type>();

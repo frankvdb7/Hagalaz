@@ -331,6 +331,49 @@ public sealed class ContactSessionServiceTests
         await publishEndpoint.DidNotReceive().Publish(Arg.Any<ContactSignInMessage>(), Arg.Any<CancellationToken>());
     }
 
+    [TestMethod]
+    public async Task AddWorldSession_WhenLookupIsCanceled_LeavesContactStoreUnchanged()
+    {
+        using var cts = new CancellationTokenSource();
+        var token = cts.Token;
+        var contactSessions = new ContactSessionStore();
+        var worldSessions = new WorldSessionStore();
+        worldSessions.TryAdd(1, new WorldSessionContext(1, "World 1", "instance-a", 1));
+        var characterService = Substitute.For<ICharacterService>();
+        characterService.FindCharacterByIdAsync(42, token)
+            .Returns(_ =>
+            {
+                cts.Cancel();
+                return ValueTask.FromCanceled<CharacterDto?>(token);
+            });
+        var publishEndpoint = CreatePublishEndpoint();
+        var service = CreateService(contactSessions, worldSessions, characterService, publishEndpoint);
+
+        await Assert.ThrowsExactlyAsync<TaskCanceledException>(() =>
+            service.AddWorldSession(1, "instance-a", 1, 42, 2, "world-a", token));
+
+        Assert.IsFalse(contactSessions.TryGetValue(42, out _));
+        await publishEndpoint.DidNotReceive().Publish(Arg.Any<ContactSignInMessage>(), Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task RemoveSession_PublishesSignOutWithoutCallerCancellation()
+    {
+        var contactSessions = new ContactSessionStore();
+        contactSessions.TrySetNewerSession(new ContactSessionContext(42, 1, "World 1", 2, "world-a", "instance-a", 1));
+        var characterService = Substitute.For<ICharacterService>();
+        characterService.FindCharacterByIdAsync(42, CancellationToken.None)
+            .Returns(_ => ValueTask.FromResult<CharacterDto?>(new CharacterDto { MasterId = 42, DisplayName = "User 42" }));
+        var publishEndpoint = CreatePublishEndpoint();
+        var service = CreateService(contactSessions, new WorldSessionStore(), characterService, publishEndpoint);
+
+        await service.RemoveSession(42, 2, "world-a");
+
+        Assert.IsFalse(contactSessions.TryGetValue(42, out _));
+        await characterService.Received(1).FindCharacterByIdAsync(42, CancellationToken.None);
+        await publishEndpoint.Received(1).Publish(Arg.Any<ContactSignOutMessage>(), CancellationToken.None);
+    }
+
     private static async Task AssertCurrentWorldPresence(ContactSessionStore sessions, IPublishEndpoint publishEndpoint)
     {
         Assert.IsTrue(sessions.TryGetValue(42, out var session));

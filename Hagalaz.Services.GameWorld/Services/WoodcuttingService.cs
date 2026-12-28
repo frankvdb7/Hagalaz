@@ -1,5 +1,6 @@
 ﻿using System.Linq;
 using System.Linq.Expressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Hagalaz.Data.Entities;
 using Hagalaz.Game.Abstractions.Services;
@@ -41,9 +42,10 @@ namespace Hagalaz.Services.GameWorld.Services
             _logDefinitionRepository = logDefinitionRepository;
         }
 
-        public async Task<IReadOnlyList<LogDto>> FindAllLogs() => await _logDefinitionRepository.FindAll().Select(ProjectLog).ToListAsync();
+        public async Task<IReadOnlyList<LogDto>> FindAllLogs(CancellationToken cancellationToken = default) =>
+            await _logDefinitionRepository.FindAll().Select(ProjectLog).ToListAsync(cancellationToken);
 
-        public async Task<LogDto?> FindLogByTreeId(int treeId) => await _treeDefinitionRepository.FindAll()
+        public async Task<LogDto?> FindLogByTreeId(int treeId, CancellationToken cancellationToken = default) => await _treeDefinitionRepository.FindAll()
             .Where(i => i.TreeId == treeId)
             .Select(src => new LogDto
             {
@@ -54,9 +56,9 @@ namespace Hagalaz.Services.GameWorld.Services
                 RequiredLevel = src.Log.RequiredLevel,
                 WoodcuttingExperience = (double)src.Log.Experience
             })
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken);
 
-        public async Task<IReadOnlyList<HatchetDto>> FindAllHatchets()
+        public async Task<IReadOnlyList<HatchetDto>> FindAllHatchets(CancellationToken cancellationToken = default)
         {
             var rows = await _hatchetDefinitionRepository.FindAll()
                 .Select(src => new
@@ -68,7 +70,7 @@ namespace Hagalaz.Services.GameWorld.Services
                     src.RequiredLevel,
                     src.BaseHarvestChance
                 })
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
             return rows.Select(src => new HatchetDto
             {
                 Type = Enum.Parse<HatchetType>(src.Type),
@@ -80,8 +82,10 @@ namespace Hagalaz.Services.GameWorld.Services
             }).ToList();
         }
 
-        public async Task<IReadOnlyList<TreeDto>> FindAllTrees() => await _treeDefinitionRepository.FindAll().Select(ProjectTree).ToListAsync();
+        public async Task<IReadOnlyList<TreeDto>> FindAllTrees(CancellationToken cancellationToken = default) =>
+            await _treeDefinitionRepository.FindAll().Select(ProjectTree).ToListAsync(cancellationToken);
 
-        public async Task<TreeDto?> FindTreeById(int id) => await _treeDefinitionRepository.FindAll().Where(i => i.TreeId == id).Select(ProjectTree).FirstOrDefaultAsync();
+        public async Task<TreeDto?> FindTreeById(int id, CancellationToken cancellationToken = default) =>
+            await _treeDefinitionRepository.FindAll().Where(i => i.TreeId == id).Select(ProjectTree).FirstOrDefaultAsync(cancellationToken);
     }
 }

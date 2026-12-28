@@ -267,7 +267,7 @@ namespace Hagalaz.Services.GameWorld.Data
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var npc = BuildNpc(region, spawn);
-                await _npcService.RegisterAsync(npc);
+                await _npcService.RegisterAsync(npc, cancellationToken);
                 registeredNpcs.Add(npc);
             }
         }

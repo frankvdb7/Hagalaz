@@ -30,7 +30,7 @@ namespace Hagalaz.Game.Scripts.Characters
 
         private async Task OpenShop(int shopId, System.Threading.CancellationToken cancellationToken)
         {
-            var shop = await _shopService.GetShopByIdAsync(shopId);
+            var shop = await _shopService.GetShopByIdAsync(shopId, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             Character.CurrentShop = shop;
             var shopScreen = Character.ServiceProvider.GetRequiredService<ShopScreenScript>();

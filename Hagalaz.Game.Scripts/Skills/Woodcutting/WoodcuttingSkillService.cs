@@ -91,22 +91,22 @@ namespace Hagalaz.Game.Scripts.Skills.Woodcutting
             try
             {
                 var service = _serviceProvider.GetRequiredService<IWoodcuttingService>();
-                var logs = await service.FindLogByTreeId(treeId);
+                var logs = await service.FindLogByTreeId(treeId, cancellationToken);
                 if (logs is null)
                 {
                     return;
                 }
 
-                var treeDto = await service.FindTreeById(treeId);
+                var treeDto = await service.FindTreeById(treeId, cancellationToken);
                 if (treeDto is null)
                 {
                     return;
                 }
 
-                var hatchets = await service.FindAllHatchets();
+                var hatchets = await service.FindAllHatchets(cancellationToken);
                 var lootService = _serviceProvider.GetRequiredService<ILootService>();
                 var lootTable = await lootService.FindGameObjectLootTable(lootTableId);
-                var characterCount = await _characterStore.CountAsync();
+                var characterCount = await _characterStore.CountAsync(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
 
                 if (!interrupted

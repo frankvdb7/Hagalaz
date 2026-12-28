@@ -230,7 +230,7 @@ namespace Raido.Server.Internal
                     var result = await ExecuteHubMethod(methodExecutor, hub, arguments, connection, scope.ServiceProvider);
                     if (result is RaidoMessage response)
                     {
-                        await connection.WriteAsync(response);
+                        await connection.WriteAsync(response, connection.ConnectionAborted);
                     }
                 }
                 catch (Exception ex)

@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace Hagalaz.Game.Scripts.Skills.Crafting
 {
@@ -8,10 +10,10 @@ namespace Hagalaz.Game.Scripts.Skills.Crafting
 
         public UncutGemScriptFactory(ICraftingService craftingService) => _craftingService = craftingService;
 
-        public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts()
+        public async IAsyncEnumerable<(int itemId, Type scriptType)> GetScripts([EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             var gemType = typeof(UncutGem);
-            var gems = await _craftingService.FindAllGems();
+            var gems = await _craftingService.FindAllGems(cancellationToken);
             foreach (var gem in gems)
             {
                 yield return (gem.UncutGemID, gemType);

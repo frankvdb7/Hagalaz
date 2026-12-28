@@ -312,15 +312,15 @@ public sealed class FusionCacheGameSessionClaimIntegrationTests
 
         // NSubstitute requires observing the ValueTask returned by each member while configuring it.
 #pragma warning disable CA2012
-        SubstituteExtensions.Returns(harness.CharacterService.CountAsync(), ValueTask.FromResult(0));
+        SubstituteExtensions.Returns(harness.CharacterService.CountAsync(Arg.Any<CancellationToken>()), ValueTask.FromResult(0));
         SubstituteExtensions.Returns(
-            harness.CharacterService.AddAsync(Arg.Any<ICharacter>()),
+            harness.CharacterService.AddAsync(Arg.Any<ICharacter>(), Arg.Any<CancellationToken>()),
             _ =>
             {
                 Interlocked.Increment(ref harness.CharacterAddCalls);
                 return ValueTask.FromResult(true);
             });
-        SubstituteExtensions.Returns(harness.CharacterService.RemoveAsync(Arg.Any<ICharacter>()), ValueTask.FromResult(true));
+        SubstituteExtensions.Returns(harness.CharacterService.RemoveAsync(Arg.Any<ICharacter>(), Arg.Any<CancellationToken>()), ValueTask.FromResult(true));
 #pragma warning restore CA2012
         harness.CharacterHydrationService.HydrateAsync(Arg.Any<ICharacter>(), Arg.Any<CharacterModel>())
             .Returns(_ =>

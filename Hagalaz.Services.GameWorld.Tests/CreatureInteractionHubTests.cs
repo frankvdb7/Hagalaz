@@ -33,14 +33,7 @@ public sealed class CreatureInteractionHubTests
     public async Task OnNpcClick_WhenTargetRemainsOwnedAndVisible_InvokesCurrentNpc()
     {
         using var provider = CreateProvider(out _, out var npcService);
-        var npcStore = provider.GetRequiredService<INpcStore>();
-        var entityStore = provider.GetRequiredService<IEntityStore>();
-        var npc = EntityTestFactory.Create<INpc>();
-        var script = Substitute.For<INpcScript>();
-        npc.Script.Returns(script);
-        Assert.IsTrue(npcStore.Add(npc));
-        entityStore.Add(npc);
-        npcService.FindByIndexAsync(npc.Index).Returns(new ValueTask<INpc?>(npc));
+        var (npc, script) = RegisterNpcWithScript(provider, npcService);
 
         var character = CreateCharacter(out var queuedTasks, new List<ICreature> { npc });
         var connection = CreateConnection(character);
@@ -63,12 +56,7 @@ public sealed class CreatureInteractionHubTests
         using var provider = CreateProvider(out _, out var npcService);
         var npcStore = provider.GetRequiredService<INpcStore>();
         var entityStore = provider.GetRequiredService<IEntityStore>();
-        var npc = EntityTestFactory.Create<INpc>();
-        var npcScript = Substitute.For<INpcScript>();
-        npc.Script.Returns(npcScript);
-        Assert.IsTrue(npcStore.Add(npc));
-        entityStore.Add(npc);
-        npcService.FindByIndexAsync(npc.Index).Returns(new ValueTask<INpc?>(npc));
+        var (npc, npcScript) = RegisterNpcWithScript(provider, npcService);
 
         var character = CreateCharacter(out var queuedTasks, new List<ICreature> { npc });
         var connection = CreateConnection(character);
@@ -92,6 +80,19 @@ public sealed class CreatureInteractionHubTests
 
         npcScript.DidNotReceive().OnCharacterClick(Arg.Any<ICharacter>(), Arg.Any<NpcClickType>(), Arg.Any<bool>());
         replacementScript.DidNotReceive().OnCharacterClick(Arg.Any<ICharacter>(), Arg.Any<NpcClickType>(), Arg.Any<bool>());
+    }
+
+    private static (INpc Npc, INpcScript Script) RegisterNpcWithScript(ServiceProvider provider, INpcService npcService)
+    {
+        var npc = EntityTestFactory.Create<INpc>();
+        var script = Substitute.For<INpcScript>();
+        npc.Script.Returns(script);
+        Assert.IsTrue(provider.GetRequiredService<INpcStore>().Add(npc));
+        provider.GetRequiredService<IEntityStore>().Add(npc);
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        npcService.FindByIndexAsync(npc.Index, Arg.Any<CancellationToken>()).Returns(new ValueTask<INpc?>(npc));
+#pragma warning restore CA2012
+        return (npc, script);
     }
 
     [TestMethod]
@@ -177,7 +178,9 @@ public sealed class CreatureInteractionHubTests
         var target = EntityTestFactory.Create<INpc>();
         Assert.IsTrue(npcStore.Add(target));
         entityStore.Add(target);
-        npcService.FindByIndexAsync(target.Index).Returns(new ValueTask<INpc?>(target));
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        npcService.FindByIndexAsync(target.Index, Arg.Any<CancellationToken>()).Returns(new ValueTask<INpc?>(target));
+#pragma warning restore CA2012
 
         var widget = CreateOpenWidget(out var widgets);
         var character = CreateCharacter(out var queuedTasks, widgets: widgets);
@@ -221,17 +224,19 @@ public sealed class CreatureInteractionHubTests
         return (widget, queuedTasks);
     }
 
-    private static async Task<(ICharacterStore CharacterStore, IEntityStore EntityStore, ICharacter Target)> CreateOwnedCharacterTargetAsync(
+    internal static async Task<(ICharacterStore CharacterStore, IEntityStore EntityStore, ICharacter Target)> CreateOwnedCharacterTargetAsync(
         ServiceProvider provider, ICharacterService characterService)
     {
-        var characterStore = provider.GetRequiredService<ICharacterStore>();
-        var entityStore = provider.GetRequiredService<IEntityStore>();
+        var store = provider.GetRequiredService<ICharacterStore>();
+        var entities = provider.GetRequiredService<IEntityStore>();
         var target = EntityTestFactory.Create<ICharacter>();
         target.MasterId.Returns(1u);
-        Assert.IsTrue(await characterStore.AddAsync(target));
-        entityStore.Add(target);
-        characterService.FindByIndex(target.Index).Returns(new ValueTask<ICharacter?>(target));
-        return (characterStore, entityStore, target);
+        Assert.IsTrue(await store.AddAsync(target));
+        entities.Add(target);
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        characterService.FindByIndex(target.Index, Arg.Any<CancellationToken>()).Returns(new ValueTask<ICharacter?>(target));
+#pragma warning restore CA2012
+        return (store, entities, target);
     }
 
     private static INpc CreateOwnedNpcTarget(ServiceProvider provider, INpcService npcService)
@@ -240,7 +245,9 @@ public sealed class CreatureInteractionHubTests
         Assert.IsTrue(provider.GetRequiredService<INpcStore>().Add(target));
         provider.GetRequiredService<IEntityStore>().Add(target);
 #pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
-        npcService.FindByIndexAsync(target.Index).Returns(new ValueTask<INpc?>(target));
+#pragma warning disable CA2012 // NSubstitute configures ValueTask-returning members through the call specification.
+        npcService.FindByIndexAsync(target.Index, Arg.Any<CancellationToken>()).Returns(new ValueTask<INpc?>(target));
+#pragma warning restore CA2012
 #pragma warning restore CA2012
         return target;
     }

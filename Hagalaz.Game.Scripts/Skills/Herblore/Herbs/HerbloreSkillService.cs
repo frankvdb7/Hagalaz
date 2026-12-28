@@ -28,7 +28,7 @@ namespace Hagalaz.Game.Scripts.Skills.Herblore.Herbs
             System.Threading.CancellationToken cancellationToken = default)
         {
             var service = character.ServiceProvider.GetRequiredService<IHerbloreService>();
-            var herb = await service.FindGrimyHerbById(item.Id);
+            var herb = await service.FindGrimyHerbById(item.Id, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (herb == null)
             {

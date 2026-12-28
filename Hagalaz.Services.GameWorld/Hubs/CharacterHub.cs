@@ -42,7 +42,7 @@ namespace Hagalaz.Services.GameWorld.Hubs
             {
                 return;
             }
-            var target = await _characterService.FindByIndex(message.Index);
+            var target = await _characterService.FindByIndex(message.Index, Context.ConnectionAborted);
             if (target == null)
             {
                 return;

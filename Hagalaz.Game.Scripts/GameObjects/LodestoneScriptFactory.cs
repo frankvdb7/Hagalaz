@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace Hagalaz.Game.Scripts.GameObjects
 {
@@ -8,10 +10,10 @@ namespace Hagalaz.Game.Scripts.GameObjects
 
         public LodestoneScriptFactory(ILodestoneService lodestoneService) => _lodestoneService = lodestoneService;
 
-        public async IAsyncEnumerable<(int objectId, Type scriptType)> GetScripts()
+        public async IAsyncEnumerable<(int objectId, Type scriptType)> GetScripts([EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             var type = typeof(Lodestone);
-            foreach (var stone in await _lodestoneService.FindAll())
+            foreach (var stone in await _lodestoneService.FindAll(cancellationToken))
             {
                 yield return (stone.GameObjectId, type);
             }

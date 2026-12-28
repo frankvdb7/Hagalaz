@@ -32,4 +32,29 @@ public sealed class NpcStoreTests
         Assert.IsNull(actual);
     }
 
+    [TestMethod]
+    public async Task AsyncOperations_WhenWriterLockIsHeldAndTokenIsCanceled_ThrowOperationCanceledException()
+    {
+        var store = new NpcStore();
+        var existing = Substitute.For<INpc>();
+        Assert.IsTrue(await store.AddAsync(existing));
+
+        var enteredWriter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseWriter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocker = Substitute.For<INpc>();
+        blocker.When(npc => npc.Index = Arg.Any<int>()).Do(_ =>
+        {
+            enteredWriter.TrySetResult();
+            releaseWriter.Task.GetAwaiter().GetResult();
+        });
+
+        await StoreLockContentionTestHelper.AssertCanceledWhileWriterLockIsHeldAsync(
+            async () => await store.AddAsync(blocker),
+            enteredWriter,
+            releaseWriter,
+            ct => store.CountAsync(ct).AsTask(),
+            ct => store.FindByIndexAsync(existing.Index, ct).AsTask(),
+            ct => store.AddAsync(Substitute.For<INpc>(), ct).AsTask(),
+            ct => store.RemoveAsync(existing, ct).AsTask());
+    }
 }

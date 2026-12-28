@@ -24,7 +24,7 @@ namespace Hagalaz.Services.Characters.Mediator.Consumers
         public async Task Consume(ConsumeContext<GetAllCharacterStatisticsQuery> context)
         {
             var message = context.Message;
-            var total = await _characterUnitOfWork.CharacterStatisticsRepository.CountAsync();
+            var total = await _characterUnitOfWork.CharacterStatisticsRepository.CountAsync(context.CancellationToken);
             var statsQuery = _characterUnitOfWork.CharacterStatisticsRepository.FindAll().AsNoTracking();
             IQueryable<CharacterStatisticCollectionDto> dtoQuery;
             var sort = message.Sort;

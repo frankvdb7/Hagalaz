@@ -5,9 +5,18 @@ namespace Hagalaz.Services.Characters.Tests;
 
 internal sealed class DelegatingCharacterUnitOfWork(
     ICharacterUnitOfWork inner,
-    Func<ValueTask> commit,
-    Action? onReset = null) : ICharacterUnitOfWork
+    Func<CancellationToken, ValueTask> commit,
+    Action? onReset = null,
+    Func<uint, CancellationToken, Task<CharacterHouse?>>? findHouse = null) : ICharacterUnitOfWork
 {
+    public DelegatingCharacterUnitOfWork(
+        ICharacterUnitOfWork inner,
+        Func<ValueTask> commit,
+        Action? onReset = null)
+        : this(inner, _ => commit(), onReset)
+    {
+    }
+
     public ICharacterRepository CharacterRepository => inner.CharacterRepository;
     public ICharacterStatisticsRepository CharacterStatisticsRepository => inner.CharacterStatisticsRepository;
     public ICharacterItemRepository CharacterItemRepository => inner.CharacterItemRepository;
@@ -23,7 +32,9 @@ internal sealed class DelegatingCharacterUnitOfWork(
     public ICharacterStateRepository CharacterStateRepository => inner.CharacterStateRepository;
 
     public Task<CharacterHouse?> FindHouseAsync(uint masterId, CancellationToken cancellationToken = default) =>
-        inner.FindHouseAsync(masterId, cancellationToken);
+        findHouse is null
+            ? inner.FindHouseAsync(masterId, cancellationToken)
+            : findHouse(masterId, cancellationToken);
 
     public void Add<TEntity>(TEntity entity) where TEntity : class => inner.Add(entity);
     public void Remove<TEntity>(TEntity entity) where TEntity : class => inner.Remove(entity);
@@ -40,5 +51,5 @@ internal sealed class DelegatingCharacterUnitOfWork(
         inner.ExecuteConsistentReadAsync(operation, cancellationToken);
 
     public ValueTask RollbackAsync() => inner.RollbackAsync();
-    public ValueTask CommitAsync() => commit();
+    public ValueTask CommitAsync(CancellationToken cancellationToken = default) => commit(cancellationToken);
 }
